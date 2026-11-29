@@ -20,6 +20,8 @@ export interface PublicTournamentSummary {
   name: string;
   organizerName: string;
   location: string;
+  /** Google Maps link for the venue, when the organizer added one. */
+  mapUrl?: string;
   startDate: string;
   endDate: string;
   logoUrl: string;
@@ -27,13 +29,24 @@ export interface PublicTournamentSummary {
   format: "league" | "knockout";
   ballType: string;
   oversPerMatch: number;
+  semiFinalOvers?: number | null;
+  finalOvers?: number | null;
   visibility: TournamentVisibility;
   teamsCount?: number;
   matchesCompleted?: number;
 }
 
+/** A Man of the Match / Man of the Tournament award as shown publicly. */
+export interface PublicAward {
+  name: string;
+  teamName: string;
+  /** Linked profile, only when the player's profile isn't hidden. */
+  playerId: string;
+  summary: string;
+}
+
 export interface PublicTournamentResponse {
-  tournament: PublicTournamentSummary & { isOrganizer: boolean };
+  tournament: PublicTournamentSummary & { isOrganizer: boolean; manOfTheTournament?: PublicAward | null };
   pointsTable: Array<{
     rank: number;
     teamId: string;
@@ -61,6 +74,9 @@ export interface PublicTournamentResponse {
     team1Name: string;
     team2Name: string;
     status: "scheduled" | "in_progress" | "completed";
+    stage?: "league" | "semi_final" | "final";
+    playoffSlot?: "SF1" | "SF2" | "F" | "";
+    manOfTheMatch?: PublicAward | null;
     winnerTeamId: string;
     resultText: string;
     liveCode: string;

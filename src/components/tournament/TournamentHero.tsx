@@ -4,6 +4,7 @@ import { EmojiEventsRounded, PlaceRounded, SettingsRounded } from "@mui/icons-ma
 import ShareButton from "../share/ShareButton";
 import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
+import { mapsLinkFor } from "../../utils/maps";
 import { formatDate } from "../profile/ProfileUi";
 import { visibilityIcon, visibilityLabel } from "../privacy/VisibilityPicker";
 import type { PublicTournamentResponse } from "../../services/ExploreService";
@@ -21,6 +22,8 @@ interface Props {
   leaderName?: string;
   onShare?: () => void;
   onManage?: () => void;
+  /** Replaces Share/Manage with custom buttons (the organizer's Edit / ⋮ menu). Shown top-right on every screen size. */
+  actions?: React.ReactNode;
 }
 
 const glassChipSx = {
@@ -105,7 +108,8 @@ const HeroStat: React.FC<{ label: string; value: React.ReactNode; live?: boolean
   </Box>
 );
 
-const manageButtonSx = {
+/** Glass pill for buttons on the dark hero (Manage, Edit). */
+export const heroGlassButtonSx = {
   textTransform: "none",
   fontWeight: 900,
   borderRadius: 99,
@@ -124,19 +128,30 @@ const manageButtonSx = {
  * trim, a floodlight glow, outfield stripes and a trophy watermark; the logo
  * in a gold-framed medallion; and a scoreboard strip of headline numbers.
  */
-const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount, leaderName, onShare, onManage }) => {
+/** Round glass icon button for the dark hero (⋮ menu). */
+export const heroGlassIconButtonSx = {
+  width: 38,
+  height: 38,
+  color: "#fff",
+  background: "rgba(255,255,255,0.07)",
+  border: "1px solid rgba(255,255,255,0.35)",
+  backdropFilter: "blur(4px)",
+  "&:hover": { background: "rgba(255,255,255,0.14)", borderColor: BOARD.goldLight },
+} as const;
+
+const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount, leaderName, onShare, onManage, actions: customActions }) => {
   const canShare = t.visibility !== "private" && Boolean(onShare);
   const actions = (fullWidth: boolean) => (
     <>
       {canShare && <ShareButton fullWidth={fullWidth} onClick={onShare} />}
       {t.isOrganizer && onManage && (
-        <Button fullWidth={fullWidth} startIcon={<SettingsRounded />} onClick={onManage} sx={manageButtonSx}>
+        <Button fullWidth={fullWidth} startIcon={<SettingsRounded />} onClick={onManage} sx={heroGlassButtonSx}>
           Manage
         </Button>
       )}
     </>
   );
-  const hasActions = canShare || (t.isOrganizer && Boolean(onManage));
+  const hasActions = !customActions && (canShare || (t.isOrganizer && Boolean(onManage)));
 
   return (
     <Box
@@ -235,11 +250,33 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.6, minWidth: 0, color: "rgba(255,255,255,0.82)" }}>
             <PlaceRounded sx={{ fontSize: 16, flex: "none", color: BOARD.gold }} />
             <Typography sx={{ fontWeight: 700, fontSize: { xs: 13, sm: 15 }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {t.location} · {formatDate(t.startDate, false)} – {formatDate(t.endDate)}
+              {/* Location opens Google Maps (the organizer's pin, or a search). */}
+              <Box
+                component="a"
+                href={mapsLinkFor(t)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open in Google Maps"
+                sx={{
+                  color: "inherit",
+                  textDecoration: "underline",
+                  textDecorationColor: "rgba(241,214,138,0.5)",
+                  textUnderlineOffset: 3,
+                  "&:hover": { color: BOARD.goldLight, textDecorationColor: BOARD.goldLight },
+                }}
+              >
+                {t.location}
+              </Box>{" "}
+              · {formatDate(t.startDate, false)} – {formatDate(t.endDate)}
             </Typography>
           </Stack>
         </Box>
 
+        {customActions && (
+          <Stack direction="row" spacing={0.75} sx={{ flex: "none", alignSelf: "flex-start" }}>
+            {customActions}
+          </Stack>
+        )}
         {hasActions && (
           <Stack spacing={1} sx={{ flex: "none", display: { xs: "none", sm: "flex" }, alignItems: "stretch" }}>
             {actions(false)}

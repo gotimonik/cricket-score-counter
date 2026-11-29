@@ -75,16 +75,22 @@ export interface TournamentRecord {
   startDate: string;
   endDate: string;
   location: string;
+  /** Google Maps link for the venue. */
+  mapUrl?: string;
   logoUrl?: string;
   ballType: TournamentBallType;
   customBallType?: string;
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  /** Overs for semi-finals / the final; null means the same as oversPerMatch. */
+  semiFinalOvers?: number | null;
+  finalOvers?: number | null;
   format: TournamentFormat;
   status: TournamentStatus;
   squadMode: TournamentSquadMode;
   visibility: TournamentVisibility;
+  manOfTheTournament?: PlayerAward | null;
   teamsCount?: number;
   teams: TournamentTeam[];
   matches?: TournamentMatch[];
@@ -98,6 +104,8 @@ export interface TournamentInput {
   startDate: string;
   endDate: string;
   location: string;
+  /** Google Maps link for the venue; empty clears it. */
+  mapUrl?: string;
   logoUrl?: string;
   /** New logo upload (data: URL), or null to remove the logo. */
   logoData?: string | null;
@@ -106,6 +114,8 @@ export interface TournamentInput {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  semiFinalOvers?: number | null;
+  finalOvers?: number | null;
   format: TournamentFormat;
   status?: TournamentStatus;
   squadMode?: TournamentSquadMode;
@@ -131,6 +141,39 @@ export interface TournamentTeamInput {
   stats?: Partial<TournamentTeamStatistics>;
 }
 
+/** League fixture, or a playoff decided from the points table. */
+export type TournamentMatchStage = "league" | "semi_final" | "final";
+/** SF1: 1st v 4th, SF2: 2nd v 3rd, F: the final. */
+export type PlayoffSlot = "SF1" | "SF2" | "F";
+
+export interface PlayerAward {
+  name: string;
+  teamId: string;
+  teamName: string;
+  playerId: string;
+  /** Short performance line, e.g. "56 (34) · 2/18". */
+  summary: string;
+  /** true while it's still the app's automatic pick. */
+  auto: boolean;
+}
+
+export interface AwardCandidate {
+  name: string;
+  teamId: string;
+  teamName: string;
+  playerId: string;
+  score: number;
+  summary: string;
+  runs: number;
+  wickets: number;
+}
+
+export interface TournamentAwardsResponse {
+  /** Top Man of the Match candidates per completed match id. */
+  matches: Record<string, AwardCandidate[]>;
+  manOfTheTournament: AwardCandidate[];
+}
+
 export type TournamentMatchStatus =
   | "scheduled"
   | "in_progress"
@@ -147,6 +190,9 @@ export interface TournamentMatch {
   winnerTeamId?: string;
   winnerTeamName?: string;
   resultText?: string;
+  stage: TournamentMatchStage;
+  playoffSlot?: PlayoffSlot | "";
+  manOfTheMatch?: PlayerAward | null;
   scorerMatchId?: string;
   /** Permanent public watch code: anyone can follow at /join-game/<liveCode>. */
   liveCode?: string;
@@ -163,6 +209,8 @@ export interface TournamentMatchInput {
   tossWinnerTeamId?: string;
   tossDecision?: "bat" | "bowl";
   battingFirstTeamId?: string;
+  /** Set when starting a semi-final or the final. */
+  playoffSlot?: PlayoffSlot;
 }
 
 export interface TournamentMatchCompletionInput {

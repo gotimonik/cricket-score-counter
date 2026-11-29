@@ -112,18 +112,18 @@ function VisibilityPicker<V extends string>({
               p: compact ? 1.1 : 1.4,
               borderRadius: 2,
               border: "2px solid",
-              borderColor: selected ? "#185a9d" : "rgba(12,53,88,0.14)",
-              background: selected ? "rgba(67,206,162,0.1)" : "#fff",
+              borderColor: selected ? "#1b5443" : "rgba(15,46,37,0.14)",
+              background: selected ? "rgba(47,122,98,0.1)" : "#fff",
               transition: "border-color 120ms, background 120ms",
-              "&:focus-visible": { outline: "3px solid rgba(24,90,157,0.35)", outlineOffset: 2 },
+              "&:focus-visible": { outline: "3px solid rgba(27,84,67,0.35)", outlineOffset: 2 },
             }}
           >
-            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ color: selected ? "#185a9d" : "#0c3558" }}>
+            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ color: selected ? "#1b5443" : "#0F2E25" }}>
               {option.icon}
               <Typography sx={{ fontWeight: 900, fontSize: 14.5 }}>{option.title}</Typography>
             </Stack>
             {!compact && (
-              <Typography sx={{ fontSize: 12.5, color: "#526274", fontWeight: 600, mt: 0.4, lineHeight: 1.35 }}>
+              <Typography sx={{ fontSize: 12.5, color: "#55665f", fontWeight: 600, mt: 0.4, lineHeight: 1.35 }}>
                 {option.body}
               </Typography>
             )}

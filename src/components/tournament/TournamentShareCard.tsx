@@ -1,10 +1,11 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Box, Button, Paper, Snackbar, Stack, Typography } from "@mui/material";
-import { IosShareRounded, OpenInNewRounded, VisibilityRounded } from "@mui/icons-material";
+import { Alert, Button, Paper, Snackbar, Stack, Typography } from "@mui/material";
+import { CheckRounded, ContentCopyRounded, IosShareRounded, OpenInNewRounded, VisibilityRounded } from "@mui/icons-material";
 import TournamentService from "../../services/TournamentService";
 import type { TournamentRecord } from "../../types/tournament";
 import { APP_URL } from "../../utils/constant";
+import { ghostButtonSx } from "../ui/Pavilion";
 import ShareSheet from "../share/ShareSheet";
 import { tournamentStoryCard } from "../../utils/shareCards";
 import VisibilityPicker, { TOURNAMENT_VISIBILITY_OPTIONS, type TournamentVisibility } from "../privacy/VisibilityPicker";
@@ -24,6 +25,25 @@ const TournamentShareCard: React.FC<{
   const [shareOpen, setShareOpen] = React.useState(false);
   const visibility: TournamentVisibility = tournament.visibility ?? "public";
   const url = `${APP_URL}/t/${tournament.id}`;
+  const [copied, setCopied] = React.useState(false);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Older webviews without the async clipboard API.
+      const input = document.createElement("textarea");
+      input.value = url;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      input.remove();
+    }
+    setCopied(true);
+    setNotice("Link copied");
+    window.setTimeout(() => setCopied(false), 2000);
+  };
 
   const change = async (next: TournamentVisibility) => {
     if (next === visibility || saving) return;
@@ -43,30 +63,46 @@ const TournamentShareCard: React.FC<{
   const statusLabel = tournament.status === "active" ? "Live" : tournament.status === "completed" ? "Completed" : "Upcoming";
 
   return (
-    <Paper elevation={0} sx={{ p: { xs: 1.75, sm: 2.25 }, borderRadius: 3, border: "1px solid rgba(12,53,88,0.12)", background: "#fff" }}>
+    <Paper elevation={0} sx={{ p: { xs: 1.75, sm: 2.25 }, borderRadius: 3, border: "1px solid rgba(15,46,37,0.12)", background: "#fff" }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ flexWrap: "wrap", mb: 1.25 }} useFlexGap>
         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flex: 1 }}>
-          <VisibilityRounded sx={{ color: "#185a9d" }} />
-          <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 17 }}>Who can see this tournament?</Typography>
+          <VisibilityRounded sx={{ color: "#1b5443" }} />
+          <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 17 }}>Who can see this tournament?</Typography>
         </Stack>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           {visibility !== "private" && (
-            <Button size="small" startIcon={<IosShareRounded />} onClick={share} variant="outlined" sx={{ textTransform: "none", fontWeight: 900, borderRadius: 1.5 }}>
+            <Button size="small" startIcon={<IosShareRounded />} onClick={share} sx={{ ...ghostButtonSx, minHeight: 36, px: 1.75 }}>
               Share
             </Button>
           )}
-          <Button size="small" startIcon={<OpenInNewRounded />} onClick={() => navigate(`/t/${tournament.id}`)} sx={{ textTransform: "none", fontWeight: 900 }}>
+          <Button size="small" startIcon={<OpenInNewRounded />} onClick={() => navigate(`/t/${tournament.id}`)} sx={{ ...ghostButtonSx, minHeight: 36, px: 1.75 }}>
             View public page
           </Button>
         </Stack>
       </Stack>
       <VisibilityPicker value={visibility} options={TOURNAMENT_VISIBILITY_OPTIONS} onChange={change} disabled={saving} />
       {visibility !== "private" && (
-        <Box sx={{ mt: 1.25, px: 1.25, py: 0.75, borderRadius: 1.5, background: "#f6f9fb", border: "1px dashed rgba(12,53,88,0.2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          <Typography component="span" sx={{ fontSize: 13, fontWeight: 700, color: "#526274" }}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1}
+          sx={{ mt: 1.25, pl: 1.25, pr: 0.5, py: 0.5, borderRadius: 1.5, background: "#f6f8f5", border: "1px dashed rgba(15,46,37,0.2)" }}
+        >
+          <Typography
+            component="span"
+            sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#55665f", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
             {url}
           </Typography>
-        </Box>
+          <Button
+            size="small"
+            startIcon={copied ? <CheckRounded /> : <ContentCopyRounded />}
+            onClick={copyLink}
+            sx={{ ...ghostButtonSx, minHeight: 32, px: 1.5, flex: "none", background: "#fff" }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        </Stack>
       )}
       {error && (
         <Alert severity="error" sx={{ mt: 1.25 }}>

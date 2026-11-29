@@ -9,6 +9,9 @@ import {
   CloseRounded,
   DeleteRounded,
   EditRounded,
+  EventBusyRounded,
+  MapRounded,
+  MoreVertRounded,
   EmojiEventsRounded,
   GroupsRounded,
   HistoryRounded,
@@ -16,7 +19,6 @@ import {
   LeaderboardRounded,
   LoginRounded,
   PersonAddRounded,
-  PlaceRounded,
   PlayArrowRounded,
   SaveRounded,
   ShareRounded,
@@ -46,6 +48,7 @@ import {
   IconButton,
   InputLabel,
   ListItemIcon,
+  Menu,
   MenuItem,
   Paper,
   Select,
@@ -58,6 +61,7 @@ import {
   ToggleButtonGroup,
   Tooltip,
   Typography,
+  InputAdornment,
 } from "@mui/material";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import ShareSheet from "./share/ShareSheet";
@@ -74,6 +78,7 @@ import {
 } from "../utils/playerRoles";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
 import type {
+  TournamentAwardsResponse,
   TournamentBallType,
   TournamentFormat,
   TournamentInput,
@@ -103,8 +108,34 @@ import TournamentProgress from "./tournament/TournamentProgress";
 import TournamentShareCard from "./tournament/TournamentShareCard";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useCenterSelectedTab from "../hooks/useCenterSelectedTab";
+import useUrlTab, { useInitialUrlHas } from "../hooks/useUrlTab";
 import LogoUploadField from "./tournament/LogoUploadField";
 import TeamLogoPicker from "./team/TeamLogoPicker";
+import { buildRoundRobinSchedule } from "../utils/fixtureSchedule";
+import {
+  buildPlayoffPlan,
+  isLeagueComplete,
+  isPlayoffMatch,
+  playoffLabel,
+  type PlayoffSlotId,
+} from "../utils/playoffs";
+import PlayoffsPanel from "./tournament/PlayoffsPanel";
+import VenueMapCard from "./tournament/VenueMapCard";
+import LocationAutocomplete from "./tournament/LocationAutocomplete";
+import { isGoogleMapsUrl, mapsSearchUrl } from "../utils/maps";
+import {
+  boardButtonSx,
+  dangerGhostButtonSx,
+  ghostButtonSx,
+  ghostIconButtonSx,
+  goldButtonSx,
+  pavilionMenuPaperSx,
+  pavilionPageSx,
+  pavilionSectionSx,
+  pavilionToggleGroupSx,
+} from "./ui/Pavilion";
+import TournamentHero, { heroGlassButtonSx, heroGlassIconButtonSx } from "./tournament/TournamentHero";
+import AwardPickerDialog, { type AwardChoice } from "./tournament/AwardPickerDialog";
 
 type TeamFormState = TournamentTeamInput;
 
@@ -114,6 +145,11 @@ type PlayableFixture = {
   team2: TournamentTeam;
   status?: string;
   matchId?: string;
+  /** Position in the round-robin schedule ("Match 3"), when it's a scheduled fixture. */
+  number?: number;
+  round?: number;
+  /** Set for semi-finals and the final. */
+  playoffSlot?: PlayoffSlotId;
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -121,21 +157,44 @@ const TOURNAMENT_SCORER_SETUP_KEY = "cricket-tournament-scorer-setup";
 const MIN_SAVED_TEAM_PLAYERS = 8;
 const CUSTOM_FIXTURE_KEY = "__custom-fixture__";
 
-/** "20 Nov – 5 Dec 2026" style range for headers. */
-const formatTournamentDates = (start?: string, end?: string) => {
-  const parse = (value?: string) => {
-    const d = value ? new Date(value) : null;
-    return d && !Number.isNaN(d.getTime()) ? d : null;
-  };
-  const s = parse(start);
-  const e = parse(end);
-  if (!s) return "";
-  const short = (d: Date) => d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  if (!e || s.toDateString() === e.toDateString()) {
-    return s.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  }
-  return `${short(s)} – ${e.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+/** Today as YYYY-MM-DD in the organizer's own time zone (tournament dates are stored that way). */
+const localDateKey = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+const formatDayLabel = (key: string) => {
+  const d = new Date(`${key}T00:00:00`);
+  return Number.isNaN(d.getTime())
+    ? key
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
+
+/**
+ * Warning shown before starting a match outside the tournament's dates, or
+ * null when today is within them. Days are counted in local calendar days.
+ */
+const getMatchDateWarning = (tournament: { startDate?: string; endDate?: string }) => {
+  const today = localDateKey();
+  const start = tournament.startDate?.slice(0, 10) ?? "";
+  const end = tournament.endDate?.slice(0, 10) ?? "";
+  const daysBetween = (a: string, b: string) =>
+    Math.round((new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime()) / 86400000);
+  if (start && today < start) {
+    const days = daysBetween(today, start);
+    return {
+      title: "This tournament hasn't started yet",
+      text: `It's scheduled to start on ${formatDayLabel(start)}, ${days === 1 ? "tomorrow" : `${days} days from now`}. Starting a match now will still count it in the points table and stats.`,
+    };
+  }
+  if (end && today > end) {
+    const days = daysBetween(end, today);
+    return {
+      title: "This tournament's dates have passed",
+      text: `It was scheduled to end on ${formatDayLabel(end)}, ${days === 1 ? "yesterday" : `${days} days ago`}. Starting a match now will still count it in the points table and stats.`,
+    };
+  }
+  return null;
+};
+
 
 const getNextDate = (date: string) => {
   const parsed = new Date(`${date}T00:00:00`);
@@ -150,12 +209,15 @@ const defaultTournamentForm: TournamentInput = {
   startDate: today,
   endDate: today,
   location: "",
+  mapUrl: "",
   logoUrl: "",
   ballType: "tennis",
   customBallType: "",
   oversPerMatch: 10,
   matchLengthMode: "overs",
   ballsPerMatch: 30,
+  semiFinalOvers: null,
+  finalOvers: null,
   format: "league",
   status: "draft",
   squadMode: "teams_only",
@@ -179,10 +241,10 @@ const fieldSx = {
     borderRadius: 1.5,
     background: "#fff",
     "& fieldset": {
-      borderColor: "rgba(12,53,88,0.22)",
+      borderColor: "rgba(15,46,37,0.22)",
     },
     "&:hover fieldset": {
-      borderColor: "rgba(12,53,88,0.42)",
+      borderColor: "rgba(15,46,37,0.42)",
     },
     "&.Mui-focused fieldset": {
       borderColor: "#0b7f61",
@@ -190,72 +252,21 @@ const fieldSx = {
     },
   },
   "& .MuiInputLabel-root": {
-    color: "#526274",
+    color: "#55665f",
     fontWeight: 700,
   },
 } as const;
 
-const sectionSx = {
-  p: { xs: 2, sm: 2.5 },
-  borderRadius: 2,
-  border: "1px solid rgba(12,53,88,0.16)",
-  background: "#fff",
-  boxShadow: "0 10px 30px rgba(8, 26, 56, 0.08)",
-} as const;
+// Light textured Pavilion card, the same as the Tournaments list.
+const sectionSx = pavilionSectionSx;
 
-const primaryButtonSx = {
-  borderRadius: 1.5,
-  minHeight: 46,
-  px: 2.2,
-  color: "#fff !important",
-  bgcolor: "#0b7f61",
-  fontWeight: 900,
-  textTransform: "none",
-  boxShadow: "0 8px 18px rgba(11,127,97,0.24)",
-  "&:hover": {
-    bgcolor: "#096f55",
-    boxShadow: "0 10px 22px rgba(11,127,97,0.28)",
-  },
-  "&.Mui-disabled": {
-    color: "rgba(255,255,255,0.82) !important",
-    bgcolor: "#7ba99b",
-  },
-  "& .MuiButton-startIcon, & .MuiSvgIcon-root": {
-    color: "currentColor !important",
-  },
-} as const;
-
-const blueButtonSx = {
-  ...primaryButtonSx,
-  bgcolor: "#185a9d",
-  boxShadow: "0 8px 18px rgba(24,90,157,0.24)",
-  "&:hover": {
-    bgcolor: "#124b84",
-    boxShadow: "0 10px 22px rgba(24,90,157,0.28)",
-  },
-} as const;
-
-const softButtonSx = {
-  borderRadius: 1.5,
-  minHeight: 42,
-  fontWeight: 850,
-  textTransform: "none",
-  color: "#0c3558",
-  "& .MuiButton-startIcon, & .MuiSvgIcon-root": {
-    color: "currentColor",
-  },
-} as const;
-
-const dangerButtonSx = {
-  ...softButtonSx,
-  color: "#b42318",
-  background: "rgba(180,35,24,0.06)",
-  border: "1px solid rgba(180,35,24,0.18)",
-  "&:hover": {
-    borderColor: "rgba(180,35,24,0.32)",
-    background: "rgba(180,35,24,0.1)",
-  },
-} as const;
+// Buttons use the app's "Pavilion" design kit (components/ui/Pavilion.tsx),
+// the same as the Tournaments list: gold for the main action, board green
+// for secondary/per-row actions, ghost pills for quiet ones.
+const primaryButtonSx = goldButtonSx;
+const blueButtonSx = boardButtonSx;
+const softButtonSx = ghostButtonSx;
+const dangerButtonSx = dangerGhostButtonSx;
 
 const gridSx = {
   display: "grid",
@@ -276,7 +287,21 @@ const normalizeTournamentInput = (form: TournamentInput): TournamentInput => ({
     300,
     Math.max(5, Math.round((Number(form.ballsPerMatch) || 30) / 5) * 5),
   ),
+  // Empty = same as the regular overs.
+  semiFinalOvers: Math.round(Number(form.semiFinalOvers)) > 0 ? Math.min(100, Math.round(Number(form.semiFinalOvers))) : null,
+  finalOvers: Math.round(Number(form.finalOvers)) > 0 ? Math.min(100, Math.round(Number(form.finalOvers))) : null,
 });
+
+/** Overs for a fixture: playoffs can be longer than league matches. */
+const oversForFixture = (
+  tournament: Pick<TournamentRecord, "oversPerMatch" | "semiFinalOvers" | "finalOvers">,
+  playoffSlot?: string,
+) =>
+  playoffSlot === "F"
+    ? tournament.finalOvers || tournament.oversPerMatch
+    : playoffSlot === "SF1" || playoffSlot === "SF2"
+      ? tournament.semiFinalOvers || tournament.oversPerMatch
+      : tournament.oversPerMatch;
 
 const normalizeTeamInput = (form: TeamFormState): TournamentTeamInput => ({
   ...form,
@@ -305,12 +330,6 @@ const statusLabel = (status: TournamentStatus) => {
   return "Draft";
 };
 
-const statusChipColors = (status: TournamentStatus) => {
-  if (status === "active") return { bg: "rgba(11,127,97,0.12)", fg: "#0b7f61" };
-  if (status === "completed")
-    return { bg: "rgba(24,90,157,0.12)", fg: "#185a9d" };
-  return { bg: "rgba(198,146,20,0.14)", fg: "#8a6200" };
-};
 
 const PLAYER_STAT_HEADER_LABELS: Record<string, string> = {
   M: "Matches played",
@@ -446,8 +465,15 @@ const TournamentDetail: React.FC = () => {
     () => ["overview", "teams", "matches", "standings"],
     [],
   );
-  const [activeTournamentTab, setActiveTournamentTab] =
-    React.useState<TournamentTab>("overview");
+  // Kept in the URL (?tab=) so Back from a match, scorecard or profile
+  // returns to the same tab.
+  const [activeTournamentTab, setActiveTournamentTab] = useUrlTab<TournamentTab>(
+    "tab",
+    TOURNAMENT_TAB_ORDER,
+    "overview",
+  );
+  const openedWithTabInUrl = useInitialUrlHas("tab");
+  const previousTournamentIdRef = useRef<string | undefined>(undefined);
   // Tracks which tournamentId we've already run the data-driven initial
   // tab/accordion selection for (see the effects below), so it only runs
   // once real tournament data has loaded for THIS tournament -- never off
@@ -458,6 +484,9 @@ const TournamentDetail: React.FC = () => {
   const [showPlayerStats, setShowPlayerStats] = React.useState(true);
   const [showPointsTable, setShowPointsTable] = React.useState(true);
   const [showCompletedMatches, setShowCompletedMatches] = React.useState(true);
+  const [tournamentMenuAnchor, setTournamentMenuAnchor] = React.useState<HTMLElement | null>(null);
+  // Maps link filled in by picking a Google suggestion (vs pasted by hand).
+  const pickedMapUrlRef = useRef("");
   const [showRegisteredTeams, setShowRegisteredTeams] = React.useState(true);
   const [teamForm, setTeamForm] =
     React.useState<TeamFormState>(defaultTeamForm);
@@ -615,26 +644,28 @@ const TournamentDetail: React.FC = () => {
   );
   const playableFixtures = React.useMemo(() => {
     const fixtures: PlayableFixture[] = [];
-    const matches = selectedTournament?.matches ?? [];
+    // Semi-finals/final between the same two teams aren't league fixtures.
+    const matches = (selectedTournament?.matches ?? []).filter(
+      (match) => !isPlayoffMatch(match),
+    );
 
-    for (let i = 0; i < selectedTeams.length; i += 1) {
-      for (let j = i + 1; j < selectedTeams.length; j += 1) {
-        const team1 = selectedTeams[i];
-        const team2 = selectedTeams[j];
-        const key = getFixtureKey(team1.id, team2.id);
-        const match = matches.find(
-          (candidate) =>
-            getFixtureKey(candidate.team1Id, candidate.team2Id) === key,
-        );
-        if (match?.status === "completed") continue;
-        fixtures.push({
-          key,
-          team1,
-          team2,
-          status: match?.status,
-          matchId: match?.id,
-        });
-      }
+    // Round-robin order (same as the public page) so teams alternate instead
+    // of the first-registered team playing all its games back to back.
+    for (const { key, team1, team2, number, round } of buildRoundRobinSchedule(selectedTeams)) {
+      const match = matches.find(
+        (candidate) =>
+          getFixtureKey(candidate.team1Id, candidate.team2Id) === key,
+      );
+      if (match?.status === "completed") continue;
+      fixtures.push({
+        key,
+        team1,
+        team2,
+        status: match?.status,
+        matchId: match?.id,
+        number,
+        round,
+      });
     }
 
     return fixtures;
@@ -682,6 +713,93 @@ const TournamentDetail: React.FC = () => {
         ),
     [selectedTournament],
   );
+  const leagueComplete = React.useMemo(
+    () => isLeagueComplete(selectedTeams, selectedTournament?.matches ?? []),
+    [selectedTeams, selectedTournament],
+  );
+  const playoffPlan = React.useMemo(
+    () =>
+      selectedTournament?.format === "league"
+        ? buildPlayoffPlan(
+            selectedTeams,
+            pointsTable.map((row) => row.teamId),
+            selectedTournament.matches ?? [],
+          )
+        : [],
+    [pointsTable, selectedTeams, selectedTournament],
+  );
+
+  // Man of the Match / Man of the Tournament suggestions, ranked by the
+  // backend from the ball-by-ball scorecards of completed matches.
+  const [awards, setAwards] = React.useState<TournamentAwardsResponse | null>(null);
+  const [awardDialog, setAwardDialog] = React.useState<
+    { kind: "match"; matchId: string; justFinished?: boolean } | { kind: "tournament" } | null
+  >(null);
+
+  // Coming back from the scorer after finishing a match: show its result and
+  // ask for the Man of the Match straight away.
+  const justCompletedMatchIdRef = React.useRef<string | undefined>(
+    (location.state as { justCompletedMatchId?: string } | null)?.justCompletedMatchId,
+  );
+  React.useEffect(() => {
+    const matchId = justCompletedMatchIdRef.current;
+    if (!matchId || loading || !selectedTournament) return;
+    justCompletedMatchIdRef.current = undefined;
+    const match = (selectedTournament.matches ?? []).find((m) => m.id === matchId);
+    const finished = match?.status === "completed";
+    // Clear the one-time state; land on the Matches tab when asking for MoM.
+    navigate(
+      { pathname: location.pathname, search: finished ? "?tab=matches" : location.search },
+      { replace: true, state: null },
+    );
+    if (!finished) return;
+    setAwardDialog({ kind: "match", matchId, justFinished: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, selectedTournament]);
+  const [savingAward, setSavingAward] = React.useState(false);
+  const awardsKey = completedMatches.map((match) => match.id).join(",");
+  React.useEffect(() => {
+    if (!selectedTournament?.id || !awardsKey || activeTournamentTab !== "matches") return;
+    let cancelled = false;
+    TournamentService.getAwards(selectedTournament.id)
+      .then((data) => {
+        if (!cancelled) setAwards(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTournamentTab, awardsKey, selectedTournament?.id]);
+
+  const handleSaveAward = async (choice: AwardChoice | null) => {
+    if (!selectedTournament || !awardDialog) return;
+    setSavingAward(true);
+    setError("");
+    try {
+      const saved =
+        awardDialog.kind === "match"
+          ? await TournamentService.setManOfTheMatch(selectedTournament.id, awardDialog.matchId, choice)
+          : await TournamentService.setManOfTheTournament(selectedTournament.id, choice);
+      setTournament(saved);
+      setAwardDialog(null);
+      // A new Man of the Match changes the Man of the Tournament ranking.
+      TournamentService.getAwards(selectedTournament.id).then(setAwards).catch(() => undefined);
+      setSuccess(
+        awardDialog.kind === "match"
+          ? choice
+            ? `Man of the Match: ${choice.name}.`
+            : "Man of the Match reset to the automatic pick."
+          : choice
+            ? `Man of the Tournament: ${choice.name}.`
+            : "Man of the Tournament cleared.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to save the award.");
+    } finally {
+      setSavingAward(false);
+    }
+  };
+
   const refreshTournament = React.useCallback(async () => {
     if (!AuthService.isLoggedIn()) {
       setTournament(null);
@@ -738,7 +856,10 @@ const TournamentDetail: React.FC = () => {
     if (!loading && isLoggedIn && selectedTournament) {
       if (selectedTeams.length === 0) {
         setShowTeamForm(true);
-        if (initialTabSelectedForTournamentIdRef.current !== tournamentId) {
+        if (
+          initialTabSelectedForTournamentIdRef.current !== tournamentId &&
+          !openedWithTabInUrl
+        ) {
           setActiveTournamentTab("teams");
         }
       }
@@ -747,8 +868,10 @@ const TournamentDetail: React.FC = () => {
   }, [
     isLoggedIn,
     loading,
+    openedWithTabInUrl,
     selectedTournament,
     selectedTeams.length,
+    setActiveTournamentTab,
     tournamentId,
   ]);
 
@@ -793,7 +916,12 @@ const TournamentDetail: React.FC = () => {
     // course once the real data has loaded, jumping to Teams (with the form
     // open) only for a genuinely empty tournament.
     setShowTeamForm(false);
-    setActiveTournamentTab("overview");
+    // Only reset the tab when switching to a different tournament; on first
+    // open keep whatever tab the URL names (e.g. coming Back to this page).
+    if (previousTournamentIdRef.current !== undefined && previousTournamentIdRef.current !== tournamentId) {
+      setActiveTournamentTab("overview");
+    }
+    previousTournamentIdRef.current = tournamentId;
     initialTabSelectedForTournamentIdRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]);
@@ -914,12 +1042,22 @@ const TournamentDetail: React.FC = () => {
     }
 
     setSaveTeamForLater(false);
+    // Teams saved from My Teams don't carry a team-level phone, so fall back
+    // to the captain's (or first player's) number from the roster.
+    const captainPlayer =
+      savedTeam.players.find((p) => p.role?.trim().toLowerCase() === "captain") ??
+      savedTeam.players[0];
+    const firstPlayerPhone = savedTeam.players.find((p) => p.contactNumber?.trim())?.contactNumber;
     setTeamForm({
       sourceTeamId: savedTeam.id,
       name: savedTeam.name,
       logoUrl: savedTeam.logoUrl ?? "",
-      captainName: savedTeam.captainName,
-      contactNumber: savedTeam.contactNumber,
+      captainName: savedTeam.captainName || captainPlayer?.name || "",
+      contactNumber:
+        savedTeam.contactNumber ||
+        captainPlayer?.contactNumber ||
+        firstPlayerPhone ||
+        "",
       players: savedTeam.players.map((player) => ({
         playerId: player.playerId,
         username: player.username,
@@ -950,13 +1088,17 @@ const TournamentDetail: React.FC = () => {
 
     const alreadyAdded = savedTeamStatusById.get(teamId) ?? false;
     const isAvailable = savedPlayerTeams.some((team) => team.id === teamId);
-    if (isAvailable && !alreadyAdded) {
-      setActiveTournamentTab("teams");
+    const openTeams = isAvailable && !alreadyAdded;
+    if (openTeams) {
       setShowTeamForm(true);
       applySavedTeam(teamId);
     }
     pendingFocusTeamIdRef.current = undefined;
-    navigate(location.pathname, { replace: true, state: null });
+    // Clear the one-time state, keeping (or switching to) the tab in the URL.
+    navigate(
+      { pathname: location.pathname, search: openTeams ? "?tab=teams" : location.search },
+      { replace: true, state: null },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     loading,
@@ -972,6 +1114,10 @@ const TournamentDetail: React.FC = () => {
     const payload = normalizeTournamentInput(tournamentForm);
     if (!payload.name || !payload.organizerName || !payload.location) {
       setError("Please add tournament name, organizer name, and location.");
+      return;
+    }
+    if (payload.mapUrl && !isGoogleMapsUrl(payload.mapUrl)) {
+      setError("The map link should be a Google Maps link. In Google Maps, tap Share → Copy link and paste it here.");
       return;
     }
     if (payload.startDate < today) {
@@ -1018,12 +1164,15 @@ const TournamentDetail: React.FC = () => {
       startDate: tournament.startDate,
       endDate: tournament.endDate,
       location: tournament.location,
+      mapUrl: tournament.mapUrl ?? "",
       logoUrl: tournament.logoUrl ?? "",
       ballType: tournament.ballType,
       customBallType: tournament.customBallType ?? "",
       oversPerMatch: tournament.oversPerMatch,
       matchLengthMode: tournament.matchLengthMode ?? "overs",
       ballsPerMatch: tournament.ballsPerMatch || tournament.oversPerMatch * 6,
+      semiFinalOvers: tournament.semiFinalOvers ?? null,
+      finalOvers: tournament.finalOvers ?? null,
       format: tournament.format,
       status: tournament.status,
       squadMode: tournament.squadMode,
@@ -1094,7 +1243,10 @@ const TournamentDetail: React.FC = () => {
       );
       return;
     }
-    if (!payload.contactNumber) {
+    // A saved team picked from My Teams has no mobile field on this form, and
+    // the backend already falls back to the saved team's details, so only
+    // require the number for manually entered teams.
+    if (!payload.contactNumber && !selectedSavedTeamId) {
       setError("Please add the captain's mobile number.");
       return;
     }
@@ -1168,6 +1320,10 @@ const TournamentDetail: React.FC = () => {
       );
       setTournament(saved);
       setSuccess(`Tournament marked as ${statusLabel(status)}.`);
+      if (status === "completed" && !saved.manOfTheTournament) {
+        setActiveTournamentTab("matches");
+        setAwardDialog({ kind: "tournament" });
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -1239,54 +1395,55 @@ const TournamentDetail: React.FC = () => {
     }
   };
 
-  const handleStartFixture = async () => {
+  const handleStartFixture = async (playoffFixture?: PlayableFixture) => {
+    const fixture = playoffFixture ?? selectedFixture;
     if (!selectedTournament) {
       setError("Select a tournament before starting a fixture.");
       return;
     }
 
-    if (isCustomFixtureSelected) {
+    if (!playoffFixture && isCustomFixtureSelected) {
       setShowCustomFixtureModal(true);
       setError("");
       setSuccess("");
       return;
     }
 
-    if (!selectedFixture) {
+    if (!fixture) {
       setError("Select a tournament fixture to start.");
       return;
     }
 
-    if (selectedFixture.status === "in_progress" && selectedFixture.matchId) {
-      setStartingMatchId(selectedFixture.key);
+    if (fixture.status === "in_progress" && fixture.matchId) {
+      setStartingMatchId(fixture.key);
       setError("");
       setSuccess("");
       try {
         const setup: TournamentScorerSetup = {
           tournamentId: selectedTournament.id,
           tournamentName: selectedTournament.name,
-          tournamentMatchId: selectedFixture.matchId,
-          liveCode: liveCodeByMatchId.get(selectedFixture.matchId) || undefined,
+          tournamentMatchId: fixture.matchId,
+          liveCode: liveCodeByMatchId.get(fixture.matchId) || undefined,
           resumeMatch: true,
-          oversPerMatch: selectedTournament.oversPerMatch,
+          oversPerMatch: oversForFixture(selectedTournament, fixture.playoffSlot),
           matchLengthMode: selectedTournament.matchLengthMode,
           ballsPerMatch: selectedTournament.ballsPerMatch,
-          battingFirstTeamId: selectedFixture.team1.id,
-          battingFirstTeamName: selectedFixture.team1.name,
+          battingFirstTeamId: fixture.team1.id,
+          battingFirstTeamName: fixture.team1.name,
           team1: {
-            id: selectedFixture.team1.id,
-            name: selectedFixture.team1.name,
+            id: fixture.team1.id,
+            name: fixture.team1.name,
             players: selectedTournamentUsesPlayers
-              ? (selectedFixture.team1.players ?? []).map(
+              ? (fixture.team1.players ?? []).map(
                   (player) => player.name,
                 )
               : [],
           },
           team2: {
-            id: selectedFixture.team2.id,
-            name: selectedFixture.team2.name,
+            id: fixture.team2.id,
+            name: fixture.team2.name,
             players: selectedTournamentUsesPlayers
-              ? (selectedFixture.team2.players ?? []).map(
+              ? (fixture.team2.players ?? []).map(
                   (player) => player.name,
                 )
               : [],
@@ -1298,7 +1455,7 @@ const TournamentDetail: React.FC = () => {
         );
         navigate(
           `/create-game?resume=${encodeURIComponent(
-            selectedFixture.matchId,
+            fixture.matchId,
           )}&tournamentId=${encodeURIComponent(selectedTournament.id)}`,
         );
       } finally {
@@ -1307,7 +1464,7 @@ const TournamentDetail: React.FC = () => {
       return;
     }
 
-    setFixtureToStart(selectedFixture);
+    setFixtureToStart(fixture);
     setError("");
     setSuccess("");
   };
@@ -1372,6 +1529,7 @@ const TournamentDetail: React.FC = () => {
           tossWinnerTeamId,
           tossDecision,
           battingFirstTeamId: battingFirst.id,
+          playoffSlot: fixtureToStart.playoffSlot,
         });
         tournamentMatchId = started.id;
         liveCode = started.liveCode ?? "";
@@ -1382,7 +1540,7 @@ const TournamentDetail: React.FC = () => {
         tournamentMatchId,
         liveCode: liveCode || undefined,
         resumeMatch: false,
-        oversPerMatch: selectedTournament.oversPerMatch,
+        oversPerMatch: oversForFixture(selectedTournament, fixtureToStart.playoffSlot),
         matchLengthMode: selectedTournament.matchLengthMode,
         ballsPerMatch: selectedTournament.ballsPerMatch,
         battingFirstTeamId: battingFirst.id,
@@ -1453,7 +1611,7 @@ const TournamentDetail: React.FC = () => {
           py: { xs: 2.5, sm: 4 },
           px: { xs: 1.4, sm: 2.5 },
           pb: { xs: 8, sm: 8 },
-          background: "#f3f8fb",
+          background: pavilionPageSx.background,
         }}
       >
         <Box
@@ -1467,7 +1625,7 @@ const TournamentDetail: React.FC = () => {
                 sm: "calc(34px * var(--app-font-scale, 1))",
               },
               fontWeight: 900,
-              color: "var(--app-accent-text, #185a9d)",
+              color: "var(--app-accent-text, #1b5443)",
             }}
           >
             {selectedTournament ? selectedTournament.name : "Tournament"}
@@ -1481,7 +1639,7 @@ const TournamentDetail: React.FC = () => {
                   startIcon={<LoginRounded />}
                   onClick={handleLogin}
                   size="small"
-                  sx={{ fontWeight: 900 }}
+                  sx={{ ...softButtonSx, minHeight: 34 }}
                 >
                   Login
                 </Button>
@@ -1496,11 +1654,11 @@ const TournamentDetail: React.FC = () => {
             <Paper elevation={0} sx={sectionSx}>
               <Typography
                 variant="h6"
-                sx={{ fontWeight: 900, color: "#0c3558", mb: 0.5 }}
+                sx={{ fontWeight: 900, color: "#0F2E25", mb: 0.5 }}
               >
                 Login to manage tournaments
               </Typography>
-              <Typography sx={{ color: "#526274", fontWeight: 600, mb: 2 }}>
+              <Typography sx={{ color: "#55665f", fontWeight: 600, mb: 2 }}>
                 Create tournaments, register teams, and start tournament matches
                 from your account.
               </Typography>
@@ -1567,7 +1725,7 @@ const TournamentDetail: React.FC = () => {
                       <EmojiEventsRounded sx={{ color: "#0b7f61" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         {editingTournamentId
                           ? "Edit tournament"
@@ -1581,7 +1739,7 @@ const TournamentDetail: React.FC = () => {
                         position: "absolute",
                         right: 10,
                         top: 10,
-                        color: "var(--app-accent-text, #185a9d)",
+                        color: "#0F2E25",
                       }}
                     >
                       <CloseRounded fontSize="small" />
@@ -1644,13 +1802,63 @@ const TournamentDetail: React.FC = () => {
                         required
                         sx={fieldSx}
                       />
-                      <TextField
-                        label="Location"
+                      <LocationAutocomplete
                         value={tournamentForm.location}
-                        onChange={(event) =>
-                          updateTournamentField("location", event.target.value)
-                        }
+                        onChange={(text) => {
+                          updateTournamentField("location", text);
+                          // Typing a different place drops the pin from an
+                          // earlier suggestion (a pasted link is kept).
+                          if (
+                            pickedMapUrlRef.current &&
+                            tournamentForm.mapUrl === pickedMapUrlRef.current
+                          ) {
+                            updateTournamentField("mapUrl", "");
+                            pickedMapUrlRef.current = "";
+                          }
+                        }}
+                        onPlaceSelected={({ location, mapUrl }) => {
+                          updateTournamentField("location", location);
+                          updateTournamentField("mapUrl", mapUrl);
+                          pickedMapUrlRef.current = mapUrl;
+                        }}
                         required
+                        sx={fieldSx}
+                      />
+                      <TextField
+                        label="Google Maps link (optional)"
+                        placeholder="https://maps.app.goo.gl/…"
+                        value={tournamentForm.mapUrl ?? ""}
+                        onChange={(event) =>
+                          updateTournamentField("mapUrl", event.target.value)
+                        }
+                        error={Boolean(tournamentForm.mapUrl?.trim()) && !isGoogleMapsUrl(tournamentForm.mapUrl ?? "")}
+                        helperText={
+                          tournamentForm.mapUrl?.trim() && !isGoogleMapsUrl(tournamentForm.mapUrl)
+                            ? "That isn't a Google Maps link. In Google Maps, tap Share → Copy link."
+                            : (
+                              <>
+                                For exact directions to the ground.{" "}
+                                {tournamentForm.location.trim() && (
+                                  <Box
+                                    component="a"
+                                    href={mapsSearchUrl(tournamentForm.location)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    sx={{ fontWeight: 850, color: "#1b5443" }}
+                                  >
+                                    Find "{tournamentForm.location.trim()}" on Google Maps
+                                  </Box>
+                                )}
+                              </>
+                            )
+                        }
+                        InputProps={{
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <MapRounded sx={{ color: "#D9B45A" }} />
+                            </InputAdornment>
+                          ),
+                        }}
                         sx={fieldSx}
                       />
                       <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
@@ -1693,7 +1901,7 @@ const TournamentDetail: React.FC = () => {
                           if (value)
                             updateTournamentField("matchLengthMode", value);
                         }}
-                        sx={{ gridColumn: { sm: "1 / -1" } }}
+                        sx={{ ...pavilionToggleGroupSx, gridColumn: { sm: "1 / -1" } }}
                       >
                         <ToggleButton value="overs">By Overs</ToggleButton>
                         <ToggleButton value="balls">By Balls</ToggleButton>
@@ -1728,6 +1936,30 @@ const TournamentDetail: React.FC = () => {
                           sx={fieldSx}
                         />
                       )}
+                      {tournamentForm.format === "league" &&
+                        tournamentForm.matchLengthMode !== "balls" && (
+                          <>
+                            {(["semiFinalOvers", "finalOvers"] as const).map((field) => (
+                              <TextField
+                                key={field}
+                                label={field === "semiFinalOvers" ? "Semi-final overs" : "Final overs"}
+                                type="number"
+                                value={tournamentForm[field] ?? ""}
+                                placeholder={String(tournamentForm.oversPerMatch || "")}
+                                onChange={(event) =>
+                                  updateTournamentField(
+                                    field,
+                                    event.target.value === "" ? null : Number(event.target.value),
+                                  )
+                                }
+                                helperText={`Optional · leave empty for ${tournamentForm.oversPerMatch || "the same"} overs`}
+                                inputProps={{ min: 1, max: 100 }}
+                                InputLabelProps={{ shrink: true }}
+                                sx={fieldSx}
+                              />
+                            ))}
+                          </>
+                        )}
                       {tournamentForm.ballType === "custom" && (
                         <TextField
                           label="Custom Ball Type"
@@ -1821,7 +2053,6 @@ const TournamentDetail: React.FC = () => {
                       {editingTournamentId && (
                         <Button
                           type="button"
-                          color="error"
                           startIcon={<DeleteRounded />}
                           onClick={() =>
                             setDeletingTarget({
@@ -1831,8 +2062,7 @@ const TournamentDetail: React.FC = () => {
                             })
                           }
                           sx={{
-                            ...softButtonSx,
-                            color: "#b42318",
+                            ...dangerButtonSx,
                             width: { xs: "100%", sm: "auto" },
                           }}
                         >
@@ -1896,10 +2126,10 @@ const TournamentDetail: React.FC = () => {
                         spacing={1}
                         sx={{ py: 2, textAlign: "center" }}
                       >
-                        <Typography sx={{ color: "#0c3558", fontWeight: 900 }}>
+                        <Typography sx={{ color: "#0F2E25", fontWeight: 900 }}>
                           Tournament not found
                         </Typography>
-                        <Typography sx={{ color: "#526274", fontWeight: 600 }}>
+                        <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
                           It may have been deleted, or you may not have access
                           to it.
                         </Typography>
@@ -1914,88 +2144,85 @@ const TournamentDetail: React.FC = () => {
                       </Stack>
                     </Paper>
                   ) : (
-                    <Paper elevation={0} sx={sectionSx}>
-                      <Stack direction="row" alignItems="center" spacing={1.2}>
-                        {/* <IconButton
-                          onClick={() => navigate("/tournaments")}
-                          aria-label="Back to tournaments"
-                          sx={{
-                            color: "#185a9d",
-                            bgcolor: "rgba(24,90,157,0.08)",
-                            "&:hover": { bgcolor: "rgba(24,90,157,0.16)" },
-                          }}
+                    <>
+                      <TournamentHero
+                        t={{
+                          id: selectedTournament.id,
+                          name: selectedTournament.name,
+                          organizerName: selectedTournament.organizerName,
+                          location: selectedTournament.location,
+                          mapUrl: selectedTournament.mapUrl,
+                          startDate: selectedTournament.startDate,
+                          endDate: selectedTournament.endDate,
+                          logoUrl: selectedTournament.logoUrl ?? "",
+                          status: selectedTournament.status,
+                          format: selectedTournament.format,
+                          ballType: ballTypeLabel(selectedTournament.ballType, selectedTournament.customBallType),
+                          oversPerMatch: selectedTournament.oversPerMatch,
+                          visibility: selectedTournament.visibility,
+                          isOrganizer: true,
+                        }}
+                        teamsCount={selectedTeams.length}
+                        playedCount={completedMatches.length}
+                        liveCount={(selectedTournament.matches ?? []).filter((m) => m.status === "in_progress").length}
+                        leaderName={completedMatches.length > 0 ? pointsTable[0]?.teamName : undefined}
+                        actions={
+                          <>
+                            <Button
+                              startIcon={<EditRounded />}
+                              onClick={() => handleEditTournament(selectedTournament)}
+                              sx={{ ...heroGlassButtonSx, display: { xs: "none", sm: "inline-flex" } }}
+                            >
+                              Edit
+                            </Button>
+                            <IconButton
+                              aria-label="Tournament options"
+                              onClick={(event) => setTournamentMenuAnchor(event.currentTarget)}
+                              sx={heroGlassIconButtonSx}
+                            >
+                              <MoreVertRounded />
+                            </IconButton>
+                          </>
+                        }
+                      />
+                        <Menu
+                          anchorEl={tournamentMenuAnchor}
+                          open={Boolean(tournamentMenuAnchor)}
+                          onClose={() => setTournamentMenuAnchor(null)}
+                          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                          transformOrigin={{ vertical: "top", horizontal: "right" }}
+                          PaperProps={{ elevation: 0, sx: pavilionMenuPaperSx }}
                         >
-                          <ArrowBackRounded />
-                        </IconButton> */}
-                        <Avatar
-                          src={selectedTournament.logoUrl || undefined}
-                          sx={{
-                            background: selectedTournament.logoUrl
-                              ? undefined
-                              : getTeamAvatarGradient(
-                                  selectedTournament.id ||
-                                    selectedTournament.name,
-                                ),
-                            fontWeight: 900,
-                          }}
-                        >
-                          {selectedTournament.name.slice(0, 1).toUpperCase()}
-                        </Avatar>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Typography
-                            sx={{
-                              fontWeight: 800,
-                              fontSize: 15,
-                              color: "#0c3558",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
+                          <MenuItem
+                            onClick={() => {
+                              setTournamentMenuAnchor(null);
+                              handleEditTournament(selectedTournament);
                             }}
                           >
-                            {[
-                              formatTournamentDates(selectedTournament.startDate, selectedTournament.endDate),
-                              selectedTournament.location,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </Typography>
-                          <Stack
-                            direction="row"
-                            spacing={0.6}
-                            alignItems="center"
-                            flexWrap="wrap"
-                            useFlexGap
+                            <ListItemIcon>
+                              <EditRounded fontSize="small" />
+                            </ListItemIcon>
+                            Edit details
+                          </MenuItem>
+                          <Divider />
+                          <MenuItem
+                            className="danger"
+                            onClick={() => {
+                              setTournamentMenuAnchor(null);
+                              setDeletingTarget({
+                                type: "tournament",
+                                id: selectedTournament.id,
+                                name: selectedTournament.name,
+                              });
+                            }}
                           >
-                            <Chip
-                              size="small"
-                              label={statusLabel(selectedTournament.status)}
-                              sx={{
-                                height: 20,
-                                fontSize: 11,
-                                fontWeight: 850,
-                                bgcolor: statusChipColors(
-                                  selectedTournament.status,
-                                ).bg,
-                                color: statusChipColors(
-                                  selectedTournament.status,
-                                ).fg,
-                              }}
-                            />
-                            <Typography
-                              sx={{
-                                color: "#526274",
-                                fontSize: 12.5,
-                                fontWeight: 700,
-                              }}
-                            >
-                              {(selectedTournament.teams ?? []).length} teams
-                              {" · "}
-                              {squadModeLabel(selectedTournament.squadMode)}
-                            </Typography>
-                          </Stack>
-                        </Box>
-                      </Stack>
-                    </Paper>
+                            <ListItemIcon>
+                              <DeleteRounded fontSize="small" />
+                            </ListItemIcon>
+                            Delete tournament
+                          </MenuItem>
+                        </Menu>
+                    </>
                   )}
                 </Stack>
 
@@ -2023,6 +2250,12 @@ const TournamentDetail: React.FC = () => {
                       onAddTeam={() => {
                         setActiveTournamentTab("teams");
                         setShowTeamForm(true);
+                        // The form is often already open just below, so
+                        // bring it into view; otherwise the click looks dead.
+                        window.setTimeout(() => {
+                          teamFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          teamNameInputRef.current?.focus({ preventScroll: true });
+                        }, 50);
                       }}
                       onStartFixture={(key) => {
                         setActiveTournamentTab("matches");
@@ -2036,13 +2269,7 @@ const TournamentDetail: React.FC = () => {
                 {selectedTournament && (
                   <Paper
                     elevation={0}
-                    sx={{
-                      borderRadius: 2,
-                      border: "1px solid rgba(12,53,88,0.16)",
-                      background: "#fff",
-                      boxShadow: "0 10px 30px rgba(8, 26, 56, 0.08)",
-                      overflow: "hidden",
-                    }}
+                    sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 } }}
                   >
                     <Tabs
                       ref={tournamentTabsRef}
@@ -2066,14 +2293,17 @@ const TournamentDetail: React.FC = () => {
                           minHeight: 52,
                           textTransform: "none",
                           fontWeight: 850,
-                          color: "#526274",
+                          color: "#5f6b66",
+                          "& .MuiSvgIcon-root": { color: "#8d9b95" },
                         },
                         "& .Mui-selected": {
-                          color: "#0b7f61 !important",
+                          color: "#0F2E25 !important",
+                          "& .MuiSvgIcon-root": { color: "#D9B45A" },
                         },
                         "& .MuiTabs-indicator": {
-                          backgroundColor: "#0b7f61",
+                          background: "#D9B45A",
                           height: 3,
+                          borderRadius: 3,
                         },
                       }}
                     >
@@ -2113,15 +2343,15 @@ const TournamentDetail: React.FC = () => {
                       alignItems="center"
                       sx={{ mb: 0.5 }}
                     >
-                      <InfoRounded sx={{ color: "#185a9d", fontSize: 20 }} />
+                      <InfoRounded sx={{ color: "#D9B45A", fontSize: 20 }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Tournament details
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 650 }}>
+                    <Typography sx={{ color: "#55665f", fontWeight: 650 }}>
                       Organized by {selectedTournament.organizerName}
                     </Typography>
 
@@ -2129,24 +2359,77 @@ const TournamentDetail: React.FC = () => {
                       <Chip
                         icon={<CalendarMonthRounded />}
                         label={`${selectedTournament.startDate} to ${selectedTournament.endDate}`}
-                        sx={{ justifyContent: "flex-start", fontWeight: 800 }}
+                        sx={{
+                          justifyContent: "flex-start",
+                          fontWeight: 800,
+                          height: 36,
+                          px: 0.5,
+                          borderRadius: 99,
+                          color: "#0F2E25",
+                          background: "rgba(255,255,255,0.75)",
+                          border: "1px solid rgba(15,46,37,0.1)",
+                          "& .MuiChip-icon": { color: "#D9B45A" },
+                        }}
                       />
-                      <Chip
-                        icon={<PlaceRounded />}
-                        label={selectedTournament.location}
-                        sx={{ justifyContent: "flex-start", fontWeight: 800 }}
-                      />
+                      <Box
+                        sx={{
+                          p: 1.25,
+                          borderRadius: 3,
+                          background: "rgba(255,255,255,0.75)",
+                          border: "1px solid rgba(15,46,37,0.1)",
+                        }}
+                      >
+                        <VenueMapCard
+                          bare
+                          location={selectedTournament.location}
+                          mapUrl={selectedTournament.mapUrl}
+                        />
+                        {!selectedTournament.mapUrl && (
+                          <Typography sx={{ mt: 1, fontSize: 12.5, fontWeight: 650, color: "#6b7a74" }}>
+                            Tip: add the Google Maps link in{" "}
+                            <Box
+                              component="button"
+                              type="button"
+                              onClick={() => handleEditTournament(selectedTournament)}
+                              sx={{ p: 0, border: 0, background: "none", cursor: "pointer", font: "inherit", fontWeight: 850, color: "#1b5443", textDecoration: "underline" }}
+                            >
+                              Edit details
+                            </Box>{" "}
+                            so players get directions to the exact ground.
+                          </Typography>
+                        )}
+                      </Box>
                       <Chip
                         icon={<SportsCricketRounded />}
                         label={`${
                           selectedTournament.matchLengthMode === "balls"
                             ? `${selectedTournament.ballsPerMatch} balls`
                             : `${selectedTournament.oversPerMatch} overs`
+                        }${
+                          selectedTournament.semiFinalOvers &&
+                          selectedTournament.semiFinalOvers !== selectedTournament.oversPerMatch
+                            ? ` (semis ${selectedTournament.semiFinalOvers})`
+                            : ""
+                        }${
+                          selectedTournament.finalOvers &&
+                          selectedTournament.finalOvers !== selectedTournament.oversPerMatch
+                            ? ` (final ${selectedTournament.finalOvers})`
+                            : ""
                         }, ${ballTypeLabel(
                           selectedTournament.ballType,
                           selectedTournament.customBallType,
                         )} ball`}
-                        sx={{ justifyContent: "flex-start", fontWeight: 800 }}
+                        sx={{
+                          justifyContent: "flex-start",
+                          fontWeight: 800,
+                          height: 36,
+                          px: 0.5,
+                          borderRadius: 99,
+                          color: "#0F2E25",
+                          background: "rgba(255,255,255,0.75)",
+                          border: "1px solid rgba(15,46,37,0.1)",
+                          "& .MuiChip-icon": { color: "#D9B45A" },
+                        }}
                       />
                     </Stack>
 
@@ -2169,22 +2452,26 @@ const TournamentDetail: React.FC = () => {
                         <Box
                           key={label}
                           sx={{
-                            p: 1.2,
-                            borderRadius: 2,
-                            background: "rgba(24,90,157,0.08)",
+                            p: 1.3,
+                            borderRadius: 3,
+                            background: "rgba(255,255,255,0.75)",
+                            border: "1px solid rgba(15,46,37,0.08)",
+                            boxShadow: "0 1px 2px rgba(6,24,18,0.04)",
                           }}
                         >
                           <Typography
                             sx={{
-                              color: "#526274",
-                              fontSize: 12,
-                              fontWeight: 800,
+                              color: "#6b7a74",
+                              fontSize: 11,
+                              fontWeight: 850,
+                              letterSpacing: 0.6,
+                              textTransform: "uppercase",
                             }}
                           >
                             {label}
                           </Typography>
                           <Typography
-                            sx={{ color: "#0c3558", fontWeight: 900 }}
+                            sx={{ color: "#0F2E25", fontWeight: 900 }}
                           >
                             {value}
                           </Typography>
@@ -2230,7 +2517,6 @@ const TournamentDetail: React.FC = () => {
                       </Button>
                       <Button
                         fullWidth
-                        color="error"
                         startIcon={<DeleteRounded />}
                         onClick={() =>
                           setDeletingTarget({
@@ -2240,8 +2526,7 @@ const TournamentDetail: React.FC = () => {
                           })
                         }
                         sx={{
-                          ...softButtonSx,
-                          color: "#b42318",
+                            ...dangerButtonSx,
                         }}
                       >
                         Delete
@@ -2270,8 +2555,8 @@ const TournamentDetail: React.FC = () => {
                               width: 40,
                               height: 40,
                               background:
-                                "linear-gradient(135deg, #43cea2 0%, #185a9d 100%)",
-                              boxShadow: "0 6px 14px rgba(24,90,157,0.3)",
+                                "linear-gradient(135deg, #2f7a62 0%, #1b5443 100%)",
+                              boxShadow: "0 6px 14px rgba(27,84,67,0.3)",
                             }}
                           >
                             <PersonAddRounded fontSize="small" />
@@ -2279,14 +2564,14 @@ const TournamentDetail: React.FC = () => {
                           <Box>
                             <Typography
                               variant="h6"
-                              sx={{ fontWeight: 900, color: "#0c3558" }}
+                              sx={{ fontWeight: 900, color: "#0F2E25" }}
                             >
                               {selectedTeams.length === 0
                                 ? "Register your first team"
                                 : "Register another team"}
                             </Typography>
                             <Typography
-                              sx={{ color: "#526274", fontWeight: 650 }}
+                              sx={{ color: "#55665f", fontWeight: 650 }}
                             >
                               {selectedTournamentUsesPlayers
                                 ? "Pick a saved team or add players manually."
@@ -2318,14 +2603,14 @@ const TournamentDetail: React.FC = () => {
                     >
                       <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1} sx={{ mb: 2 }}>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 900, color: "#0c3558", lineHeight: 1.15 }}>
+                          <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.15 }}>
                             Register a team
                           </Typography>
-                          <Typography sx={{ color: "#526274", fontWeight: 650, fontSize: 14, mt: 0.25 }}>
+                          <Typography sx={{ color: "#55665f", fontWeight: 650, fontSize: 14, mt: 0.25 }}>
                             for {selectedTournament.name} · {squadModeLabel(selectedTournament?.squadMode)}
                           </Typography>
                         </Box>
-                        <IconButton aria-label="Close" onClick={handleCloseTeamForm} sx={{ color: "#526274", mt: -0.5, mr: -0.5 }}>
+                        <IconButton aria-label="Close" onClick={handleCloseTeamForm} sx={{ color: "#55665f", mt: -0.5, mr: -0.5 }}>
                           <CloseRounded />
                         </IconButton>
                       </Stack>
@@ -2344,11 +2629,7 @@ const TournamentDetail: React.FC = () => {
                                 setTeamStartMode(value);
                                 if (value === "new" && selectedSavedTeamId) applySavedTeam("");
                               }}
-                              sx={{
-                                mb: 1.5,
-                                "& .MuiToggleButton-root": { textTransform: "none", fontWeight: 800, py: 0.9 },
-                                "& .Mui-selected": { color: "#0c3558 !important", background: "rgba(67,206,162,0.16) !important" },
-                              }}
+                              sx={{ ...pavilionToggleGroupSx, mb: 1.5 }}
                             >
                               <ToggleButton value="saved" disabled={savedPlayerTeams.length === 0}>
                                 From My Teams{savedPlayerTeams.length ? ` (${savedPlayerTeams.length})` : ""}
@@ -2414,7 +2695,7 @@ const TournamentDetail: React.FC = () => {
                                 </Select>
                               </FormControl>
                             ) : savedPlayerTeams.length === 0 ? (
-                              <Typography sx={{ fontSize: 13, color: "#526274" }}>
+                              <Typography sx={{ fontSize: 13, color: "#55665f" }}>
                                 No saved teams yet. Keep <b>Save to My Teams</b> ticked below and this squad will be ready to reuse next time.
                               </Typography>
                             ) : null}
@@ -2437,7 +2718,7 @@ const TournamentDetail: React.FC = () => {
                             {(teamForm.name || "T").slice(0, 1).toUpperCase()}
                           </Avatar>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography sx={{ fontWeight: 900, color: "#0c3558" }}>{teamForm.name}</Typography>
+                            <Typography sx={{ fontWeight: 900, color: "#0F2E25" }}>{teamForm.name}</Typography>
                             <Typography sx={{ fontSize: 13, color: "#0b6f55", fontWeight: 700 }}>
                               {teamForm.players.filter((player) => player.name).length} players · Captain {teamForm.captainName || "—"} · ready to register
                             </Typography>
@@ -2497,7 +2778,7 @@ const TournamentDetail: React.FC = () => {
                               sx={{ mb: 1 }}
                             >
                               <Typography
-                                sx={{ fontWeight: 900, color: "#0c3558" }}
+                                sx={{ fontWeight: 900, color: "#0F2E25" }}
                               >
                                 Squad
                               </Typography>
@@ -2510,8 +2791,8 @@ const TournamentDetail: React.FC = () => {
                                 } players`}
                                 sx={{
                                   fontWeight: 850,
-                                  bgcolor: "rgba(24,90,157,0.1)",
-                                  color: "#185a9d",
+                                  bgcolor: "rgba(27,84,67,0.1)",
+                                  color: "#1b5443",
                                 }}
                               />
                             </Stack>
@@ -2555,13 +2836,13 @@ const TournamentDetail: React.FC = () => {
                                       borderColor: isCaptainRow
                                         ? "rgba(198,146,20,0.3)"
                                         : isViceCaptainRow
-                                          ? "rgba(24,90,157,0.3)"
-                                          : "rgba(12,53,88,0.1)",
+                                          ? "rgba(27,84,67,0.3)"
+                                          : "rgba(15,46,37,0.1)",
                                       background: isCaptainRow
                                         ? "rgba(198,146,20,0.06)"
                                         : isViceCaptainRow
-                                          ? "rgba(24,90,157,0.05)"
-                                          : "rgba(12,53,88,0.015)",
+                                          ? "rgba(27,84,67,0.05)"
+                                          : "rgba(15,46,37,0.015)",
                                     }}
                                   >
                                     <Avatar
@@ -2579,12 +2860,12 @@ const TournamentDetail: React.FC = () => {
                                         bgcolor: isCaptainRow
                                           ? "#c69214"
                                           : isViceCaptainRow
-                                            ? "#185a9d"
-                                            : "rgba(24,90,157,0.16)",
+                                            ? "#1b5443"
+                                            : "rgba(27,84,67,0.16)",
                                         color:
                                           isCaptainRow || isViceCaptainRow
                                             ? "#fff"
-                                            : "#185a9d",
+                                            : "#1b5443",
                                       }}
                                     >
                                       {index + 1}
@@ -2671,13 +2952,13 @@ const TournamentDetail: React.FC = () => {
                               <Checkbox
                                 checked={saveTeamForLater}
                                 onChange={(event) => setSaveTeamForLater(event.target.checked)}
-                                sx={{ p: 0.5, mr: 0.75, color: "#185a9d", "&.Mui-checked": { color: "#0b7f61" } }}
+                                sx={{ p: 0.5, mr: 0.75, color: "#1b5443", "&.Mui-checked": { color: "#0b7f61" } }}
                               />
                             }
                             label={
                               <Box>
-                                <Typography sx={{ fontWeight: 800, color: "#0c3558", fontSize: 14 }}>Save to My Teams</Typography>
-                                <Typography sx={{ fontSize: 12.5, color: "#6b7785" }}>
+                                <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: 14 }}>Save to My Teams</Typography>
+                                <Typography sx={{ fontSize: 12.5, color: "#6b7a74" }}>
                                   Reuse this squad in other tournaments (needs {MIN_SAVED_TEAM_PLAYERS}+ players)
                                 </Typography>
                               </Box>
@@ -2729,17 +3010,18 @@ const TournamentDetail: React.FC = () => {
                 >
                   <Box>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <PlayArrowRounded sx={{ color: "#185a9d" }} />
+                      <PlayArrowRounded sx={{ color: "#D9B45A" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Fixtures
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 600 }}>
-                      Tap Start to open the scorer with both teams, players and
-                      overs already set. Live matches are shown first.
+                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
+                      Matches are listed in playing order. Tap Start to open the
+                      scorer with both teams, players and overs already set.
+                      Live matches are shown first.
                     </Typography>
                   </Box>
                 </Stack>
@@ -2752,8 +3034,9 @@ const TournamentDetail: React.FC = () => {
                   <Stack spacing={1}>
                     {hasOnlyCustomFixtures && (
                       <Alert severity="info">
-                        All predefined fixtures are completed. Pick a custom
-                        fixture to schedule another match.
+                        {playoffPlan.length > 0
+                          ? "League stage complete. The playoffs are below."
+                          : "All predefined fixtures are completed. Pick a custom fixture to schedule another match."}
                       </Alert>
                     )}
                     {[...playableFixtures]
@@ -2772,8 +3055,8 @@ const TournamentDetail: React.FC = () => {
                               p: 1.25,
                               borderRadius: 2,
                               border: "1px solid",
-                              borderColor: live ? "rgba(224,70,60,0.35)" : "rgba(12,53,88,0.12)",
-                              background: live ? "rgba(224,70,60,0.05)" : isUpNext ? "rgba(67,206,162,0.07)" : "#fff",
+                              borderColor: live ? "rgba(224,70,60,0.35)" : "rgba(15,46,37,0.12)",
+                              background: live ? "rgba(224,70,60,0.05)" : isUpNext ? "rgba(47,122,98,0.07)" : "#fff",
                             }}
                           >
                             <Stack direction="row" alignItems="center" sx={{ flex: "none" }}>
@@ -2796,10 +3079,11 @@ const TournamentDetail: React.FC = () => {
                               ))}
                             </Stack>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                {fixture.team1.name} <Box component="span" sx={{ color: "#8a96a3", fontWeight: 700 }}>vs</Box> {fixture.team2.name}
+                              <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {fixture.team1.name} <Box component="span" sx={{ color: "#8d9b95", fontWeight: 700 }}>vs</Box> {fixture.team2.name}
                               </Typography>
-                              <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: live ? "#c0352c" : "#6b7785" }}>
+                              <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: live ? "#c0352c" : "#6b7a74" }}>
+                                {fixture.number ? `Match ${fixture.number} · Round ${fixture.round} · ` : ""}
                                 {live ? "● Live – in progress" : isUpNext ? "Up next" : "Not played yet"}
                               </Typography>
                             </Box>
@@ -2809,7 +3093,7 @@ const TournamentDetail: React.FC = () => {
                                 onClick={() =>
                                   shareMatch(liveCodeByMatchId.get(fixture.matchId!), fixture.team1.name, fixture.team2.name)
                                 }
-                                sx={{ flex: "none", color: "#185a9d", border: "1px solid rgba(24,90,157,0.25)", width: 38, height: 38 }}
+                                sx={ghostIconButtonSx}
                               >
                                 <ShareRounded fontSize="small" />
                               </IconButton>
@@ -2823,10 +3107,10 @@ const TournamentDetail: React.FC = () => {
                                 setPendingStartKey(fixture.key);
                               }}
                               sx={{
-                                ...primaryButtonSx,
+                                ...boardButtonSx,
                                 flex: "none",
                                 minHeight: 38,
-                                ...(live ? { background: "#e0463c", "&:hover": { background: "#c0352c" } } : {}),
+                                px: 2,
                               }}
                             >
                               {live ? "Resume" : "Start"}
@@ -2839,7 +3123,7 @@ const TournamentDetail: React.FC = () => {
                         setSelectedFixtureKey(CUSTOM_FIXTURE_KEY);
                         setShowCustomFixtureModal(true);
                       }}
-                      sx={{ alignSelf: "flex-start", textTransform: "none", fontWeight: 800 }}
+                      sx={{ ...softButtonSx, alignSelf: "flex-start", minHeight: 36 }}
                     >
                       + Custom match (pick any two teams)
                     </Button>
@@ -2848,18 +3132,93 @@ const TournamentDetail: React.FC = () => {
               </Paper>
             )}
 
+          {activeTournamentTab === "matches" &&
+            isLoggedIn &&
+            selectedTournament && (
+              <PlayoffsPanel
+                plan={playoffPlan}
+                teams={selectedTeams}
+                leagueComplete={leagueComplete}
+                oversBySlot={{
+                  SF1: oversForFixture(selectedTournament, "SF1"),
+                  SF2: oversForFixture(selectedTournament, "SF2"),
+                  F: oversForFixture(selectedTournament, "F"),
+                }}
+                busySlot={startingMatchId.startsWith("playoff-") ? startingMatchId.slice(8) : ""}
+                disabled={Boolean(startingMatchId)}
+                sectionSx={sectionSx}
+                buttonSx={boardButtonSx}
+                onStart={(slot, team1, team2, match) =>
+                  void handleStartFixture({
+                    key: `playoff-${slot}`,
+                    team1,
+                    team2,
+                    status: match?.status,
+                    matchId: match?.id,
+                    playoffSlot: slot,
+                  })
+                }
+              />
+            )}
+
+          {activeTournamentTab === "matches" &&
+            isLoggedIn &&
+            selectedTournament &&
+            completedMatches.length > 0 && (() => {
+              const mot = selectedTournament.manOfTheTournament;
+              const suggestion = awards?.manOfTheTournament[0];
+              return (
+                <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: "linear-gradient(135deg, #fffaf0 0%, #fff 60%)" }}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between">
+                    <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                      <Box sx={{ width: 46, height: 46, borderRadius: "50%", display: "grid", placeItems: "center", bgcolor: "#fff3cd", flex: "none" }}>
+                        <EmojiEventsRounded sx={{ color: "#c98a00" }} />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 16.5 }}>
+                          Man of the Tournament
+                        </Typography>
+                        {mot ? (
+                          <Typography sx={{ fontWeight: 800, color: "#7a5300" }}>
+                            {mot.name}
+                            <Box component="span" sx={{ color: "#55665f", fontWeight: 650 }}>
+                              {mot.teamName ? ` · ${mot.teamName}` : ""}
+                              {mot.summary ? ` · ${mot.summary}` : ""}
+                            </Box>
+                          </Typography>
+                        ) : (
+                          <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 13.5 }}>
+                            {suggestion
+                              ? `Leading so far: ${suggestion.name} (${suggestion.teamName}) · ${suggestion.summary}. Confirm it once the final is done.`
+                              : "Pick the standout player of the tournament once the final is done."}
+                          </Typography>
+                        )}
+                      </Box>
+                    </Stack>
+                    <Button
+                      variant="contained"
+                      onClick={() => setAwardDialog({ kind: "tournament" })}
+                      sx={{ ...primaryButtonSx, minHeight: 40, flex: "none" }}
+                    >
+                      {mot ? "Change" : "Choose"}
+                    </Button>
+                  </Stack>
+                </Paper>
+              );
+            })()}
+
           {activeTournamentTab === "standings" &&
             isLoggedIn &&
             selectedTournament &&
             selectedTournamentUsesPlayers && (
               <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                  <EmojiEventsRounded sx={{ color: "#185a9d" }} />
-                  <Typography variant="h6" sx={{ fontWeight: 900, color: "#0c3558" }}>
+                  <EmojiEventsRounded sx={{ color: "#D9B45A" }} />
+                  <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25" }}>
                     Leaders & records
                   </Typography>
                 </Stack>
-                <Typography sx={{ color: "#526274", fontWeight: 600, mb: 2 }}>
+                <Typography sx={{ color: "#55665f", fontWeight: 600, mb: 2 }}>
                   Worked out ball by ball from every completed match. Tap a
                   player to open their career profile.
                 </Typography>
@@ -2888,15 +3247,15 @@ const TournamentDetail: React.FC = () => {
                 >
                   <Box>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <LeaderboardRounded sx={{ color: "#185a9d" }} />
+                      <LeaderboardRounded sx={{ color: "#D9B45A" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Player stats
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 600 }}>
+                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
                       Individual stats are calculated on the backend from
                       completed tournament matches.
                     </Typography>
@@ -2911,7 +3270,7 @@ const TournamentDetail: React.FC = () => {
                     />
                     <ExpandMoreRounded
                       sx={{
-                        color: "#185a9d",
+                        color: "#D9B45A",
                         transform: showPlayerStats
                           ? "rotate(180deg)"
                           : "rotate(0deg)",
@@ -2937,7 +3296,7 @@ const TournamentDetail: React.FC = () => {
                             elevation={0}
                             sx={{
                               borderRadius: "8px !important",
-                              border: "1px solid rgba(12,53,88,0.14)",
+                              border: "1px solid rgba(15,46,37,0.14)",
                               overflow: "hidden",
                               bgcolor: "rgba(255,255,255,0.82)",
                               "&:before": { display: "none" },
@@ -2957,7 +3316,7 @@ const TournamentDetail: React.FC = () => {
                             >
                               <Typography
                                 sx={{
-                                  color: "#0c3558",
+                                  color: "#0F2E25",
                                   fontWeight: 950,
                                   overflowWrap: "anywhere",
                                 }}
@@ -2986,13 +3345,13 @@ const TournamentDetail: React.FC = () => {
                                     sx={{
                                       p: 1.1,
                                       borderRadius: 1.5,
-                                      border: "1px solid rgba(12,53,88,0.12)",
+                                      border: "1px solid rgba(15,46,37,0.12)",
                                       background: "rgba(255,255,255,0.82)",
                                     }}
                                   >
                                     <Typography
                                       sx={{
-                                        color: "#0c3558",
+                                        color: "#0F2E25",
                                         fontWeight: 900,
                                         overflowWrap: "anywhere",
                                         fontSize: 13.5,
@@ -3029,7 +3388,7 @@ const TournamentDetail: React.FC = () => {
                                           </Typography>
                                           <Typography
                                             sx={{
-                                              color: "#0c3558",
+                                              color: "#0F2E25",
                                               fontWeight: 850,
                                               fontSize: 13.5,
                                             }}
@@ -3075,8 +3434,8 @@ const TournamentDetail: React.FC = () => {
                                         sx={{
                                           p: 1,
                                           borderRadius: 1.5,
-                                          color: "#526274",
-                                          background: "rgba(24,90,157,0.08)",
+                                          color: "#55665f",
+                                          background: "rgba(27,84,67,0.08)",
                                           fontSize: 12,
                                           fontWeight: 900,
                                           cursor: PLAYER_STAT_HEADER_LABELS[
@@ -3109,7 +3468,7 @@ const TournamentDetail: React.FC = () => {
                                           sx={{
                                             p: 1,
                                             borderRadius: 1.5,
-                                            color: "#0c3558",
+                                            color: "#0F2E25",
                                             background:
                                               "rgba(255,255,255,0.72)",
                                             fontWeight: index === 0 ? 900 : 800,
@@ -3137,7 +3496,7 @@ const TournamentDetail: React.FC = () => {
             isLoggedIn &&
             selectedTournament &&
             selectedTournamentUsesPlayers && (
-              <Divider sx={{ my: 1, borderColor: "rgba(24,90,157,0.16)" }} />
+              <Divider sx={{ my: 1, borderColor: "rgba(27,84,67,0.16)" }} />
             )}
 
           {activeTournamentTab === "standings" &&
@@ -3154,15 +3513,15 @@ const TournamentDetail: React.FC = () => {
                 >
                   <Box>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <TableChartRounded sx={{ color: "#185a9d" }} />
+                      <TableChartRounded sx={{ color: "#D9B45A" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Points table
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 600 }}>
+                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
                       Synced from backend tournament results after each
                       completed match.
                     </Typography>
@@ -3183,7 +3542,7 @@ const TournamentDetail: React.FC = () => {
                         handleSyncStatistics();
                       }}
                       sx={{
-                        ...primaryButtonSx,
+                        ...softButtonSx,
                         alignSelf: { xs: "stretch", md: "center" },
                       }}
                     >
@@ -3191,7 +3550,7 @@ const TournamentDetail: React.FC = () => {
                     </Button>
                     <ExpandMoreRounded
                       sx={{
-                        color: "#185a9d",
+                        color: "#D9B45A",
                         flexShrink: 0,
                         transform: showPointsTable
                           ? "rotate(180deg)"
@@ -3232,7 +3591,7 @@ const TournamentDetail: React.FC = () => {
                               sx={{
                                 p: 1.2,
                                 borderRadius: 1.5,
-                                border: "1px solid rgba(12,53,88,0.12)",
+                                border: "1px solid rgba(15,46,37,0.12)",
                                 background: "#fff",
                               }}
                             >
@@ -3256,13 +3615,13 @@ const TournamentDetail: React.FC = () => {
                                       minWidth: 20,
                                       fontSize: 11,
                                       fontWeight: 900,
-                                      bgcolor: "rgba(24,90,157,0.1)",
-                                      color: "#185a9d",
+                                      bgcolor: "rgba(27,84,67,0.1)",
+                                      color: "#1b5443",
                                     }}
                                   />
                                   <Typography
                                     sx={{
-                                      color: "#0c3558",
+                                      color: "#0F2E25",
                                       fontWeight: 900,
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
@@ -3310,7 +3669,7 @@ const TournamentDetail: React.FC = () => {
                                     </Typography>
                                     <Typography
                                       sx={{
-                                        color: "#0c3558",
+                                        color: "#0F2E25",
                                         fontWeight: 850,
                                         fontSize: 13.5,
                                       }}
@@ -3429,15 +3788,15 @@ const TournamentDetail: React.FC = () => {
                 >
                   <Box>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <HistoryRounded sx={{ color: "#185a9d" }} />
+                      <HistoryRounded sx={{ color: "#D9B45A" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Completed matches
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 600 }}>
+                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
                       Finished tournament fixtures with synced result details.
                     </Typography>
                   </Box>
@@ -3446,14 +3805,14 @@ const TournamentDetail: React.FC = () => {
                       label={`${completedMatches.length} completed`}
                       sx={{
                         fontWeight: 900,
-                        bgcolor: "rgba(24,90,157,0.12)",
-                        color: "#185a9d",
+                        bgcolor: "rgba(27,84,67,0.12)",
+                        color: "#1b5443",
                         alignSelf: { xs: "flex-start", sm: "center" },
                       }}
                     />
                     <ExpandMoreRounded
                       sx={{
-                        color: "#185a9d",
+                        color: "#D9B45A",
                         flexShrink: 0,
                         transform: showCompletedMatches
                           ? "rotate(180deg)"
@@ -3482,7 +3841,7 @@ const TournamentDetail: React.FC = () => {
                               sx={{
                                 p: 1.4,
                                 borderRadius: 1.5,
-                                border: "1px solid rgba(12,53,88,0.14)",
+                                border: "1px solid rgba(15,46,37,0.14)",
                                 background: "#f8fbfd",
                               }}
                             >
@@ -3492,13 +3851,27 @@ const TournamentDetail: React.FC = () => {
                                 justifyContent="space-between"
                                 alignItems={{ xs: "stretch", sm: "flex-start" }} flexWrap="wrap" useFlexGap>
                                 <Box>
+                                  {match.playoffSlot && (
+                                    <Chip
+                                      size="small"
+                                      label={playoffLabel(match.playoffSlot).toUpperCase()}
+                                      sx={{
+                                        height: 20,
+                                        mb: 0.5,
+                                        fontWeight: 900,
+                                        fontSize: 10.5,
+                                        bgcolor: match.stage === "final" ? "#fff3cd" : "rgba(27,84,67,0.1)",
+                                        color: match.stage === "final" ? "#7a5300" : "#1b5443",
+                                      }}
+                                    />
+                                  )}
                                   <Typography
-                                    sx={{ color: "#0c3558", fontWeight: 900 }}
+                                    sx={{ color: "#0F2E25", fontWeight: 900 }}
                                   >
                                     {resolvedTeam1Name} vs {resolvedTeam2Name}
                                   </Typography>
                                   <Typography
-                                    sx={{ color: "#526274", fontWeight: 750 }}
+                                    sx={{ color: "#55665f", fontWeight: 750 }}
                                   >
                                     {match.resultText ||
                                       (match.winnerTeamName
@@ -3555,6 +3928,43 @@ const TournamentDetail: React.FC = () => {
                                   )}
                                 </Stack>
                               </Stack>
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                alignItems="center"
+                                sx={{
+                                  mt: 1,
+                                  px: 1,
+                                  py: 0.6,
+                                  borderRadius: 1.2,
+                                  bgcolor: "#fffaf0",
+                                  border: "1px solid rgba(201,138,0,0.25)",
+                                }}
+                              >
+                                <EmojiEventsRounded sx={{ fontSize: 18, color: "#c98a00" }} />
+                                <Typography sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#55665f" }}>
+                                  Man of the Match:{" "}
+                                  {match.manOfTheMatch ? (
+                                    <>
+                                      <Box component="span" sx={{ color: "#7a5300", fontWeight: 900 }}>
+                                        {match.manOfTheMatch.name}
+                                      </Box>
+                                      {match.manOfTheMatch.teamName ? ` (${match.manOfTheMatch.teamName})` : ""}
+                                      {match.manOfTheMatch.summary ? ` · ${match.manOfTheMatch.summary}` : ""}
+                                      {match.manOfTheMatch.auto ? " · auto-picked" : ""}
+                                    </>
+                                  ) : (
+                                    "not set"
+                                  )}
+                                </Typography>
+                                <Button
+                                  size="small"
+                                  onClick={() => setAwardDialog({ kind: "match", matchId: match.id })}
+                                  sx={{ ...softButtonSx, minHeight: 28, px: 1, fontSize: 12.5 }}
+                                >
+                                  {match.manOfTheMatch ? "Change" : "Choose"}
+                                </Button>
+                              </Stack>
                               {match.snapshot && (
                                 <Stack
                                   direction={{ xs: "column", sm: "row" }}
@@ -3577,7 +3987,7 @@ const TournamentDetail: React.FC = () => {
                                               : "#fff",
                                             border: isWinner
                                               ? "1px solid rgba(11,127,97,0.35)"
-                                              : "1px solid rgba(12,53,88,0.1)",
+                                              : "1px solid rgba(15,46,37,0.1)",
                                           }}
                                         >
                                           <Stack
@@ -3595,7 +4005,7 @@ const TournamentDetail: React.FC = () => {
                                             )}
                                             <Typography
                                               sx={{
-                                                color: "#526274",
+                                                color: "#55665f",
                                                 fontSize: 12,
                                                 fontWeight: 800,
                                               }}
@@ -3605,7 +4015,7 @@ const TournamentDetail: React.FC = () => {
                                           </Stack>
                                           <Typography
                                             sx={{
-                                              color: "#0c3558",
+                                              color: "#0F2E25",
                                               fontWeight: 950,
                                             }}
                                           >
@@ -3645,7 +4055,7 @@ const TournamentDetail: React.FC = () => {
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0c3558" }}
+                        sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
                         Registered teams
                       </Typography>
@@ -3655,20 +4065,20 @@ const TournamentDetail: React.FC = () => {
                           label={selectedTeams.length}
                           sx={{
                             fontWeight: 900,
-                            bgcolor: "rgba(24,90,157,0.12)",
-                            color: "#185a9d",
+                            bgcolor: "rgba(27,84,67,0.12)",
+                            color: "#1b5443",
                           }}
                         />
                       )}
                     </Stack>
-                    <Typography sx={{ color: "#526274", fontWeight: 600 }}>
+                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
                       Team statistics are calculated by the backend from
                       tournament match results and saved to the database.
                     </Typography>
                   </Box>
                   <ExpandMoreRounded
                     sx={{
-                      color: "#185a9d",
+                      color: "#D9B45A",
                       flexShrink: 0,
                       alignSelf: { xs: "flex-end", sm: "center" },
                       transform: showRegisteredTeams
@@ -3732,14 +4142,14 @@ const TournamentDetail: React.FC = () => {
                               elevation={0}
                               sx={{
                                 borderRadius: 3,
-                                border: "1.5px solid rgba(24,90,157,0.14)",
+                                border: "1.5px solid rgba(27,84,67,0.14)",
                                 background: "#fff",
                                 overflow: "hidden",
                                 transition:
                                   "box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease",
                                 "&:hover": {
-                                  borderColor: "rgba(24,90,157,0.4)",
-                                  boxShadow: "0 12px 28px rgba(8,26,56,0.12)",
+                                  borderColor: "rgba(27,84,67,0.4)",
+                                  boxShadow: "0 12px 28px rgba(6,24,18,0.12)",
                                   transform: "translateY(-2px)",
                                 },
                               }}
@@ -3748,7 +4158,7 @@ const TournamentDetail: React.FC = () => {
                                 sx={{
                                   height: 4,
                                   background:
-                                    "linear-gradient(90deg, #43cea2 0%, #185a9d 100%)",
+                                    "linear-gradient(90deg, #2f7a62 0%, #1b5443 100%)",
                                 }}
                               />
                               <Box sx={{ p: 1.6 }}>
@@ -3782,7 +4192,7 @@ const TournamentDetail: React.FC = () => {
                                     <Box sx={{ minWidth: 0 }}>
                                       <Typography
                                         sx={{
-                                          color: "#0c3558",
+                                          color: "#0F2E25",
                                           fontWeight: 900,
                                           overflow: "hidden",
                                           textOverflow: "ellipsis",
@@ -3794,7 +4204,7 @@ const TournamentDetail: React.FC = () => {
                                       </Typography>
                                       <Typography
                                         sx={{
-                                          color: "#526274",
+                                          color: "#55665f",
                                           fontWeight: 700,
                                           fontSize: 13,
                                         }}
@@ -3815,11 +4225,11 @@ const TournamentDetail: React.FC = () => {
                                           })
                                         }
                                         sx={{
-                                          color: "#b42318",
-                                          bgcolor: "rgba(180,35,24,0.08)",
-                                          "&:hover": {
-                                            bgcolor: "rgba(180,35,24,0.16)",
-                                          },
+                                          ...ghostIconButtonSx,
+                                          width: 34,
+                                          height: 34,
+                                          color: "#b42318 !important",
+                                          borderColor: "rgba(180,35,24,0.28)",
                                         }}
                                       >
                                         <DeleteRounded fontSize="small" />
@@ -3861,7 +4271,7 @@ const TournamentDetail: React.FC = () => {
                                         <Typography
                                           sx={{
                                             fontSize: 11,
-                                            color: "#526274",
+                                            color: "#55665f",
                                             fontWeight: 800,
                                           }}
                                         >
@@ -3869,7 +4279,7 @@ const TournamentDetail: React.FC = () => {
                                         </Typography>
                                         <Typography
                                           sx={{
-                                            color: "#0c3558",
+                                            color: "#0F2E25",
                                             fontWeight: 900,
                                           }}
                                         >
@@ -3884,7 +4294,7 @@ const TournamentDetail: React.FC = () => {
                                   <>
                                     <Typography
                                       sx={{
-                                        color: "#526274",
+                                        color: "#55665f",
                                         fontWeight: 800,
                                         mb: 0.8,
                                         fontSize: 13,
@@ -3926,12 +4336,12 @@ const TournamentDetail: React.FC = () => {
                                             size="small"
                                             sx={{
                                               fontWeight: 850,
-                                              bgcolor: "rgba(24,90,157,0.12)",
-                                              color: "#185a9d",
+                                              bgcolor: "rgba(27,84,67,0.12)",
+                                              color: "#1b5443",
                                               border:
-                                                "1px solid rgba(24,90,157,0.3)",
+                                                "1px solid rgba(27,84,67,0.3)",
                                               "& .MuiChip-icon": {
-                                                color: "#185a9d !important",
+                                                color: "#1b5443 !important",
                                               },
                                             }}
                                           />
@@ -3965,7 +4375,7 @@ const TournamentDetail: React.FC = () => {
                                             title={player.role || "Player"}
                                             sx={{
                                               fontWeight: 700,
-                                              bgcolor: "rgba(12,53,88,0.05)",
+                                              bgcolor: "rgba(15,46,37,0.05)",
                                             }}
                                           />
                                         ))}
@@ -4003,7 +4413,7 @@ const TournamentDetail: React.FC = () => {
       >
         <DialogTitle
           sx={{
-            color: "var(--app-accent-text, #185a9d)",
+            color: "var(--app-accent-text, #1b5443)",
             fontWeight: 950,
             fontSize: "calc(20px * var(--app-font-scale, 1))",
           }}
@@ -4017,13 +4427,13 @@ const TournamentDetail: React.FC = () => {
               sx={{
                 borderRadius: 2,
                 background:
-                  "color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #ffffff 90%)",
-                color: "var(--app-accent-text, #185a9d)",
+                  "color-mix(in srgb, var(--app-accent-start, #2f7a62) 10%, #ffffff 90%)",
+                color: "var(--app-accent-text, #1b5443)",
                 fontWeight: 700,
                 border:
-                  "1px solid color-mix(in srgb, var(--app-accent-start, #43cea2) 30%, transparent 70%)",
+                  "1px solid color-mix(in srgb, var(--app-accent-start, #2f7a62) 30%, transparent 70%)",
                 "& .MuiAlert-icon": {
-                  color: "var(--app-accent-text, #185a9d)",
+                  color: "var(--app-accent-text, #1b5443)",
                 },
               }}
             >
@@ -4072,14 +4482,7 @@ const TournamentDetail: React.FC = () => {
         <DialogActions sx={{ p: 2, pt: 0 }}>
           <Button
             onClick={() => setShowCustomFixtureModal(false)}
-            sx={{
-              ...softButtonSx,
-              color: "var(--app-accent-text, #185a9d)",
-              "&:hover": {
-                background:
-                  "color-mix(in srgb, var(--app-accent-start, #43cea2) 12%, transparent 88%)",
-              },
-            }}
+            sx={softButtonSx}
           >
             Cancel
           </Button>
@@ -4114,7 +4517,7 @@ const TournamentDetail: React.FC = () => {
       >
         <DialogTitle
           sx={{
-            color: "var(--app-accent-text, #185a9d)",
+            color: "var(--app-accent-text, #1b5443)",
             fontWeight: 950,
             fontSize: "calc(20px * var(--app-font-scale, 1))",
           }}
@@ -4129,18 +4532,57 @@ const TournamentDetail: React.FC = () => {
                 sx={{
                   borderRadius: 2,
                   background:
-                    "color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #ffffff 90%)",
-                  color: "var(--app-accent-text, #185a9d)",
+                    "color-mix(in srgb, var(--app-accent-start, #2f7a62) 10%, #ffffff 90%)",
+                  color: "var(--app-accent-text, #1b5443)",
                   fontWeight: 700,
                   border:
-                    "1px solid color-mix(in srgb, var(--app-accent-start, #43cea2) 30%, transparent 70%)",
+                    "1px solid color-mix(in srgb, var(--app-accent-start, #2f7a62) 30%, transparent 70%)",
                   "& .MuiAlert-icon": {
-                    color: "var(--app-accent-text, #185a9d)",
+                    color: "var(--app-accent-text, #1b5443)",
                   },
                 }}
               >
                 {fixtureToStart.team1.name} vs {fixtureToStart.team2.name}
               </Alert>
+              {selectedTournament && (() => {
+                const warning = getMatchDateWarning(selectedTournament);
+                if (!warning) return null;
+                return (
+                  <Alert
+                    severity="warning"
+                    icon={<EventBusyRounded />}
+                    action={
+                      <Button
+                        size="small"
+                        disabled={Boolean(startingMatchId)}
+                        onClick={() => {
+                          setFixtureToStart(null);
+                          handleEditTournament(selectedTournament);
+                        }}
+                        sx={{ ...softButtonSx, minHeight: 32, px: 1.25, fontSize: 12.5, whiteSpace: "nowrap" }}
+                      >
+                        Change dates
+                      </Button>
+                    }
+                    sx={{
+                      borderRadius: 2,
+                      alignItems: "center",
+                      color: "#5c3d00",
+                      background: "linear-gradient(180deg, #fff8e6 0%, #fdf0cc 100%)",
+                      border: "1px solid rgba(217,180,90,0.6)",
+                      "& .MuiAlert-icon": { color: "#a87300" },
+                      "& .MuiAlert-action": { pt: 0 },
+                    }}
+                  >
+                    <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#5c3d00" }}>
+                      {warning.title}
+                    </Typography>
+                    <Typography sx={{ fontWeight: 600, fontSize: 13.5, color: "#6b4a00", mt: 0.25 }}>
+                      {warning.text}
+                    </Typography>
+                  </Alert>
+                );
+              })()}
               {/* Same coin-flip toss experience as the casual match flow:
                   team1 flips, team2 calls heads/tails, then the toss winner
                   picks bat or bowl. */}
@@ -4153,12 +4595,12 @@ const TournamentDetail: React.FC = () => {
                       mb: 2,
                     }}
                   >
-                    <span style={{ color: "var(--app-accent-start, #43cea2)" }}>
+                    <span style={{ color: "var(--app-accent-start, #2f7a62)" }}>
                       {fixtureToStart.team1.name}
                     </span>{" "}
                     will flip the coin
                     <br />
-                    <span style={{ color: "var(--app-accent-text, #185a9d)" }}>
+                    <span style={{ color: "var(--app-accent-text, #1b5443)" }}>
                       {fixtureToStart.team2.name}
                     </span>{" "}
                     will select Heads or Tails
@@ -4175,22 +4617,7 @@ const TournamentDetail: React.FC = () => {
                       variant={
                         tossChosenSide === "Heads" ? "contained" : "outlined"
                       }
-                      sx={{
-                        fontWeight: 800,
-                        borderRadius: 2,
-                        px: 3,
-                        py: 1,
-                        background:
-                          tossChosenSide === "Heads"
-                            ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                            : "#fff",
-                        color:
-                          tossChosenSide === "Heads"
-                            ? "#fff"
-                            : "var(--app-accent-text, #185a9d)",
-                        borderWidth: tossChosenSide === "Heads" ? 0 : 2,
-                        borderColor: "var(--app-accent-start, #43cea2)",
-                      }}
+                      sx={{ ...(tossChosenSide === "Heads" ? boardButtonSx : ghostButtonSx), px: 3 }}
                       onClick={() => setTossChosenSide("Heads")}
                     >
                       Heads
@@ -4199,22 +4626,7 @@ const TournamentDetail: React.FC = () => {
                       variant={
                         tossChosenSide === "Tails" ? "contained" : "outlined"
                       }
-                      sx={{
-                        fontWeight: 800,
-                        borderRadius: 2,
-                        px: 3,
-                        py: 1,
-                        background:
-                          tossChosenSide === "Tails"
-                            ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                            : "#fff",
-                        color:
-                          tossChosenSide === "Tails"
-                            ? "#fff"
-                            : "var(--app-accent-text, #185a9d)",
-                        borderWidth: tossChosenSide === "Tails" ? 0 : 2,
-                        borderColor: "var(--app-accent-start, #43cea2)",
-                      }}
+                      sx={{ ...(tossChosenSide === "Tails" ? boardButtonSx : ghostButtonSx), px: 3 }}
                       onClick={() => setTossChosenSide("Tails")}
                     >
                       Tails
@@ -4233,9 +4645,9 @@ const TournamentDetail: React.FC = () => {
                         height: 72,
                         background: !tossChosenSide
                           ? "radial-gradient(circle, #e0eafc 60%, #bdbdbd 100%)"
-                          : "radial-gradient(circle, var(--app-accent-start, #43cea2) 60%, var(--app-accent-end, #185a9d) 100%)",
+                          : "radial-gradient(circle, var(--app-accent-start, #2f7a62) 60%, var(--app-accent-end, #1b5443) 100%)",
                         boxShadow:
-                          "0 4px 16px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 27%, transparent 73%)",
+                          "0 4px 16px 0 color-mix(in srgb, var(--app-accent-end, #1b5443) 27%, transparent 73%)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -4263,7 +4675,7 @@ const TournamentDetail: React.FC = () => {
                     sx={{
                       fontWeight: 500,
                       fontSize: "calc(14px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #185a9d)",
+                      color: "var(--app-accent-text, #1b5443)",
                       mt: 1,
                     }}
                   >
@@ -4278,12 +4690,12 @@ const TournamentDetail: React.FC = () => {
                     sx={{
                       fontWeight: 700,
                       fontSize: "calc(17px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #185a9d)",
+                      color: "var(--app-accent-text, #1b5443)",
                       mb: 0.5,
                     }}
                   >
                     Coin Flip Result:{" "}
-                    <span style={{ color: "var(--app-accent-start, #43cea2)" }}>
+                    <span style={{ color: "var(--app-accent-start, #2f7a62)" }}>
                       {tossCoinResult}
                     </span>
                   </Box>
@@ -4291,7 +4703,7 @@ const TournamentDetail: React.FC = () => {
                     sx={{
                       fontWeight: 600,
                       fontSize: "calc(15px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #185a9d)",
+                      color: "var(--app-accent-text, #1b5443)",
                       mb: 2,
                     }}
                   >
@@ -4310,22 +4722,7 @@ const TournamentDetail: React.FC = () => {
                       variant={
                         tossDecision === "bat" ? "contained" : "outlined"
                       }
-                      sx={{
-                        fontWeight: 800,
-                        borderRadius: 2,
-                        px: 3,
-                        py: 1,
-                        background:
-                          tossDecision === "bat"
-                            ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                            : "#fff",
-                        color:
-                          tossDecision === "bat"
-                            ? "#fff"
-                            : "var(--app-accent-text, #185a9d)",
-                        borderWidth: tossDecision === "bat" ? 0 : 2,
-                        borderColor: "var(--app-accent-start, #43cea2)",
-                      }}
+                      sx={{ ...(tossDecision === "bat" ? boardButtonSx : ghostButtonSx), px: 3 }}
                       onClick={() => setTossDecision("bat")}
                     >
                       Bat First
@@ -4334,22 +4731,7 @@ const TournamentDetail: React.FC = () => {
                       variant={
                         tossDecision === "bowl" ? "contained" : "outlined"
                       }
-                      sx={{
-                        fontWeight: 800,
-                        borderRadius: 2,
-                        px: 3,
-                        py: 1,
-                        background:
-                          tossDecision === "bowl"
-                            ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                            : "#fff",
-                        color:
-                          tossDecision === "bowl"
-                            ? "#fff"
-                            : "var(--app-accent-text, #185a9d)",
-                        borderWidth: tossDecision === "bowl" ? 0 : 2,
-                        borderColor: "var(--app-accent-start, #43cea2)",
-                      }}
+                      sx={{ ...(tossDecision === "bowl" ? boardButtonSx : ghostButtonSx), px: 3 }}
                       onClick={() => setTossDecision("bowl")}
                     >
                       Bowl First
@@ -4363,15 +4745,15 @@ const TournamentDetail: React.FC = () => {
                     p: 1.6,
                     borderRadius: 2,
                     background:
-                      "linear-gradient(135deg, #ffffff 0%, color-mix(in srgb, var(--app-accent-start, #43cea2) 12%, #ffffff 88%) 100%)",
-                    border: "1.5px solid var(--app-accent-start, #43cea2)",
+                      "linear-gradient(135deg, #ffffff 0%, color-mix(in srgb, var(--app-accent-start, #2f7a62) 12%, #ffffff 88%) 100%)",
+                    border: "1.5px solid var(--app-accent-start, #2f7a62)",
                     boxShadow:
-                      "0 4px 14px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 18%, transparent 82%)",
+                      "0 4px 14px 0 color-mix(in srgb, var(--app-accent-end, #1b5443) 18%, transparent 82%)",
                   }}
                 >
                   <Typography
                     sx={{
-                      color: "var(--app-accent-text, #185a9d)",
+                      color: "var(--app-accent-text, #1b5443)",
                       opacity: 0.75,
                       fontWeight: 800,
                       fontSize: "calc(13px * var(--app-font-scale, 1))",
@@ -4383,7 +4765,7 @@ const TournamentDetail: React.FC = () => {
                   </Typography>
                   <Typography
                     sx={{
-                      color: "var(--app-accent-text, #185a9d)",
+                      color: "var(--app-accent-text, #1b5443)",
                       fontWeight: 950,
                       fontSize: "calc(17px * var(--app-font-scale, 1))",
                     }}
@@ -4409,14 +4791,7 @@ const TournamentDetail: React.FC = () => {
           <Button
             onClick={() => setFixtureToStart(null)}
             disabled={Boolean(startingMatchId)}
-            sx={{
-              ...softButtonSx,
-              color: "var(--app-accent-text, #185a9d)",
-              "&:hover": {
-                background:
-                  "color-mix(in srgb, var(--app-accent-start, #43cea2) 12%, transparent 88%)",
-              },
-            }}
+            sx={softButtonSx}
           >
             Cancel
           </Button>
@@ -4433,10 +4808,47 @@ const TournamentDetail: React.FC = () => {
             onClick={handleConfirmStartFixture}
             sx={primaryButtonSx}
           >
-            Start scorer
+            {selectedTournament && getMatchDateWarning(selectedTournament)
+              ? "Start anyway"
+              : "Start scorer"}
           </Button>
         </DialogActions>
       </Dialog>
+      {(() => {
+        if (!awardDialog || !selectedTournament) return null;
+        const dialogMatch =
+          awardDialog.kind === "match"
+            ? (selectedTournament.matches ?? []).find((match) => match.id === awardDialog.matchId)
+            : undefined;
+        const dialogTeams =
+          awardDialog.kind === "match"
+            ? selectedTeams.filter((team) => team.id === dialogMatch?.team1Id || team.id === dialogMatch?.team2Id)
+            : selectedTeams;
+        return (
+          <AwardPickerDialog
+            open
+            title={awardDialog.kind === "match" ? "Man of the Match" : "Man of the Tournament"}
+            subtitle={
+              awardDialog.kind === "match" && dialogMatch && awardDialog.justFinished
+                ? `Match finished${dialogMatch.resultText ? `: ${dialogMatch.resultText}` : ""}. Who was the standout player?`
+                : awardDialog.kind === "match" && dialogMatch
+                ? `${dialogMatch.playoffSlot ? `${playoffLabel(dialogMatch.playoffSlot)} · ` : ""}${dialogMatch.team1Name} vs ${dialogMatch.team2Name}`
+                : "Suggested from runs, wickets, catches and Man of the Match awards across the tournament."
+            }
+            candidates={
+              awardDialog.kind === "match"
+                ? awards?.matches[awardDialog.matchId] ?? []
+                : awards?.manOfTheTournament ?? []
+            }
+            teams={dialogTeams}
+            current={awardDialog.kind === "match" ? dialogMatch?.manOfTheMatch : selectedTournament.manOfTheTournament}
+            saving={savingAward}
+            resetLabel={awardDialog.kind === "match" ? "Use automatic pick" : "Clear"}
+            onSave={(choice) => void handleSaveAward(choice)}
+            onClose={() => setAwardDialog(null)}
+          />
+        );
+      })()}
       <ConfirmDialog
         open={Boolean(deletingTarget)}
         title={

@@ -2963,7 +2963,10 @@ const CricketScorer: React.FC = () => {
                 severity: "success",
                 message: t("Tournament result synced."),
               });
-              navigate(`/tournaments/${tournamentContext.tournamentId}`);
+              // The tournament page opens the Man of the Match picker for it.
+              navigate(`/tournaments/${tournamentContext.tournamentId}`, {
+                state: { justCompletedMatchId: tournamentContext.tournamentMatchId },
+              });
               return false;
             } catch {
               // The match is already saved (handleSaveMatch above) — only

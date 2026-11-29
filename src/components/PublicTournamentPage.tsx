@@ -21,10 +21,12 @@ import {
 } from "@mui/material";
 import {
   ChevronRightRounded,
+  EmojiEventsRounded,
   CloseRounded,
   LockRounded,
 } from "@mui/icons-material";
 import TournamentHero from "./tournament/TournamentHero";
+import VenueMapCard from "./tournament/VenueMapCard";
 import LiveMatchCard from "./live/LiveMatchCard";
 import AppBar from "./AppBar";
 import { HeroSkeleton, ListSkeleton, SkeletonGroup } from "./ui/Skeletons";
@@ -33,13 +35,16 @@ import PageTitleWithBack from "./PageTitleWithBack";
 import ShareSheet from "./share/ShareSheet";
 import { tournamentStoryCard } from "../utils/shareCards";
 import useSwipeTabs from "../hooks/useSwipeTabs";
+import useUrlTab from "../hooks/useUrlTab";
+import { buildRoundRobinSchedule, fixtureKey } from "../utils/fixtureSchedule";
+import { buildPlayoffPlan, isPlayoffMatch, playoffLabel } from "../utils/playoffs";
 import ExploreService, { type PublicScorecardResponse, type PublicTournamentResponse } from "../services/ExploreService";
 import { APP_URL } from "../utils/constant";
 import { formatOvers } from "../utils/matchStats";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerAvatar from "./player/PlayerAvatar";
-import { primaryButtonSx } from "./player/buttonStyles";
+import { goldButtonSx as primaryButtonSx } from "./ui/Pavilion";
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
 
@@ -296,7 +301,7 @@ const PublicTournamentPage: React.FC = () => {
   const navigate = useNavigate();
   const [data, setData] = React.useState<PublicTournamentResponse | null>(null);
   const [error, setError] = React.useState("");
-  const [tab, setTab] = React.useState<TabKey>("table");
+  const [tab, setTab] = useUrlTab<TabKey>("tab", TABS, "table");
   const [scorecardId, setScorecardId] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [shareOpen, setShareOpen] = React.useState(false);
@@ -313,6 +318,49 @@ const PublicTournamentPage: React.FC = () => {
   const t = data?.tournament;
   const completed = (data?.matches ?? []).filter((m) => m.status === "completed");
   const live = (data?.matches ?? []).filter((m) => m.status === "in_progress");
+
+  // Same round-robin order the organiser sees, so "Match 3" means the same
+  // game for everyone. Fixtures that have started or finished drop out of the
+  // upcoming list; each one's number is carried onto its result card.
+  const { upcomingFixtures, fixtureNumberByMatchId } = React.useMemo(() => {
+    const schedule = buildRoundRobinSchedule(data?.teams ?? []);
+    const matches = [...(data?.matches ?? [])].filter((m) => !isPlayoffMatch(m)).sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+    );
+    const numberByMatchId = new Map<string, number>();
+    const upcoming: Array<(typeof schedule)[number] & { scheduledDate?: string }> = [];
+    for (const fixture of schedule) {
+      const match = matches.find(
+        (m) => fixtureKey(m.team1Id, m.team2Id) === fixture.key && !numberByMatchId.has(m.id),
+      );
+      if (match) numberByMatchId.set(match.id, fixture.number);
+      if (!match || match.status === "scheduled") {
+        upcoming.push({ ...fixture, scheduledDate: match?.date });
+      }
+    }
+    return { upcomingFixtures: upcoming, fixtureNumberByMatchId: numberByMatchId };
+  }, [data]);
+
+  // Semi-finals / final (league tournaments): placeholders like "1st vs 4th"
+  // until the league is done, then the real teams.
+  const playoffPlan = React.useMemo(
+    () =>
+      data && data.tournament.format === "league"
+        ? buildPlayoffPlan(
+            data.teams,
+            data.pointsTable.map((row) => row.teamId),
+            data.matches.map((m) => ({ ...m, stage: m.stage ?? "league", playoffSlot: m.playoffSlot ?? "" })),
+          )
+        : [],
+    [data],
+  );
+  const upcomingPlayoffs = playoffPlan.filter((p) => !p.match || p.match.status === "scheduled");
+  const finalMatch = playoffPlan.find((p) => p.slot === "F")?.match;
+  const champion =
+    finalMatch?.status === "completed" && finalMatch.winnerTeamId
+      ? data?.teams.find((team) => team.id === finalMatch.winnerTeamId)
+      : undefined;
+  const manOfTheTournament = data?.tournament.manOfTheTournament;
 
   const share = () => {
     if (t) setShareOpen(true);
@@ -397,6 +445,47 @@ const PublicTournamentPage: React.FC = () => {
                   })}
                 </Box>
               )}
+
+              {(champion || manOfTheTournament) && (
+                <Paper
+                  elevation={0}
+                  sx={{
+                    ...sectionSx,
+                    mb: { xs: 1.25, sm: 1.5 },
+                    p: { xs: 1.5, sm: 2 },
+                    background: "linear-gradient(135deg, #fff6dc 0%, #fffdf6 55%, #fff 100%)",
+                    border: "1px solid rgba(201,138,0,0.3)",
+                  }}
+                >
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1.25, sm: 3 }} divider={<Box sx={{ borderLeft: { sm: "1px solid rgba(201,138,0,0.25)" }, borderTop: { xs: "1px solid rgba(201,138,0,0.25)", sm: "none" } }} />}>
+                    {champion && (
+                      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                        <Box sx={{ width: 44, height: 44, borderRadius: "50%", display: "grid", placeItems: "center", bgcolor: "#ffe8a3", flex: "none" }}>
+                          <EmojiEventsRounded sx={{ color: "#a87300" }} />
+                        </Box>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography sx={{ color: "#7a5300", fontWeight: 800, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.5 }}>Champions</Typography>
+                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }} noWrap>{champion.name}</Typography>
+                        </Box>
+                      </Stack>
+                    )}
+                    {manOfTheTournament && (
+                      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0, cursor: manOfTheTournament.playerId ? "pointer" : "default" }} onClick={() => manOfTheTournament.playerId && navigate(`/players/${manOfTheTournament.playerId}`)}>
+                        <PlayerAvatar name={manOfTheTournament.name} size={44} />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography sx={{ color: "#7a5300", fontWeight: 800, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.5 }}>Man of the Tournament</Typography>
+                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }} noWrap>{manOfTheTournament.name}</Typography>
+                          <Typography sx={{ color: muted, fontWeight: 650, fontSize: 12.5 }} noWrap>
+                            {[manOfTheTournament.teamName, manOfTheTournament.summary].filter(Boolean).join(" · ")}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                    )}
+                  </Stack>
+                </Paper>
+              )}
+
+              <VenueMapCard location={t.location} mapUrl={t.mapUrl} />
 
               <Tabs
                 value={tab}
@@ -486,13 +575,106 @@ const PublicTournamentPage: React.FC = () => {
               )}
 
               {tab === "matches" && (
-                data.matches.length === 0 ? (
-                  <Paper elevation={0} sx={sectionSx}>
-                    <Typography sx={{ color: muted, fontWeight: 600 }}>No matches yet.</Typography>
+                <Stack spacing={{ xs: 1.25, sm: 1.5 }}>
+                {(upcomingFixtures.length > 0 || upcomingPlayoffs.length > 0) && (
+                  <Paper elevation={0} sx={{ ...sectionSx, p: { xs: 1.25, sm: 1.75 } }}>
+                    <Typography sx={{ fontWeight: 900, color: ink, fontSize: { xs: 16, sm: 17 } }}>
+                      Upcoming fixtures
+                    </Typography>
+                    <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, mb: 1 }}>
+                      {upcomingFixtures.length > 0
+                        ? `In playing order. Every team plays every other team once${playoffPlan.length ? ", then the playoffs" : ""}.`
+                        : "League stage complete. Playoffs are decided from the points table."}
+                    </Typography>
+                    <Stack divider={<Box sx={{ borderTop: "1px solid rgba(12,53,88,0.08)" }} />}>
+                      {upcomingFixtures.map((f, i) => (
+                        <Stack key={f.key} direction="row" alignItems="center" spacing={1.25} sx={{ py: 0.9 }}>
+                          <Box
+                            sx={{
+                              flex: "none",
+                              width: 34,
+                              height: 34,
+                              borderRadius: "50%",
+                              display: "grid",
+                              placeItems: "center",
+                              fontWeight: 900,
+                              fontSize: 13,
+                              color: i === 0 ? "#fff" : "#185a9d",
+                              bgcolor: i === 0 ? "#185a9d" : "rgba(24,90,157,0.08)",
+                            }}
+                          >
+                            {f.number}
+                          </Box>
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {f.team1.name}{" "}
+                              <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
+                              {f.team2.name}
+                            </Typography>
+                            <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12 }}>
+                              Match {f.number} · Round {f.round}
+                              {f.scheduledDate ? ` · ${formatDate(f.scheduledDate)}` : ""}
+                            </Typography>
+                          </Box>
+                          {i === 0 && (
+                            <Chip size="small" label="Up next" sx={{ height: 20, fontSize: 10.5, fontWeight: 900, bgcolor: "#d9f5e9", color: "#0f5e3c", flex: "none" }} />
+                          )}
+                        </Stack>
+                      ))}
+                      {upcomingPlayoffs.map((p, i) => {
+                        const isFinal = p.slot === "F";
+                        const upNext = upcomingFixtures.length === 0 && i === 0 && p.ready;
+                        return (
+                          <Stack key={p.slot} direction="row" alignItems="center" spacing={1.25} sx={{ py: 0.9 }}>
+                            <Box
+                              sx={{
+                                flex: "none",
+                                width: 34,
+                                height: 34,
+                                borderRadius: "50%",
+                                display: "grid",
+                                placeItems: "center",
+                                fontWeight: 900,
+                                fontSize: 11.5,
+                                color: isFinal ? "#7a5300" : "#185a9d",
+                                bgcolor: isFinal ? "#fff3cd" : "rgba(24,90,157,0.08)",
+                              }}
+                            >
+                              {isFinal ? <EmojiEventsRounded sx={{ fontSize: 19 }} /> : p.slot}
+                            </Box>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {p.team1?.name ?? p.seed1}{" "}
+                                <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
+                                {p.team2?.name ?? p.seed2}
+                              </Typography>
+                              <Typography sx={{ color: isFinal ? "#7a5300" : muted, fontWeight: 800, fontSize: 12 }}>
+                                {p.label}
+                                {(() => {
+                                  const overs = isFinal ? t.finalOvers : t.semiFinalOvers;
+                                  return overs && overs !== t.oversPerMatch ? ` · ${overs} overs` : "";
+                                })()}
+                                {!p.ready ? " · teams decided after " + (p.slot === "F" && playoffPlan.length > 1 ? "the semi-finals" : "the league") : ""}
+                              </Typography>
+                            </Box>
+                            {upNext && (
+                              <Chip size="small" label="Up next" sx={{ height: 20, fontSize: 10.5, fontWeight: 900, bgcolor: "#d9f5e9", color: "#0f5e3c", flex: "none" }} />
+                            )}
+                          </Stack>
+                        );
+                      })}
+                    </Stack>
                   </Paper>
+                )}
+                {data.matches.length === 0 ? (
+                  upcomingFixtures.length === 0 && upcomingPlayoffs.length === 0 && (
+                    <Paper elevation={0} sx={sectionSx}>
+                      <Typography sx={{ color: muted, fontWeight: 600 }}>No matches yet.</Typography>
+                    </Paper>
+                  )
                 ) : (
                   <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.25 } }}>
-                    {data.matches.map((m, idx) => {
+                    {data.matches.filter((m) => m.status !== "scheduled" || !fixtureNumberByMatchId.has(m.id)).map((m, idx) => {
                       const clickable = m.hasScorecard || Boolean(m.liveCode);
                       const isLive = m.status === "in_progress";
                       const winnerName = m.status === "completed" && m.winnerTeamId ? (m.winnerTeamId === m.team1Id ? m.team1Name : m.team2Name) : "";
@@ -511,7 +693,14 @@ const PublicTournamentPage: React.FC = () => {
                         >
                           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mb: 0.75 }}>
                             <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              Match {data.matches.length - idx} · {formatDate(m.date)}
+                              {m.playoffSlot ? (
+                                <Box component="span" sx={{ color: m.playoffSlot === "F" ? "#7a5300" : "#185a9d", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                                  {playoffLabel(m.playoffSlot)}
+                                </Box>
+                              ) : (
+                                <>Match {fixtureNumberByMatchId.get(m.id) ?? data.matches.length - idx}</>
+                              )}{" "}
+                              · {formatDate(m.date)}
                             </Typography>
                             {isLive ? (
                               <Chip size="small" label="LIVE" sx={{ height: 20, fontSize: 10.5, fontWeight: 900, bgcolor: "#e53935", color: "#fff", flex: "none" }} />
@@ -547,11 +736,19 @@ const PublicTournamentPage: React.FC = () => {
                           <Typography sx={{ color: m.status === "completed" ? "#185a9d" : isLive ? "#c62828" : muted, fontSize: 12.5, fontWeight: 700, mt: 0.6, lineHeight: 1.3 }}>
                             {m.status === "completed" ? m.resultText || "Completed" : isLive ? "Live now · tap to watch" : "Scheduled"}
                           </Typography>
+                          {m.manOfTheMatch && (
+                            <Typography sx={{ color: "#7a5300", fontSize: 12.5, fontWeight: 750, mt: 0.35, lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              🏅 Man of the Match:{" "}
+                              <Box component="span" sx={{ fontWeight: 900 }}>{m.manOfTheMatch.name}</Box>
+                              {m.manOfTheMatch.summary ? ` · ${m.manOfTheMatch.summary}` : ""}
+                            </Typography>
+                          )}
                         </Paper>
                       );
                     })}
                   </Box>
-                )
+                )}
+                </Stack>
               )}
 
               {tab === "stats" && (

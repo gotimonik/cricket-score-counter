@@ -94,6 +94,81 @@ export const ghostButtonSx = {
   "& .MuiButton-startIcon, & .MuiSvgIcon-root": { color: "currentColor !important" },
 } as const;
 
+/** Destructive action in the ghost style (red text and border). */
+export const dangerGhostButtonSx = {
+  ...ghostButtonSx,
+  color: `#b42318 !important`,
+  border: "1px solid rgba(180,35,24,0.28)",
+  "&:hover": { background: "rgba(180,35,24,0.06)", borderColor: "rgba(180,35,24,0.5)" },
+} as const;
+
+/** Round icon button matching the ghost pill (share, more, etc.). */
+export const ghostIconButtonSx = {
+  width: 38,
+  height: 38,
+  flex: "none",
+  color: `${BOARD.green} !important`,
+  border: "1px solid rgba(15,46,37,0.22)",
+  background: "rgba(255,255,255,0.7)",
+  "&:hover": { background: "#fff", borderColor: BOARD.gold },
+} as const;
+
+/** Segmented toggle (By Overs / By Balls, Saved / New): board-green selected segment. */
+export const pavilionToggleGroupSx = {
+  p: 0.4,
+  gap: 0.4,
+  borderRadius: 99,
+  background: "rgba(15,46,37,0.06)",
+  border: "1px solid rgba(15,46,37,0.12)",
+  "& .MuiToggleButton-root": {
+    flex: 1,
+    border: "0 !important",
+    borderRadius: "99px !important",
+    textTransform: "none",
+    fontWeight: 850,
+    py: 0.8,
+    color: BOARD.green,
+  },
+  "& .MuiToggleButton-root.Mui-selected": {
+    color: "#fff !important",
+    background: `linear-gradient(150deg, #1d4b3b 0%, ${BOARD.green} 60%, ${BOARD.greenDeep} 100%) !important`,
+    boxShadow: "0 3px 10px rgba(6,24,18,0.2)",
+  },
+} as const;
+
+/**
+ * Pop-up menu (⋮ options) in the Pavilion look: cream card with gold trim.
+ * Pass as <Menu PaperProps={{ sx: pavilionMenuPaperSx }}>. Add the
+ * "danger" class to a MenuItem for destructive actions.
+ */
+export const pavilionMenuPaperSx = {
+  mt: 0.75,
+  minWidth: 220,
+  borderRadius: 3,
+  overflow: "hidden",
+  background: "linear-gradient(180deg, #fffdf6 0%, #f8f1dc 100%)",
+  border: "1px solid rgba(217,180,90,0.55)",
+  boxShadow: "0 18px 40px rgba(6,24,18,0.28), 0 2px 6px rgba(6,24,18,0.12)",
+  "& .MuiList-root": { p: 0.75 },
+  "& .MuiMenuItem-root": {
+    minHeight: 44,
+    px: 1.25,
+    borderRadius: 2,
+    gap: 0.25,
+    fontWeight: 800,
+    fontSize: "calc(14.5px * var(--app-font-scale, 1))",
+    color: BOARD.green,
+    "& .MuiListItemIcon-root": { minWidth: 34, color: BOARD.gold },
+    "&:hover, &.Mui-focusVisible": { background: "rgba(217,180,90,0.18)" },
+  },
+  "& .MuiMenuItem-root.danger": {
+    color: "#b42318",
+    "& .MuiListItemIcon-root": { color: "#b42318" },
+    "&:hover, &.Mui-focusVisible": { background: "rgba(180,35,24,0.08)" },
+  },
+  "& .MuiDivider-root": { my: 0.5, borderColor: "rgba(217,180,90,0.35)" },
+} as const;
+
 /** Glass pill for use on the dark hero. */
 export const GlassChip: React.FC<{ icon?: React.ReactNode; children: React.ReactNode; tone?: "glass" | "gold" | "live" }> = ({
   icon,

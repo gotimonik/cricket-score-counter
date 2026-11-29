@@ -2,6 +2,8 @@ import React from "react";
 import { Alert, Avatar, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { DeleteOutlineRounded, ImageRounded, LinkRounded } from "@mui/icons-material";
 import { getTeamAvatarGradient } from "../../utils/teamAvatar";
+import { BOARD } from "../../utils/brand";
+import { dangerGhostButtonSx, ghostButtonSx } from "../ui/Pavilion";
 import { LOGO_ACCEPTED_TYPES, resizeLogoToDataUrl } from "../../utils/imageResize";
 
 export interface LogoValue {
@@ -80,7 +82,7 @@ const LogoUploadField: React.FC<{
               startIcon={<ImageRounded />}
               disabled={busy}
               onClick={() => fileRef.current?.click()}
-              sx={{ textTransform: "none", fontWeight: 800, borderRadius: 1.5 }}
+              sx={{ ...ghostButtonSx, minHeight: 38, px: 1.75 }}
             >
               {busy ? "Preparing…" : preview ? "Change logo" : "Choose logo"}
             </Button>
@@ -91,7 +93,7 @@ const LogoUploadField: React.FC<{
                 color="inherit"
                 startIcon={<DeleteOutlineRounded />}
                 onClick={() => onChange({ logoUrl: undefined, logoData: null })}
-                sx={{ textTransform: "none", fontWeight: 700, color: "#6b7785" }}
+                sx={{ ...dangerGhostButtonSx, minHeight: 38, px: 1.5 }}
               >
                 Remove
               </Button>
@@ -106,7 +108,7 @@ const LogoUploadField: React.FC<{
               size="small"
               startIcon={<LinkRounded />}
               onClick={() => setShowLink(true)}
-              sx={{ textTransform: "none", fontWeight: 700, p: 0, minWidth: 0 }}
+              sx={{ textTransform: "none", fontWeight: 800, p: 0, minWidth: 0, color: BOARD.green, "&:hover": { background: "transparent", textDecoration: "underline" } }}
             >
               or paste an image link
             </Button>

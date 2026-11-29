@@ -32,6 +32,7 @@ import { playerCardFromCareer } from "../utils/shareCards";
 import { resolveApiMediaUrl as resolveShareMedia } from "../utils/mediaUrl";
 import { APP_URL as SHARE_APP_URL } from "../utils/constant";
 import useSwipeTabs from "../hooks/useSwipeTabs";
+import useUrlTab from "../hooks/useUrlTab";
 import useCenterSelectedTab from "../hooks/useCenterSelectedTab";
 import AchievementsSection from "./profile/AchievementsSection";
 import AnalysisSection from "./profile/AnalysisSection";
@@ -56,6 +57,7 @@ import {
 type Scope = "overall" | "tournament" | "friendly";
 type View = "overview" | "achievements" | "analysis" | "h2h" | "matches";
 const VIEWS: readonly View[] = ["overview", "achievements", "analysis", "h2h", "matches"];
+const SCOPES: readonly Scope[] = ["overall", "tournament", "friendly"];
 
 const BattingTiles: React.FC<{ s: CareerStats }> = ({ s }) => {
   const b = s.batting;
@@ -110,8 +112,9 @@ const PlayerProfilePage: React.FC = () => {
   const [data, setData] = React.useState<PlayerCareerResponse | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
-  const [scope, setScope] = React.useState<Scope>("overall");
-  const [view, setView] = React.useState<View>("overview");
+  // In the URL so Back from a match or tournament returns to the same tab.
+  const [scope, setScope] = useUrlTab<Scope>("scope", SCOPES, "overall");
+  const [view, setView] = useUrlTab<View>("tab", VIEWS, "overview");
   const [notice, setNotice] = React.useState("");
   const [shareOpen, setShareOpen] = React.useState(false);
   const swipe = useSwipeTabs(VIEWS, view, setView);

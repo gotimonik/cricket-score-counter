@@ -19,10 +19,12 @@ import { formatOvers } from "../../utils/matchStats";
 import { isPremiumFeatureUnlocked } from "../../utils/premium";
 import ExploreService from "../../services/ExploreService";
 import useSwipeTabs from "../../hooks/useSwipeTabs";
+import useUrlTab from "../../hooks/useUrlTab";
 import { statCardBackground, statTileBackground } from "../../utils/cardSurface";
 import { premiumTableSx } from "../ui/premiumTable";
 
 type View = "batting" | "bowling" | "records";
+const STAT_VIEWS: readonly View[] = ["batting", "bowling", "records"];
 
 const MIN_BALLS_FOR_STRIKE_RATE = 20;
 const MIN_BALLS_FOR_ECONOMY = 18;
@@ -65,16 +67,16 @@ interface Leader {
 
 const PlayerCell: React.FC<{ row: { name: string; teamName: string } }> = ({ row }) => (
   <>
-    <Typography sx={{ fontWeight: 800, color: "#0c3558", fontSize: { xs: 13, sm: 14 }, lineHeight: 1.25 }}>{row.name}</Typography>
-    <Typography sx={{ color: "#6b7785", fontSize: { xs: 11, sm: 12 }, fontWeight: 600, lineHeight: 1.25 }}>{row.teamName}</Typography>
+    <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: { xs: 13, sm: 14 }, lineHeight: 1.25 }}>{row.name}</Typography>
+    <Typography sx={{ color: "#6b7a74", fontSize: { xs: 11, sm: 12 }, fontWeight: 600, lineHeight: 1.25 }}>{row.teamName}</Typography>
   </>
 );
 
 /** In-cell magnitude bar: value relative to the column leader. */
 const ValueBar: React.FC<{ value: number; max: number }> = ({ value, max }) => (
   <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.8 }}>
-    <Box sx={{ width: 54, height: 6, borderRadius: 99, background: "#edf1f4", overflow: "hidden", display: { xs: "none", sm: "block" } }}>
-      <Box sx={{ width: `${max > 0 ? (value / max) * 100 : 0}%`, height: "100%", borderRadius: 99, background: "var(--app-accent-end, #185a9d)" }} />
+    <Box sx={{ width: 54, height: 6, borderRadius: 99, background: "#eef2ef", overflow: "hidden", display: { xs: "none", sm: "block" } }}>
+      <Box sx={{ width: `${max > 0 ? (value / max) * 100 : 0}%`, height: "100%", borderRadius: 99, background: "var(--app-accent-end, #1b5443)" }} />
     </Box>
     <Box component="b" sx={{ minWidth: "3ch", textAlign: "right" }}>{value}</Box>
   </Box>
@@ -90,7 +92,8 @@ const TournamentPlayerStatsPanel: React.FC<{
   const [data, setData] = React.useState<TournamentPlayerStatsResponse | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
-  const [view, setView] = React.useState<View>("batting");
+  // "stats" in the URL (the page itself uses "tab") so Back keeps Batting/Bowling/Records.
+  const [urlView, setView] = useUrlTab<View>("stats", STAT_VIEWS, "batting");
 
   React.useEffect(() => {
     let cancelled = false;
@@ -114,6 +117,8 @@ const TournamentPlayerStatsPanel: React.FC<{
 
   const advanced = isPremiumFeatureUnlocked("tournamentAdvancedStats");
   const recordsUnlocked = isPremiumFeatureUnlocked("tournamentRecords");
+  // A shared link with ?stats=records shouldn't open a locked tab.
+  const view: View = urlView === "records" && !recordsUnlocked ? "batting" : urlView;
   const viewOrder = React.useMemo<View[]>(() => (recordsUnlocked ? ["batting", "bowling", "records"] : ["batting", "bowling"]), [recordsUnlocked]);
   const swipe = useSwipeTabs(viewOrder, view, setView);
 
@@ -218,21 +223,21 @@ const TournamentPlayerStatsPanel: React.FC<{
               p: { xs: 1.1, sm: 1.3 },
               borderRadius: 2.5,
               cursor: l.row?.playerId ? "pointer" : "default",
-              border: "1px solid rgba(12,53,88,0.1)",
+              border: "1px solid rgba(15,46,37,0.1)",
               background: statTileBackground,
               transition: "transform .15s, box-shadow .15s",
-              "&:hover": l.row?.playerId ? { transform: "translateY(-2px)", boxShadow: "0 8px 18px rgba(12,53,88,0.12)" } : {},
+              "&:hover": l.row?.playerId ? { transform: "translateY(-2px)", boxShadow: "0 8px 18px rgba(15,46,37,0.12)" } : {},
             }}
           >
-            <Stack direction="row" spacing={0.6} alignItems="center" sx={{ color: "var(--app-accent-text, #185a9d)", "& svg": { fontSize: 18 } }}>
+            <Stack direction="row" spacing={0.6} alignItems="center" sx={{ color: "var(--app-accent-text, #1b5443)", "& svg": { fontSize: 18 } }}>
               {l.icon}
               <Typography sx={{ fontSize: { xs: 10.5, sm: 11.5 }, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.4, whiteSpace: "nowrap" }}>{l.title}</Typography>
             </Stack>
-            <Typography sx={{ fontSize: { xs: "calc(22px * var(--app-font-scale, 1))", sm: "calc(26px * var(--app-font-scale, 1))" }, fontWeight: 900, color: "#0c3558", lineHeight: 1.1, mt: 0.5 }}>{l.value}</Typography>
-            <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#1f2933", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontSize: { xs: "calc(22px * var(--app-font-scale, 1))", sm: "calc(26px * var(--app-font-scale, 1))" }, fontWeight: 900, color: "#0F2E25", lineHeight: 1.1, mt: 0.5 }}>{l.value}</Typography>
+            <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {l.row?.name ?? "—"}
             </Typography>
-            <Typography sx={{ fontSize: 11.5, color: "#6b7785", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {l.row ? `${l.row.teamName}${l.hint ? ` · ${l.hint}` : ""}` : l.hint}
             </Typography>
           </Box>
@@ -363,10 +368,10 @@ const RecordList: React.FC<{
   title: string;
   rows: Array<{ key: string; primary: string; secondary: string; value: string; detail: string; onClick?: () => void }>;
 }> = ({ title, rows }) => (
-  <Box sx={{ border: "1px solid rgba(12,53,88,0.1)", borderRadius: 2.5, p: 1.5, background: statCardBackground }}>
-    <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 1 }}>{title}</Typography>
+  <Box sx={{ border: "1px solid rgba(15,46,37,0.1)", borderRadius: 2.5, p: 1.5, background: statCardBackground }}>
+    <Typography sx={{ fontWeight: 900, color: "#0F2E25", mb: 1 }}>{title}</Typography>
     {rows.length === 0 ? (
-      <Typography sx={{ color: "#6b7785", fontSize: 13 }}>Nothing yet.</Typography>
+      <Typography sx={{ color: "#6b7a74", fontSize: 13 }}>Nothing yet.</Typography>
     ) : (
       <Stack spacing={1}>
         {rows.slice(0, 5).map((r, i) => (
@@ -376,16 +381,16 @@ const RecordList: React.FC<{
             spacing={1}
             alignItems="center"
             onClick={r.onClick}
-            sx={{ cursor: r.onClick ? "pointer" : "default", borderRadius: 1.5, p: 0.5, "&:hover": r.onClick ? { background: "#f6f9fb" } : {} }}
+            sx={{ cursor: r.onClick ? "pointer" : "default", borderRadius: 1.5, p: 0.5, "&:hover": r.onClick ? { background: "#f6f8f5" } : {} }}
           >
-            <Box sx={{ width: 22, height: 22, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 900, color: i === 0 ? "#6b4a00" : "#4a5560", background: i === 0 ? "#ffe39a" : "#edf1f4" }}>
+            <Box sx={{ width: 22, height: 22, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 900, color: i === 0 ? "#6b4a00" : "#4a5a54", background: i === 0 ? "#ffe39a" : "#eef2ef" }}>
               {i + 1}
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#1f2933", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.primary}</Typography>
-              <Typography sx={{ fontSize: 11.5, color: "#6b7785", fontWeight: 600 }}>{r.secondary} · {r.detail}</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.primary}</Typography>
+              <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600 }}>{r.secondary} · {r.detail}</Typography>
             </Box>
-            <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 17 }}>{r.value}</Typography>
+            <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 17 }}>{r.value}</Typography>
           </Stack>
         ))}
       </Stack>

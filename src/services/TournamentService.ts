@@ -1,6 +1,8 @@
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import type {
+  PlayerAward,
+  TournamentAwardsResponse,
   TournamentMatch,
   TournamentMatchCompletionInput,
   TournamentMatchInput,
@@ -311,6 +313,20 @@ const normalizeTeam = (teamValue: unknown): TournamentTeam => {
   };
 };
 
+const normalizeAward = (value: unknown): PlayerAward | null => {
+  const award = asRecord(value);
+  const name = asString(award.name);
+  if (!name) return null;
+  return {
+    name,
+    teamId: asString(award.teamId),
+    teamName: asString(award.teamName),
+    playerId: asString(award.playerId),
+    summary: asString(award.summary),
+    auto: award.auto === true,
+  };
+};
+
 const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
   const match = asRecord(matchValue);
   const now = new Date().toISOString();
@@ -329,6 +345,15 @@ const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
     winnerTeamId: asString(match.winnerTeamId ?? match.winner_team_id),
     winnerTeamName: asString(match.winnerTeamName ?? match.winner_team_name),
     resultText: asString(match.resultText ?? match.result_text),
+    stage:
+      match.stage === "semi_final" || match.stage === "final"
+        ? match.stage
+        : "league",
+    playoffSlot:
+      match.playoffSlot === "SF1" || match.playoffSlot === "SF2" || match.playoffSlot === "F"
+        ? match.playoffSlot
+        : "",
+    manOfTheMatch: normalizeAward(match.manOfTheMatch),
     scorerMatchId: asString(match.scorerMatchId ?? match.scorer_match_id),
     liveCode: asString(match.liveCode ?? match.live_code),
     snapshot:
@@ -365,6 +390,7 @@ const normalizeTournament = (
     startDate: asStringDate(tournament.startDate ?? tournament.start_date, now),
     endDate: asStringDate(tournament.endDate ?? tournament.end_date, now),
     location: asString(tournament.location),
+    mapUrl: asString(tournament.mapUrl ?? tournament.map_url),
     logoUrl: resolveApiMediaUrl(asString(tournament.logoUrl ?? tournament.logo_url)),
     ballType:
       tournament.ballType === "leather" ||
@@ -391,6 +417,8 @@ const normalizeTournament = (
       0,
       asNumber(tournament.ballsPerMatch ?? tournament.balls_per_match, 0),
     ),
+    semiFinalOvers: asNumber(tournament.semiFinalOvers, 0) || null,
+    finalOvers: asNumber(tournament.finalOvers, 0) || null,
     format:
       tournament.format === "knockout" ? "knockout" : "league",
     status:
@@ -406,6 +434,7 @@ const normalizeTournament = (
       tournament.visibility === "public" || tournament.visibility === "unlisted"
         ? tournament.visibility
         : "private",
+    manOfTheTournament: normalizeAward(tournament.manOfTheTournament),
     teamsCount: asNumber(tournament.teamsCount ?? tournament.teams_count, teams.length),
     teams: teams.map(normalizeTeam),
     matches: matches.map(normalizeTournamentMatch),
@@ -684,6 +713,41 @@ export const TournamentService = {
       },
     );
     return extractMatch(data);
+  },
+
+  getAwards: async (tournamentId: string) => {
+    requireLoggedIn();
+    return AuthService.request<TournamentAwardsResponse>(
+      `/tournaments/${encodeURIComponent(tournamentId)}/awards`,
+      { method: "GET" },
+    );
+  },
+
+  /** Pass null to go back to the app's automatic pick. */
+  setManOfTheMatch: async (
+    tournamentId: string,
+    matchId: string,
+    award: Pick<PlayerAward, "name" | "teamId" | "playerId" | "summary"> | null,
+  ) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/man-of-the-match`,
+      { method: "PUT", body: JSON.stringify(award ?? { name: "" }) },
+    );
+    return normalizeTournament(asRecord(data).tournament ?? data);
+  },
+
+  /** Pass null to clear it. */
+  setManOfTheTournament: async (
+    tournamentId: string,
+    award: Pick<PlayerAward, "name" | "teamId" | "playerId" | "summary"> | null,
+  ) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(tournamentId)}/man-of-the-tournament`,
+      { method: "PUT", body: JSON.stringify(award ?? { name: "" }) },
+    );
+    return normalizeTournament(asRecord(data).tournament ?? data);
   },
 
   completeMatch: async (

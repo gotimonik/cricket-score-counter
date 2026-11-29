@@ -1,4 +1,5 @@
 import React from "react";
+import useUrlTab from "../hooks/useUrlTab";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -45,6 +46,7 @@ import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
 
 type TabId = "overview" | "tournaments" | "players" | "matches";
+const ADMIN_TABS: readonly TabId[] = ["overview", "tournaments", "players", "matches"];
 const NAVY = "#0c3558";
 const MUTED = "#526274";
 // Set explicitly: the app theme otherwise greys out text buttons.
@@ -217,7 +219,7 @@ type Confirm = { title: string; body: string; action: string; run: () => Promise
 const AdminDataPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [tab, setTab] = React.useState<TabId>("overview");
+  const [tab, setTab] = useUrlTab<TabId>("tab", ADMIN_TABS, "overview");
   const [access, setAccess] = React.useState<"checking" | "denied" | "ok">("checking");
   const [confirm, setConfirm] = React.useState<Confirm>(null);
   const [working, setWorking] = React.useState(false);

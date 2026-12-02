@@ -247,10 +247,10 @@ const Home: React.FC = () => {
   return (
     <>
       <MetaHelmet
-        pageTitle="Live Cricket Score Counter"
+        pageTitle="Free Cricket Scoring App for Local Matches"
         canonical={location.pathname}
-        description="Live cricket score counter for local matches. Track runs, overs, wickets, save matches with login, resume half-finished games, and sync players across browsers."
-        keywords="live cricket score counter, cricket scoring app, ball by ball cricket score, cricket scoreboard online, local cricket scoring, save cricket match, resume cricket score"
+        description="Free app to score your own cricket matches ball by ball. Track runs, wickets and overs and share a live scorecard with friends - gully, box or club cricket."
+        keywords="cricket score counter, cricket scoring app, free cricket scoring app, gully cricket scoring, live cricket score counter, ball by ball cricket score, cricket scoreboard online, local cricket scoring, save cricket match, resume cricket score"
       />
       <AppBar />
       {/* google-anno-skip: no AdSense ad intent chips/links anywhere in the Home top section

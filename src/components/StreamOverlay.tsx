@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
 import { useLocation, useParams } from "react-router-dom";
 import { API_ROOT_URL } from "../services/AuthService";
@@ -304,12 +304,24 @@ const StreamOverlay: React.FC = () => {
 
   const viewport = useViewportSize();
   // Natural (unscaled) height of the bar, for keeping a dragged bar in frame.
-  const barRef = useRef<HTMLDivElement>(null);
+  // Measured with a ResizeObserver (offsetHeight ignores the scale
+  // transform), so it updates whenever the bar or a card changes height.
   const [barH, setBarH] = useState(112);
-  useLayoutEffect(() => {
-    const h = barRef.current?.offsetHeight;
-    if (h && h !== barH) setBarH(h);
-  });
+  const barObserver = useRef<ResizeObserver | null>(null);
+  const barRef = useCallback((el: HTMLDivElement | null) => {
+    barObserver.current?.disconnect();
+    barObserver.current = null;
+    if (!el) return;
+    const measure = () => {
+      if (el.offsetHeight) setBarH(el.offsetHeight);
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      barObserver.current = new ResizeObserver(measure);
+      barObserver.current.observe(el);
+    }
+  }, []);
+  useEffect(() => () => barObserver.current?.disconnect(), []);
   // Landscape frames (OBS 16:9, 4:3) get one wide bar; portrait and square
   // frames (phone streams, Shorts, 1:1) get a stacked card that fits the width.
   const stacked =
@@ -363,6 +375,7 @@ const StreamOverlay: React.FC = () => {
 
   const frame = (children: React.ReactNode) => (
     <div
+      data-testid="stream-overlay-frame"
       style={
         placed
           ? {

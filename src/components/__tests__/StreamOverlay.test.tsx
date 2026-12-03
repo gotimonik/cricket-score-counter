@@ -133,7 +133,7 @@ test("x/y place the bar freely and keep it inside the frame", () => {
   mockSearch = "?x=100&y=0";
   render(<StreamOverlay />);
   push(live);
-  const outer = screen.getByTestId("stream-overlay").parentElement as HTMLElement;
+  const outer = screen.getByTestId("stream-overlay-frame");
   // Pushed to the top-right corner, but kept inside the 1920px frame.
   expect(parseFloat(outer.style.top)).toBeGreaterThanOrEqual(0);
   expect(parseFloat(outer.style.left) + 1394).toBeLessThanOrEqual(1920);

@@ -92,6 +92,9 @@ const Home = lazy(loadHome);
 const CricketScorer = lazy(loadCricketScorer);
 const JoinGame = lazy(loadJoinGame);
 const ViewCricketScorer = lazy(loadViewCricketScorer);
+// Live-stream scorebug (OBS / Streamlabs browser source). Not preloaded:
+// it opens a socket on mount and is only ever loaded by streaming software.
+const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
 const ViewSavedMatch = lazy(loadViewSavedMatch);
 const PrivacyPolicy = lazy(loadPrivacyPolicy);
 const Disclaimer = lazy(loadDisclaimer);
@@ -292,6 +295,10 @@ const App = () => {
     if (Capacitor.isNativePlatform()) {
       return;
     }
+    // Stream overlay: drawn on top of someone's live video. No ads there.
+    if (window.location.pathname.startsWith("/overlay/")) {
+      return;
+    }
     if (document.getElementById("adsbygoogle-loader")) {
       return;
     }
@@ -428,6 +435,19 @@ const App = () => {
 
   const hideFooter =
     pathname.startsWith("/create-game") || pathname.startsWith("/join-game");
+
+  // Stream overlay: a transparent scorebug that OBS/Streamlabs layers over
+  // the camera video, so none of the app shell (background, ads, modals,
+  // footer) may render around it.
+  if (pathname.startsWith("/overlay/")) {
+    return (
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/overlay/:gameId" element={<StreamOverlay />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   return (
     <>
       <Box

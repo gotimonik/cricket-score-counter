@@ -1,0 +1,206 @@
+import React from "react";
+import {
+  Box,
+  Button,
+  ButtonBase,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
+import {
+  CloseRounded,
+  EventRounded,
+  HandshakeRounded,
+  LiveTvRounded,
+  ScoreboardRounded,
+  SportsCricketRounded,
+  SportsBaseballRounded,
+} from "@mui/icons-material";
+import { useTranslation } from "react-i18next";
+import type { OverlayNextMatch, OverlaySceneKind } from "../utils/streamOverlay";
+
+/**
+ * Scorer → stream overlay: put a card on the live stream (match summary,
+ * batting / bowling card, partnership, up next) for a while, or go back to
+ * the score bar. Automatic cards (match starting, innings break, result)
+ * show by themselves; this is for everything else.
+ */
+
+const DURATIONS = [
+  { value: 10, label: "10s" },
+  { value: 20, label: "20s" },
+  { value: 30, label: "30s" },
+  { value: 3600, label: "Until hidden" },
+];
+
+const CARDS: { kind: Exclude<OverlaySceneKind, "hide" | "next">; label: string; hint: string; icon: React.ReactNode; color: string }[] = [
+  { kind: "summary", label: "Match summary", hint: "Both innings, top batters & bowlers", icon: <ScoreboardRounded />, color: "#185a9d" },
+  { kind: "batting", label: "Batting card", hint: "Every batter's runs, balls & dismissal", icon: <SportsCricketRounded />, color: "#2e7d32" },
+  { kind: "bowling", label: "Bowling card", hint: "Overs, runs, wickets & economy", icon: <SportsBaseballRounded />, color: "#7b3fe4" },
+  { kind: "partnership", label: "Partnership", hint: "Current stand & fall of wickets", icon: <HandshakeRounded />, color: "#e07a00" },
+];
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  /** Sends OVERLAY_SCENE_SET for this match. */
+  onSend: (scene: { kind: OverlaySceneKind; seconds: number; next?: OverlayNextMatch }) => void;
+  /** Opens the share sheet (overlay link + setup steps). */
+  onGetOverlayLink?: () => void;
+}
+
+const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOverlayLink }) => {
+  const { t } = useTranslation();
+  const [seconds, setSeconds] = React.useState(20);
+  const [nextOpen, setNextOpen] = React.useState(false);
+  const [next, setNext] = React.useState<OverlayNextMatch>({ team1: "", team2: "", info: "" });
+  const [sent, setSent] = React.useState("");
+
+  React.useEffect(() => {
+    if (!sent) return undefined;
+    const timer = window.setTimeout(() => setSent(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
+
+  const send = (kind: OverlaySceneKind, label: string, extra?: { next?: OverlayNextMatch }) => {
+    onSend({ kind, seconds, ...extra });
+    setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on stream", { card: t(label) }));
+  };
+
+  const cardSx = {
+    width: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    gap: 1.5,
+    px: 1.5,
+    py: 1.25,
+    borderRadius: 2.5,
+    textAlign: "left",
+    justifyContent: "flex-start",
+    border: "1px solid rgba(12,53,88,0.12)",
+    background: "#fff",
+    "&:hover": { background: "#f6f9fb" },
+  } as const;
+  const icon = (node: React.ReactNode, bg: string) => (
+    <Box sx={{ width: 40, height: 40, borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: bg, flex: "none" }}>
+      {node}
+    </Box>
+  );
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}>
+      <DialogTitle sx={{ fontWeight: 900, pr: 6, display: "flex", alignItems: "center", gap: 1 }}>
+        <LiveTvRounded sx={{ color: "#e53935" }} />
+        {t("Show on stream")}
+        <IconButton onClick={onClose} aria-label={t("Close")} sx={{ position: "absolute", right: 8, top: 8 }}>
+          <CloseRounded />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent sx={{ pt: "4px !important", pb: 2.5, bgcolor: "#f3f6f8" }}>
+        <Typography sx={{ fontWeight: 600, fontSize: 13, color: "#526274 !important", mb: 1.25 }}>
+          {t("Puts a card on your live stream's score overlay. \"Match starting\", \"Innings break\" and \"Result\" cards show by themselves.")}
+        </Typography>
+
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1.25, flexWrap: "wrap" }}>
+          <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Show for")}</Typography>
+          <ToggleButtonGroup size="small" exclusive value={seconds} onChange={(_, v: number | null) => v && setSeconds(v)}>
+            {DURATIONS.map((d) => (
+              <ToggleButton key={d.value} value={d.value} sx={{ textTransform: "none", fontWeight: 800, px: 1.25 }}>
+                {t(d.label)}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Box>
+
+        <Box sx={{ display: "grid", gap: 1 }}>
+          {CARDS.map((c) => (
+            <ButtonBase key={c.kind} data-ga-click={`stream_card_${c.kind}`} onClick={() => send(c.kind, c.label)} sx={cardSx}>
+              {icon(c.icon, c.color)}
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t(c.label)}</Typography>
+                <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>{t(c.hint)}</Typography>
+              </Box>
+            </ButtonBase>
+          ))}
+
+          <Box sx={{ ...cardSx, flexDirection: "column", alignItems: "stretch", cursor: "default", "&:hover": undefined }}>
+            <ButtonBase
+              data-ga-click="stream_card_next_open"
+              onClick={() => setNextOpen((v) => !v)}
+              sx={{ display: "flex", alignItems: "center", gap: 1.5, justifyContent: "flex-start", textAlign: "left", borderRadius: 2 }}
+            >
+              {icon(<EventRounded />, "#00897b")}
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Up next")}</Typography>
+                <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>
+                  {t("Announce the next match")}
+                </Typography>
+              </Box>
+            </ButtonBase>
+            {nextOpen && (
+              <Box sx={{ display: "grid", gap: 1, mt: 1.25 }}>
+                <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                  <TextField size="small" label={t("Team 1")} value={next.team1} inputProps={{ maxLength: 60 }} onChange={(e) => setNext((n) => ({ ...n, team1: e.target.value }))} fullWidth />
+                  <Typography sx={{ fontWeight: 800, color: "#6b7785 !important" }}>{t("vs")}</Typography>
+                  <TextField size="small" label={t("Team 2")} value={next.team2} inputProps={{ maxLength: 60 }} onChange={(e) => setNext((n) => ({ ...n, team2: e.target.value }))} fullWidth />
+                </Box>
+                <TextField
+                  size="small"
+                  label={t("Time or note (optional)")}
+                  placeholder={t("e.g. Starts 4:30 PM · Semi-final")}
+                  value={next.info}
+                  inputProps={{ maxLength: 80 }}
+                  onChange={(e) => setNext((n) => ({ ...n, info: e.target.value }))}
+                />
+                <Button
+                  data-ga-click="stream_card_next"
+                  variant="contained"
+                  disableElevation
+                  disabled={!next.team1.trim() || !next.team2.trim()}
+                  onClick={() => send("next", "Up next", { next })}
+                  sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+                >
+                  {t("Show \"Up next\"")}
+                </Button>
+              </Box>
+            )}
+          </Box>
+
+          <Button
+            data-ga-click="stream_card_hide"
+            variant="outlined"
+            onClick={() => send("hide", "")}
+            sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none", py: 1, mt: 0.5, background: "#fff" }}
+          >
+            {t("Back to score bar")}
+          </Button>
+        </Box>
+
+        <Typography role="status" sx={{ minHeight: 20, mt: 1.25, textAlign: "center", fontWeight: 800, fontSize: 13, color: "#2e7d32 !important" }}>
+          {sent}
+        </Typography>
+        {onGetOverlayLink && (
+          <Typography sx={{ textAlign: "center", fontSize: 12.5, fontWeight: 600, color: "#6b7785 !important" }}>
+            {t("Not streaming yet?")}{" "}
+            <Box
+              component="button"
+              type="button"
+              onClick={onGetOverlayLink}
+              sx={{ border: 0, background: "none", p: 0, font: "inherit", fontWeight: 800, color: "#185a9d", cursor: "pointer", textDecoration: "underline" }}
+            >
+              {t("Get the overlay link")}
+            </Box>
+          </Typography>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default StreamControlsDialog;

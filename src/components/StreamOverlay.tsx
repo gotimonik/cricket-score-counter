@@ -1,0 +1,1324 @@
+import type React from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Helmet } from "react-helmet";
+import { useLocation, useParams } from "react-router-dom";
+import { API_ROOT_URL } from "../services/AuthService";
+import WebSocketService from "../services/WebSocketService";
+import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
+import { normalizeGameId } from "../utils/gameId";
+import {
+  getBallsPerOver,
+  type BallEvent,
+  type ScoreState,
+} from "../types/cricket";
+import {
+  decodeScoreStateWire,
+  type ScoreStateWirePayload,
+} from "../utils/scoreStateWire";
+import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { isLegalDelivery } from "../utils/scorecard";
+import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
+import {
+  OVERLAY_PREVIEW_MESSAGE,
+  OVERLAY_PREVIEW_READY,
+  type OverlayNextMatch,
+  type OverlayOptions,
+  type OverlayScenePayload,
+  type OverlaySceneKind,
+} from "../utils/streamOverlay";
+
+/**
+ * /overlay/:gameId — a live scorebug for YouTube / Facebook live streams.
+ *
+ * Streamers add this URL as a "Browser source" in OBS, Streamlabs, Prism
+ * and similar tools, and it is drawn on top of their camera video. So the
+ * page has a transparent background, no app chrome, no ads. The bar is laid
+ * out at a fixed design size and scaled as one piece to the source size, so
+ * it never changes width between balls and fits 16:9, 4:3, 9:16 and 1:1.
+ *
+ * URL options (all optional):
+ *   ?pos=bottom|top        where the bar sits (default bottom)
+ *   ?x=0..100&y=0..100     exact spot for the bar's centre, in % of the
+ *                          frame (set by the drag-to-place editor in the
+ *                          share sheet); kept inside the frame edges
+ *   ?theme=dark|light      bar colours (default dark)
+ *   ?scale=0.6..2          make the whole bar bigger or smaller (default 1)
+ *   ?bg=green|blue|black   solid background for apps that can't do
+ *                          transparency (use the app's chroma key on it)
+ *   ?layout=wide|stacked   force a layout (default: wide for landscape
+ *                          sources, stacked for portrait / square ones)
+ *   ?players=0             hide batters / bowler, show the score only
+ *   ?balls=0               hide the last-balls strip
+ *   ?cards=0               no automatic cards (match starting / innings
+ *                          break / result); the scorer's cards still show
+ *
+ * Cards: besides the score bar the overlay shows bigger cards, like a TV
+ * graphic. Automatic ones come from the score itself (before the first
+ * ball, at the innings break, at the result). The scorer can also push one
+ * from the app (OVERLAY_SCENE: summary, batting, bowling, partnership, up
+ * next, or hide) for a set time.
+ *
+ * It listens on the same live socket as the /join-game viewer page. It
+ * stays connected while hidden (OBS sources are often "not visible" in the
+ * browser sense) and socket.io reconnects by itself after network drops,
+ * re-sending GAME_JOIN on every connect.
+ */
+
+type PublicLiveMatch = {
+  status: "scheduled" | "in_progress" | "completed";
+  tournamentName: string;
+  resultText: string;
+  snapshot: unknown;
+};
+
+type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
+
+const CHROMA: Record<string, string> = {
+  green: "#00b140",
+  blue: "#0047bb",
+  black: "#000000",
+};
+
+const isTournamentCode = (id: string) => /^T[A-Z0-9]{6}$/.test(id);
+
+const cacheKeyFor = (gameId: string) => `cricket-overlay-score-state:${gameId}`;
+
+const ballLabel = (e: BallEvent): string => {
+  if (e.type === "wicket") return "W";
+  if (e.type === "wide") return e.value > 1 ? `${e.value - 1}wd` : "wd";
+  if (e.type === "no-ball") return "nb";
+  if (e.extra_type === "no-ball-extra") return `${e.value}nb`;
+  if (e.type === "bye") return `${e.value}b`;
+  if (e.type === "leg-bye") return `${e.value}lb`;
+  if (e.type === "penalty") return `${e.value}p`;
+  return String(e.value);
+};
+
+const ballTone = (e: BallEvent) => {
+  if (e.type === "wicket") return { bg: "#d32f2f", fg: "#fff" };
+  if (e.type === "run" && e.value === 6) return { bg: "#7b3fe4", fg: "#fff" };
+  if (e.type === "run" && e.value === 4) return { bg: "#1e88e5", fg: "#fff" };
+  if (e.type !== "run") return { bg: "#f0b429", fg: "#1a1a1a" };
+  return null;
+};
+
+const formatOvers = (balls: number, ballsPerOver: number) =>
+  `${Math.floor(balls / ballsPerOver)}.${balls % ballsPerOver}`;
+
+const StreamOverlay: React.FC = () => {
+  const { gameId: rawGameId = "" } = useParams();
+  const gameId = normalizeGameId(rawGameId);
+  const { search } = useLocation();
+  const urlOpts = useMemo<OverlayOptions>(() => {
+    const q = new URLSearchParams(search);
+    const scale = Math.min(2, Math.max(0.6, Number(q.get("scale")) || 1));
+    return {
+      x: percentParam(q.get("x")),
+      y: percentParam(q.get("y")),
+      preview: q.get("preview") === "1",
+      top: q.get("pos") === "top",
+      light: q.get("theme") === "light",
+      scale,
+      bg: CHROMA[q.get("bg") ?? ""] ?? "transparent",
+      players: q.get("players") !== "0",
+      layout: (["wide", "stacked"].includes(q.get("layout") ?? "")
+        ? q.get("layout")
+        : "auto") as "wide" | "stacked" | "auto",
+      balls: q.get("balls") !== "0",
+      cards: q.get("cards") !== "0",
+    };
+  }, [search]);
+
+  // Editor preview (share sheet → "Adjust position & size"): the editor shows
+  // this page in an iframe and sends new settings as the user drags, so the
+  // bar moves instantly without reconnecting. Same-origin messages only.
+  const [overrides, setOverrides] = useState<Partial<OverlayOptions>>({});
+  useEffect(() => {
+    if (!urlOpts.preview) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as {
+        type?: string;
+        settings?: Partial<OverlayOptions>;
+      } | null;
+      if (data?.type === OVERLAY_PREVIEW_MESSAGE && data.settings)
+        setOverrides(data.settings);
+    };
+    window.addEventListener("message", onMessage);
+    window.parent?.postMessage(
+      { type: OVERLAY_PREVIEW_READY },
+      window.location.origin,
+    );
+    return () => window.removeEventListener("message", onMessage);
+  }, [urlOpts.preview]);
+  const opts: OverlayOptions = { ...urlOpts, ...overrides };
+
+  // The app's global CSS paints the page green; a browser source must be
+  // see-through so only the bar shows over the video.
+  useEffect(() => {
+    const els = [
+      document.documentElement,
+      document.body,
+      document.getElementById("root"),
+    ];
+    const previous = els.map((el) => el?.style.background ?? "");
+    els.forEach((el) => {
+      if (el) el.style.background = opts.bg;
+    });
+    document.body.style.overflow = "hidden";
+    return () => {
+      els.forEach((el, i) => {
+        if (el) el.style.background = previous[i];
+      });
+      document.body.style.overflow = "";
+    };
+  }, [opts.bg]);
+
+  const [state, setState] = useState<ScoreState | null>(() => {
+    try {
+      const raw = gameId ? localStorage.getItem(cacheKeyFor(gameId)) : null;
+      const parsed = raw ? (JSON.parse(raw) as ScoreState) : null;
+      return parsed && Array.isArray(parsed.teams) ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const [status, setStatus] = useState<LiveStatus | null>(null);
+  const [tournamentName, setTournamentName] = useState("");
+  const liveReceivedRef = useRef(false);
+
+  // Card pushed by the scorer, until it expires.
+  const [manualScene, setManualScene] = useState<{
+    id: string;
+    kind: Exclude<OverlaySceneKind, "hide">;
+    next?: OverlayNextMatch;
+    until: number;
+  } | null>(null);
+  // An automatic card the scorer hid with "Back to score bar"; it stays
+  // hidden until the next automatic moment (e.g. hid the innings-break card,
+  // still get the result card).
+  const [dismissedAuto, setDismissedAuto] = useState<string | null>(null);
+  const autoKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!manualScene) return undefined;
+    const timer = window.setTimeout(() => setManualScene(null), Math.max(manualScene.until - Date.now(), 0));
+    return () => window.clearTimeout(timer);
+  }, [manualScene]);
+
+  const socket = useMemo(() => new WebSocketService(), []);
+  useEffect(() => () => socket.close(), [socket]);
+
+  useEffect(() => {
+    if (!gameId) return undefined;
+    const onScore = (data: unknown) => {
+      try {
+        const payload = (
+          typeof data === "string" ? JSON.parse(data) : data
+        ) as ScoreStateWirePayload;
+        const next = decodeScoreStateWire(payload) as ScoreState;
+        liveReceivedRef.current = true;
+        setStatus("live");
+        setState(next);
+        try {
+          localStorage.setItem(cacheKeyFor(gameId), JSON.stringify(next));
+        } catch {
+          // storage full or blocked: the overlay still works
+        }
+      } catch {
+        // ignore a malformed message, keep the last good score on screen
+      }
+    };
+    const onStatus = (data: unknown) => {
+      try {
+        const p = (typeof data === "string" ? JSON.parse(data) : data) as {
+          gameId?: string;
+          status?: LiveStatus;
+        };
+        if (!p?.status || (p.gameId && p.gameId !== gameId)) return;
+        setStatus(p.status);
+        if (p.status !== "live") liveReceivedRef.current = false;
+      } catch {
+        // ignore
+      }
+    };
+    const onScene = (data: unknown) => {
+      try {
+        const p = (typeof data === "string" ? JSON.parse(data) : data) as OverlayScenePayload;
+        if (!p?.kind || (p.gameId && p.gameId !== gameId)) return;
+        if (p.kind === "hide") {
+          setManualScene(null);
+          setDismissedAuto(autoKeyRef.current);
+          return;
+        }
+        setManualScene({
+          id: p.id || String(Date.now()),
+          kind: p.kind,
+          next: p.next,
+          until: Date.now() + Math.max(Number(p.remainingMs) || 0, 0),
+        });
+      } catch {
+        // ignore
+      }
+    };
+    socket.startListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
+    socket.startListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+    socket.startListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    socket.sendOnEveryConnect(SocketIOClientEvents.GAME_JOIN, gameId);
+    return () => {
+      socket.stopListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
+      socket.stopListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+      socket.stopListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    };
+  }, [gameId, socket]);
+
+  // Tournament codes: also load the saved score / result from the public
+  // API, so the bar has something to show while the scorer is offline.
+  useEffect(() => {
+    if (!gameId || !isTournamentCode(gameId)) return undefined;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch(
+          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}`,
+        );
+        if (!res.ok) return;
+        const { match } = (await res.json()) as { match?: PublicLiveMatch };
+        if (cancelled || !match) return;
+        setTournamentName(match.tournamentName || "");
+        const snap = match.snapshot as ScoreState | null;
+        if (snap && Array.isArray(snap.teams) && !liveReceivedRef.current)
+          setState(snap);
+      } catch {
+        // offline: live socket / cached score still apply
+      }
+    };
+    load();
+    const timer = window.setInterval(() => {
+      if (!liveReceivedRef.current) load();
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [gameId]);
+
+  const viewport = useViewportSize();
+  // Natural (unscaled) height of the bar, for keeping a dragged bar in frame.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barH, setBarH] = useState(112);
+  useLayoutEffect(() => {
+    const h = barRef.current?.offsetHeight;
+    if (h && h !== barH) setBarH(h);
+  });
+  // Landscape frames (OBS 16:9, 4:3) get one wide bar; portrait and square
+  // frames (phone streams, Shorts, 1:1) get a stacked card that fits the width.
+  const stacked =
+    opts.layout === "stacked" ||
+    (opts.layout === "auto" && viewport.w / viewport.h < 1.25);
+  // The editor preview shows a sample match until real scoring starts.
+  const shownState = state ?? (urlOpts.preview ? SAMPLE_STATE : null);
+  const autoKey = shownState && opts.cards && !urlOpts.preview ? autoSceneKey(shownState) : null;
+  autoKeyRef.current = autoKey;
+  const scene: SceneKind | "bar" = manualScene
+    ? manualScene.kind
+    : autoKey && autoKey !== dismissedAuto
+      ? (autoKey.split(":")[0] as SceneKind)
+      : "bar";
+  const showingCard = Boolean(shownState) && scene !== "bar";
+  const designW = stacked ? STACKED_W : showingCard ? CARD_W : WIDE_W;
+  // Everything inside is laid out in fixed design pixels and then scaled as
+  // one piece, so the bar never changes size between balls and looks the
+  // same at 720p, 1080p, 4K or on a phone-sized source.
+  // Wide: 1:1 on a 1920px source. Stacked: fills ~92% of a portrait width.
+  const fit = (viewport.w * 0.96) / designW;
+  const base = stacked ? (viewport.w * 0.92) / designW : viewport.w / 1920;
+  const scale = Math.min(base * opts.scale, fit);
+
+  const dark = !opts.light;
+  const ink = dark ? "#ffffff" : "#0c2a1f";
+  const sub = dark ? "rgba(255,255,255,0.72)" : "rgba(12,42,31,0.68)";
+  const panel = dark ? "rgba(8,24,19,0.92)" : "rgba(255,255,255,0.96)";
+  const strip = dark ? "rgba(255,255,255,0.08)" : "rgba(12,42,31,0.06)";
+  const line = dark ? "rgba(255,255,255,0.12)" : "rgba(12,42,31,0.12)";
+  const accent = "linear-gradient(135deg, #43cea2 0%, #185a9d 100%)";
+
+  const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
+  const placed = opts.x !== null || opts.y !== null;
+  // Free placement (?x / ?y): centre the bar on that point, but never let it
+  // leave the frame.
+  const clampAxis = (centre: number, size: number, total: number) =>
+    size + 2 * margin >= total
+      ? (total - size) / 2
+      : Math.min(Math.max(centre - size / 2, margin), total - size - margin);
+  const placedLeft = clampAxis(
+    ((opts.x ?? 50) / 100) * viewport.w,
+    designW * scale,
+    viewport.w,
+  );
+  const placedTop = clampAxis(
+    ((opts.y ?? 100) / 100) * viewport.h,
+    barH * scale,
+    viewport.h,
+  );
+
+  const frame = (children: React.ReactNode) => (
+    <div
+      style={
+        placed
+          ? {
+              position: "fixed",
+              left: placedLeft,
+              top: placedTop,
+              pointerEvents: "none",
+            }
+          : {
+              position: "fixed",
+              left: 0,
+              right: 0,
+              [opts.top ? "top" : "bottom"]: margin,
+              display: "flex",
+              justifyContent: "center",
+              pointerEvents: "none",
+            }
+      }
+    >
+      <Helmet>
+        <title>Live score overlay</title>
+        <meta name="robots" content="noindex,nofollow" />
+      </Helmet>
+      <div
+        data-testid="stream-overlay"
+        ref={barRef}
+        style={{
+          width: designW,
+          flex: "none",
+          transform: `scale(${scale})`,
+          transformOrigin: placed
+            ? "top left"
+            : opts.top
+              ? "top center"
+              : "bottom center",
+          fontFamily:
+            "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+          fontVariantNumeric: "tabular-nums",
+          color: ink,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+
+  const cell: React.CSSProperties = {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    minWidth: 0,
+  };
+
+  if (!shownState) {
+    return frame(
+      <div
+        style={{
+          ...cell,
+          height: 56,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: panel,
+          color: sub,
+          borderRadius: 14,
+          fontSize: 22,
+          fontWeight: 700,
+          boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
+        }}
+      >
+        {status === "not_found"
+          ? `Waiting for match ${gameId} to start…`
+          : `Connecting to match ${gameId}…`}
+      </div>,
+    );
+  }
+
+  const {
+    teams = ["", ""],
+    score = 0,
+    wickets = 0,
+    targetScore = 0,
+    currentOver = 0,
+    currentBallOfOver = 0,
+    totalBalls = 0,
+    targetOvers = 0,
+    matchLengthMode,
+    winningTeam = "",
+    activePlayers,
+    playerScorecardByTeam = {},
+    recentEventsByTeams = {},
+  } = shownState;
+  const ballsPerOver = getBallsPerOver(matchLengthMode);
+  const battingTeam = targetScore ? teams[1] : teams[0];
+  const bowlingTeam = targetScore ? teams[0] : teams[1];
+  const ballsBowled = currentOver * ballsPerOver + currentBallOfOver;
+  const inningsBalls = totalBalls || Math.round(targetOvers * ballsPerOver);
+  const batting = playerScorecardByTeam[battingTeam]?.batting ?? {};
+  const bowling = playerScorecardByTeam[bowlingTeam]?.bowling ?? {};
+
+  // Always two batter rows (blank when unknown) so the bar's height is fixed.
+  const batters = [
+    activePlayers?.striker ?? "",
+    activePlayers?.nonStriker ?? "",
+  ].map((name, i) => ({
+    name,
+    onStrike: i === 0 && Boolean(name),
+    runs: name ? (batting[name]?.runs ?? 0) : null,
+    balls: name ? (batting[name]?.balls ?? 0) : null,
+  }));
+  const bowlerName = activePlayers?.bowler ?? "";
+  const bowler = bowlerName ? bowling[bowlerName] : undefined;
+  const bowlerFigures = bowlerName
+    ? `${bowler?.wickets ?? 0}-${bowler?.runsConceded ?? 0} (${formatOvers(bowler?.balls ?? 0, ballsPerOver)})`
+    : "";
+
+  const overs = recentEventsByTeams[battingTeam] ?? {};
+  // The whole current over, extras included (an over with two wides has 8
+  // deliveries). Right after an over ends and before the next ball, keep
+  // showing the over that just finished, as the scorer's screen does.
+  const overKeys = Object.keys(overs)
+    .map(Number)
+    .filter((k) => (overs[k] ?? []).length > 0)
+    .sort((a, b) => a - b);
+  const shownOver =
+    (overs[currentOver] ?? []).length > 0
+      ? currentOver
+      : overKeys[overKeys.length - 1];
+  const overBalls: BallEvent[] =
+    shownOver === undefined ? [] : (overs[shownOver] ?? []);
+  const legalBowled = overBalls.filter(isLegalDelivery).length;
+  // Dashed placeholders for the legal balls still to come in this over.
+  const ballSlots: (BallEvent | null)[] = [
+    ...overBalls,
+    ...Array(Math.max(ballsPerOver - legalBowled, 0)).fill(null),
+  ];
+  // The column has a fixed width: up to 8 circles fit (shrinking a little
+  // past 6); a longer over shows "+n" for the earliest deliveries.
+  const MAX_SLOTS = 8;
+  const hiddenBalls = Math.max(ballSlots.length - MAX_SLOTS, 0);
+  const visibleSlots = hiddenBalls
+    ? ballSlots.slice(hiddenBalls + 1)
+    : ballSlots;
+  const overLabel =
+    shownOver === undefined ? "This over" : `Over ${shownOver + 1}`;
+
+  let statusLine = "";
+  if (winningTeam) {
+    try {
+      statusLine =
+        getWinningSummaryFromSnapshot(shownState, winningTeam).resultText || "";
+    } catch {
+      statusLine = "";
+    }
+    if (!statusLine)
+      statusLine = winningTeam === "Tied" ? "Match tied" : `${winningTeam} won`;
+  } else if (targetScore) {
+    const need = Math.max(targetScore - score, 0);
+    const left = Math.max(inningsBalls - ballsBowled, 0);
+    const rrr = left > 0 ? ((need * ballsPerOver) / left).toFixed(2) : "-";
+    statusLine = inningsBalls
+      ? `${battingTeam} need ${need} run${need === 1 ? "" : "s"} from ${left} ball${left === 1 ? "" : "s"} · RRR ${rrr}`
+      : `Target ${targetScore}`;
+  } else if (ballsBowled > 0) {
+    statusLine = `CRR ${((score * ballsPerOver) / ballsBowled).toFixed(2)}`;
+  } else {
+    statusLine = `${teams[0]} vs ${teams[1]}`;
+  }
+  if (status === "scorer_offline" && !winningTeam)
+    statusLine = `${statusLine} · scorer reconnecting`;
+
+  const oversText = `${formatOvers(ballsBowled, ballsPerOver)}${
+    inningsBalls
+      ? ` / ${formatOvers(inningsBalls, ballsPerOver).replace(/\.0$/, "")}`
+      : ""
+  } ov`;
+
+  // ---- pieces, all fixed size -------------------------------------------
+  const teamBlock = (width: number | string, height: number) => (
+    <div
+      style={{
+        width,
+        height,
+        flex: "none",
+        background: accent,
+        color: "#fff",
+        padding: "0 22px",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+      }}
+    >
+      <div
+        style={{
+          ...cell,
+          fontSize: 26,
+          fontWeight: 900,
+          letterSpacing: "0.02em",
+          lineHeight: 1.15,
+        }}
+      >
+        {(battingTeam || "").toUpperCase()}
+      </div>
+      <div style={{ ...cell, fontSize: 15, fontWeight: 700, opacity: 0.85 }}>
+        v {(bowlingTeam || "").toUpperCase()}
+      </div>
+    </div>
+  );
+
+  const scoreBlock = (width: number | string, height: number) => (
+    <div
+      style={{
+        width,
+        height,
+        flex: "none",
+        padding: "0 22px",
+        boxSizing: "border-box",
+        display: "flex",
+        alignItems: "baseline",
+        alignContent: "center",
+        flexWrap: "nowrap",
+        gap: 14,
+        paddingTop: (height - 56) / 2,
+      }}
+    >
+      <span
+        style={{
+          fontSize: 46,
+          fontWeight: 900,
+          lineHeight: "56px",
+          flex: "none",
+        }}
+      >{`${score}/${wickets}`}</span>
+      <span style={{ ...cell, fontSize: 20, fontWeight: 700, color: sub }}>
+        {oversText}
+      </span>
+    </div>
+  );
+
+  const battersBlock = (width: number | string) => (
+    <div
+      style={{
+        width,
+        flex: "none",
+        padding: "0 20px",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        gap: 4,
+      }}
+    >
+      {batters.map((b, i) => (
+        <div
+          key={i}
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            height: 26,
+            fontSize: 19,
+            fontWeight: b.onStrike ? 800 : 600,
+            color: b.onStrike ? ink : sub,
+          }}
+        >
+          <span style={{ ...cell, flex: 1 }}>
+            {b.name}
+            {b.onStrike ? " *" : ""}
+          </span>
+          <span style={{ width: 92, flex: "none", textAlign: "right" }}>
+            {b.runs === null ? (
+              ""
+            ) : (
+              <>
+                {b.runs}{" "}
+                <span style={{ fontSize: 15, color: sub }}>({b.balls})</span>
+              </>
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+
+  const bowlerBlock = (width: number | string) => (
+    <div
+      style={{
+        width,
+        flex: "none",
+        padding: "0 20px",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        gap: 4,
+      }}
+    >
+      <span style={{ ...cell, height: 26, fontSize: 19, fontWeight: 800 }}>
+        {bowlerName}
+      </span>
+      <span
+        style={{
+          ...cell,
+          height: 26,
+          fontSize: 17,
+          fontWeight: 700,
+          color: sub,
+        }}
+      >
+        {bowlerFigures}
+      </span>
+    </div>
+  );
+
+  const ballsBlock = (width: number | string) => {
+    const count = visibleSlots.length + (hiddenBalls ? 1 : 0);
+    // 6 circles at full size; 7–8 shrink so the column never grows.
+    const size = count <= 6 ? 36 : count === 7 ? 32 : 28;
+    const chip = (
+      key: string | number,
+      content: React.ReactNode,
+      style: React.CSSProperties,
+    ) => (
+      <span
+        key={key}
+        style={{
+          width: size,
+          height: size,
+          flex: "none",
+          borderRadius: size / 2,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontWeight: 800,
+          boxSizing: "border-box",
+          ...style,
+        }}
+      >
+        {content}
+      </span>
+    );
+    return (
+      <div
+        style={{
+          width,
+          flex: "none",
+          padding: "0 14px",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          gap: 4,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 12,
+            lineHeight: "14px",
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: sub,
+          }}
+        >
+          {overLabel}
+        </span>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: count <= 6 ? 6 : 4,
+          }}
+        >
+          {hiddenBalls > 0 &&
+            chip("more", `+${hiddenBalls + 1}`, {
+              fontSize: 12,
+              color: sub,
+              background: "transparent",
+              border: `2px solid ${line}`,
+            })}
+          {visibleSlots.map((e, i) => {
+            const tone = e ? ballTone(e) : null;
+            const label = e ? ballLabel(e) : "";
+            return (
+              <span
+                key={i}
+                style={{
+                  width: size,
+                  height: size,
+                  flex: "none",
+                  borderRadius: size / 2,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize:
+                    label.length > 2
+                      ? size < 32
+                        ? 11
+                        : 13
+                      : size < 32
+                        ? 14
+                        : 16,
+                  fontWeight: 800,
+                  background: e ? (tone?.bg ?? strip) : "transparent",
+                  border: e ? "none" : `2px dashed ${line}`,
+                  boxSizing: "border-box",
+                  color: tone?.fg ?? ink,
+                }}
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const statusStrip = (
+    <div
+      style={{
+        height: 34,
+        display: "flex",
+        alignItems: "center",
+        gap: 24,
+        padding: "0 22px",
+        background: strip,
+        fontSize: 16,
+        fontWeight: 700,
+        color: sub,
+      }}
+    >
+      <span style={{ ...cell, flex: 1, color: winningTeam ? ink : sub }}>
+        {statusLine}
+      </span>
+      <span style={{ ...cell, flex: "none", maxWidth: "40%", opacity: 0.8 }}>
+        {tournamentName || "cricket-score-counter.com"}
+      </span>
+    </div>
+  );
+
+  const divider = (
+    <div
+      style={{
+        width: 1,
+        flex: "none",
+        alignSelf: "stretch",
+        margin: "12px 0",
+        background: line,
+      }}
+    />
+  );
+  const card: React.CSSProperties = {
+    width: "100%",
+    borderRadius: 16,
+    overflow: "hidden",
+    background: panel,
+    boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
+  };
+
+  if (showingCard) {
+    return frame(
+      <div key={manualScene?.id ?? autoKey ?? scene} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+        <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
+        {renderCard({
+          scene: scene as SceneKind,
+          state: shownState,
+          next: manualScene?.next,
+          stacked,
+          tournamentName,
+          statusLine,
+          colors: { ink, sub, strip, line, accent },
+        })}
+      </div>,
+    );
+  }
+
+  if (stacked) {
+    return frame(
+      <div style={card}>
+        <div style={{ display: "flex", height: 80 }}>
+          {teamBlock("50%", 80)}
+          {scoreBlock("50%", 80)}
+        </div>
+        {(opts.players || opts.balls) && (
+          <div
+            style={{
+              display: "flex",
+              height: 70,
+              borderTop: `1px solid ${line}`,
+            }}
+          >
+            {opts.players ? (
+              <>
+                {battersBlock(opts.balls ? "56%" : "60%")}
+                {divider}
+                {opts.balls ? ballsBlock("44%") : bowlerBlock("40%")}
+              </>
+            ) : (
+              ballsBlock("100%")
+            )}
+          </div>
+        )}
+        {opts.players && opts.balls && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              height: 40,
+              padding: "0 20px",
+              borderTop: `1px solid ${line}`,
+              fontSize: 18,
+            }}
+          >
+            <span style={{ ...cell, fontWeight: 800 }}>{bowlerName}</span>
+            <span
+              style={{ ...cell, flex: "none", color: sub, fontWeight: 700 }}
+            >
+              {bowlerFigures}
+            </span>
+          </div>
+        )}
+        {statusStrip}
+      </div>,
+    );
+  }
+
+  const ROW = 78;
+  return frame(
+    <div style={card}>
+      <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
+        {teamBlock(240, ROW)}
+        {scoreBlock(350, ROW)}
+        {opts.players && (
+          <>
+            {divider}
+            {battersBlock(300)}
+            {divider}
+            {bowlerBlock(220)}
+          </>
+        )}
+        {opts.balls && (
+          <>
+            {divider}
+            {ballsBlock(280)}
+          </>
+        )}
+      </div>
+      {statusStrip}
+    </div>,
+  );
+};
+
+const percentParam = (value: string | null): number | null => {
+  if (value === null || value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
+};
+
+const sampleBall = (type: BallEvent["type"], value: number): BallEvent => ({
+  type,
+  value,
+  striker: "Batter 1",
+  bowler: "Bowler",
+});
+const SAMPLE_STATE: ScoreState = {
+  score: 86,
+  wickets: 2,
+  targetScore: 0,
+  currentOver: 9,
+  currentBallOfOver: 3,
+  targetOvers: 20,
+  totalBalls: 120,
+  teams: ["Home XI", "Away XI"],
+  remainingBalls: 63,
+  winningTeam: "",
+  recentEvents: {},
+  recentEventsByTeams: {
+    "Home XI": {
+      8: [sampleBall("run", 1), sampleBall("run", 4), sampleBall("run", 0)],
+      9: [sampleBall("run", 6), sampleBall("wide", 1), sampleBall("run", 2)],
+    },
+  },
+  activePlayers: {
+    striker: "Batter 1",
+    nonStriker: "Batter 2",
+    bowler: "Bowler",
+  },
+  playerScorecardByTeam: {
+    "Home XI": {
+      batting: {
+        "Batter 1": { runs: 42, balls: 28, fours: 4, sixes: 2, out: false },
+        "Batter 2": { runs: 17, balls: 15, fours: 2, sixes: 0, out: false },
+      },
+      bowling: {},
+    },
+    "Away XI": {
+      batting: {},
+      bowling: { Bowler: { balls: 15, runsConceded: 21, wickets: 1 } },
+    },
+  },
+};
+
+// Design widths in px, before scaling (see `scale` above).
+const WIDE_W = 1394;
+const CARD_W = 1120;
+const STACKED_W = 760;
+
+/** Size of the browser source; follows resizes (e.g. OBS source size changes). */
+function useViewportSize() {
+  const read = () => ({
+    w: typeof window === "undefined" ? 1920 : window.innerWidth || 1920,
+    h: typeof window === "undefined" ? 1080 : window.innerHeight || 1080,
+  });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const onResize = () => setSize(read());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return size;
+}
+
+export default StreamOverlay;
+
+// ---- Cards ---------------------------------------------------------------
+
+type SceneKind = Exclude<OverlaySceneKind, "hide"> | "pre" | "break" | "result";
+
+/** Automatic card for this moment of the match, if any. */
+function autoSceneKey(s: ScoreState): string | null {
+  const ballsPerOver = getBallsPerOver(s.matchLengthMode);
+  const balls = (s.currentOver ?? 0) * ballsPerOver + (s.currentBallOfOver ?? 0);
+  if (s.winningTeam) return `result:${s.winningTeam}`;
+  if (s.targetScore > 0 && balls === 0) return `break:${s.targetScore}`;
+  const anyBall = Object.values(s.recentEventsByTeams ?? {}).some((overs) =>
+    Object.values(overs ?? {}).some((events) => (events ?? []).length > 0),
+  );
+  if (!s.targetScore && balls === 0 && !anyBall && s.teams?.[0]) return "pre";
+  return null;
+}
+
+const inningsOf = (s: ScoreState, team: string, other: string): InningsStats =>
+  computeInnings(
+    (s.recentEventsByTeams?.[team] ?? {}) as unknown as OversMap,
+    team,
+    other,
+    getBallsPerOver(s.matchLengthMode),
+  );
+
+const dismissal = (b: InningsStats["batting"][number]) => {
+  if (!b.out) return "not out";
+  const bowler = b.bowler ?? "";
+  switch (b.wicketType) {
+    case "bowled":
+      return `b ${bowler}`;
+    case "lbw":
+      return `lbw b ${bowler}`;
+    case "caught":
+      if (b.fielder && b.fielder === bowler) return `c & b ${bowler}`;
+      return b.fielder ? `c ${b.fielder} b ${bowler}` : `c ? b ${bowler}`;
+    case "run-out":
+      return b.fielder ? `run out (${b.fielder})` : "run out";
+    default:
+      return "out";
+  }
+};
+
+type CardColors = { ink: string; sub: string; strip: string; line: string; accent: string };
+
+function renderCard({
+  scene,
+  state,
+  next,
+  stacked,
+  tournamentName,
+  statusLine,
+  colors,
+}: {
+  scene: SceneKind;
+  state: ScoreState;
+  next?: OverlayNextMatch;
+  stacked: boolean;
+  tournamentName: string;
+  statusLine: string;
+  colors: CardColors;
+}): React.ReactNode {
+  const { ink, sub, strip, line, accent } = colors;
+  const [team1 = "", team2 = ""] = state.teams ?? [];
+  const bpo = getBallsPerOver(state.matchLengthMode);
+  const ballsBowled = (state.currentOver ?? 0) * bpo + (state.currentBallOfOver ?? 0);
+  const chasing = state.targetScore > 0;
+  const inningsBalls = state.totalBalls || Math.round((state.targetOvers || 0) * bpo);
+  const oversLabel = (balls: number) => `${Math.floor(balls / bpo)}.${balls % bpo}`;
+  // Cards about "this innings" show the first innings during the break.
+  const secondStarted = chasing && ballsBowled > 0;
+  const cardBatting = chasing && (secondStarted || state.winningTeam) ? team2 : team1;
+  const cardBowling = cardBatting === team1 ? team2 : team1;
+  const first = inningsOf(state, team1, team2);
+  const second = chasing ? inningsOf(state, team2, team1) : null;
+  const current = cardBatting === team1 ? first : second ?? first;
+
+  const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+  const pad = stacked ? 24 : 30;
+
+  const header = (title: string, right?: string) => (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 16,
+        height: 58,
+        padding: `0 ${pad}px`,
+        background: accent,
+        color: "#fff",
+      }}
+    >
+      <span style={{ ...cell, flex: 1, fontSize: 24, fontWeight: 900, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+        {title}
+      </span>
+      <span style={{ ...cell, flex: "none", maxWidth: "45%", fontSize: 17, fontWeight: 700, opacity: 0.9 }}>
+        {right ?? (tournamentName || "cricket-score-counter.com")}
+      </span>
+    </div>
+  );
+  const footer = (text: string, strong = false) =>
+    text ? (
+      <div
+        style={{
+          ...cell,
+          height: 46,
+          lineHeight: "46px",
+          padding: `0 ${pad}px`,
+          background: strip,
+          fontSize: 19,
+          fontWeight: 800,
+          color: strong ? ink : sub,
+        }}
+      >
+        {text}
+      </div>
+    ) : null;
+
+  const table = (
+    headers: string[],
+    widths: number[],
+    rows: { cells: React.ReactNode[]; strong?: boolean; dim?: boolean }[],
+  ) => (
+    <div style={{ padding: `8px ${pad}px 12px` }}>
+      <div style={{ display: "flex", height: 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
+        {headers.map((h, i) => (
+          <span key={h} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+            {h}
+          </span>
+        ))}
+      </div>
+      {rows.map((r, ri) => (
+        <div
+          key={ri}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            height: 40,
+            borderTop: `1px solid ${line}`,
+            fontSize: 20,
+            fontWeight: r.strong ? 800 : 600,
+            color: r.dim ? sub : ink,
+          }}
+        >
+          {r.cells.map((c, i) => (
+            <span key={i} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+              {c}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+
+  const total = (inn: InningsStats) => `${inn.runs}/${inn.wickets}`;
+
+  // --- Match starting -----------------------------------------------------
+  if (scene === "pre" || scene === "next") {
+    const a = scene === "next" ? next?.team1 || "TBC" : team1;
+    const b = scene === "next" ? next?.team2 || "TBC" : team2;
+    const info =
+      scene === "next"
+        ? next?.info ?? ""
+        : inningsBalls
+          ? state.matchLengthMode === "balls"
+            ? `${inningsBalls}-ball match`
+            : `${Math.round(inningsBalls / bpo)}-over match`
+          : "";
+    return (
+      <>
+        {header(scene === "next" ? "Up next" : "Match starting soon")}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: stacked ? "column" : "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: stacked ? 6 : 28,
+            padding: `${stacked ? 22 : 30}px ${pad}px`,
+          }}
+        >
+          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{a}</span>
+          <span style={{ flex: "none", fontSize: 22, fontWeight: 800, color: sub }}>vs</span>
+          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</span>
+        </div>
+        {footer(info, true)}
+      </>
+    );
+  }
+
+  // --- Summary (also innings break and result) ----------------------------
+  if (scene === "summary" || scene === "break" || scene === "result") {
+    const topBatters = (inn: InningsStats) =>
+      [...inn.batting].filter((x) => x.balls > 0 || x.runs > 0).sort((x, y) => y.runs - x.runs || x.balls - y.balls).slice(0, 2);
+    const topBowlers = (inn: InningsStats) =>
+      [...inn.bowling].filter((x) => x.balls > 0).sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, 2);
+    const inningsBlock = (inn: InningsStats) => (
+      <div key={inn.battingTeam} style={{ padding: `14px ${pad}px 10px`, borderTop: `1px solid ${line}` }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
+          <span style={{ ...cell, flex: 1, fontSize: 26, fontWeight: 900, textTransform: "uppercase" }}>{inn.battingTeam}</span>
+          <span style={{ flex: "none", fontSize: 34, fontWeight: 900 }}>{total(inn)}</span>
+          <span style={{ flex: "none", width: 96, textAlign: "right", fontSize: 19, fontWeight: 700, color: sub }}>
+            ({oversLabel(inn.legalBalls)})
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 28, marginTop: 6, fontSize: 18, fontWeight: 600, color: sub }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {topBatters(inn).map((b) => (
+              <div key={b.name} style={{ display: "flex", gap: 10 }}>
+                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}{b.out ? "" : "*"}</span>
+                <span style={{ flex: "none" }}>{`${b.runs} (${b.balls})`}</span>
+              </div>
+            ))}
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {topBowlers(inn).map((b) => (
+              <div key={b.name} style={{ display: "flex", gap: 10 }}>
+                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}</span>
+                <span style={{ flex: "none" }}>{`${b.wickets}-${b.runs} (${oversLabel(b.balls)})`}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+    let foot = statusLine;
+    if (scene === "break") {
+      foot = `${team2} need ${state.targetScore} run${state.targetScore === 1 ? "" : "s"} to win${
+        inningsBalls ? ` from ${inningsBalls} balls` : ""
+      }`;
+    }
+    const title = scene === "break" ? "Innings break" : scene === "result" ? "Result" : "Match summary";
+    return (
+      <>
+        {header(title)}
+        {inningsBlock(first)}
+        {second && (secondStarted || state.winningTeam) ? inningsBlock(second) : null}
+        {footer(foot, scene !== "summary")}
+      </>
+    );
+  }
+
+  // --- Batting card -------------------------------------------------------
+  if (scene === "batting") {
+    const rows = [...current.batting]
+      .sort((a, b) => a.position - b.position)
+      .map((b) => ({
+        strong: !b.out,
+        cells: [
+          <>
+            {b.name}
+            {!b.out && <span style={{ color: sub, fontWeight: 600 }}>{" *"}</span>}
+            {!stacked && <span style={{ marginLeft: 14, fontSize: 16, fontWeight: 600, color: sub }}>{dismissal(b)}</span>}
+          </>,
+          b.runs,
+          b.balls,
+          ...(stacked ? [] : [b.fours, b.sixes]),
+          b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : "-",
+        ],
+      }));
+    const headers = stacked ? ["Batter", "R", "B", "SR"] : ["Batter", "R", "B", "4s", "6s", "SR"];
+    const widths = stacked ? [0, 64, 64, 90] : [0, 70, 70, 60, 60, 100];
+    return (
+      <>
+        {header(`${cardBatting} · Batting`)}
+        {table(headers, widths, rows.length ? rows : [{ dim: true, cells: ["No batters yet", "", "", ...(stacked ? [] : ["", ""]), ""] }])}
+        {footer(`Extras ${current.extras} · Total ${total(current)} (${oversLabel(current.legalBalls)} ov)`, true)}
+      </>
+    );
+  }
+
+  // --- Bowling card -------------------------------------------------------
+  if (scene === "bowling") {
+    const rows = current.bowling.map((b) => ({
+      cells: [
+        b.name,
+        oversLabel(b.balls),
+        ...(stacked ? [] : [b.maidens]),
+        b.runs,
+        b.wickets,
+        b.balls ? ((b.runs * bpo) / b.balls).toFixed(2) : "-",
+      ],
+    }));
+    const headers = stacked ? ["Bowler", "O", "R", "W", "Econ"] : ["Bowler", "O", "M", "R", "W", "Econ"];
+    const widths = stacked ? [0, 70, 60, 50, 90] : [0, 80, 60, 70, 60, 100];
+    const wides = current.bowling.reduce((n, b) => n + (b.wides || 0), 0);
+    const noBalls = current.bowling.reduce((n, b) => n + (b.noBalls || 0), 0);
+    return (
+      <>
+        {header(`${cardBowling} · Bowling`)}
+        {table(headers, widths, rows.length ? rows : [{ dim: true, cells: ["No overs bowled yet", "", "", "", "", ...(stacked ? [] : [""])] }])}
+        {footer(`Wides ${wides} · No-balls ${noBalls} · ${cardBatting} ${total(current)} (${oversLabel(current.legalBalls)} ov)`)}
+      </>
+    );
+  }
+
+  // --- Partnership --------------------------------------------------------
+  const stand = current.partnerships[current.partnerships.length - 1];
+  const fow = current.fallOfWickets.slice(-4);
+  const share = (runs: number) => (stand && stand.runs > 0 ? `${(runs / stand.runs) * 100}%` : "0%");
+  return (
+    <>
+      {header(`${cardBatting} · Partnership`)}
+      <div style={{ padding: `18px ${pad}px 16px` }}>
+        {stand ? (
+          <>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 14 }}>
+              <span style={{ fontSize: 52, fontWeight: 900 }}>{stand.runs}</span>
+              <span style={{ fontSize: 22, fontWeight: 700, color: sub }}>{`(${stand.balls} balls)`}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 20, marginTop: 8, fontSize: 21, fontWeight: 800 }}>
+              <span style={cell}>{`${stand.batter1} ${stand.batter1Runs} (${stand.batter1Balls})`}</span>
+              <span style={{ ...cell, textAlign: "right" }}>{`${stand.batter2} ${stand.batter2Runs} (${stand.batter2Balls})`}</span>
+            </div>
+            <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", marginTop: 10, background: strip }}>
+              <span style={{ width: share(stand.batter1Runs), background: "#43cea2" }} />
+              <span style={{ width: share(stand.extras), background: "#f0b429" }} />
+              <span style={{ width: share(stand.batter2Runs), background: "#185a9d" }} />
+            </div>
+            <div style={{ marginTop: 6, fontSize: 16, fontWeight: 700, color: sub, textAlign: "center" }}>{`Extras ${stand.extras}`}</div>
+          </>
+        ) : (
+          <div style={{ fontSize: 22, fontWeight: 700, color: sub, textAlign: "center" }}>No partnership yet</div>
+        )}
+      </div>
+      {footer(
+        fow.length
+          ? `Fall of wickets: ${fow.map((f) => `${f.wicket}-${f.score} (${f.batter}, ${f.overs})`).join(" · ")}`
+          : `${cardBatting} ${total(current)} (${oversLabel(current.legalBalls)} ov)`,
+      )}
+    </>
+  );
+}

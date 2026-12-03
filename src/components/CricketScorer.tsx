@@ -61,6 +61,9 @@ import type {
   TournamentMatchCompletionInput,
   TournamentScorerSetup,
 } from "../types/tournament";
+import StreamControlsDialog from "./StreamControlsDialog";
+import { isDesktopWeb } from "../utils/platform";
+import type { OverlayNextMatch, OverlaySceneKind } from "../utils/streamOverlay";
 
 const defaultTeams = ["", ""];
 const defaultState = {
@@ -155,6 +158,7 @@ const AppBarSection: React.FC<{
   gameId: string;
   onHomeNavigate: () => void;
   onShare: () => void;
+  onStreamControls?: () => void;
   onReset: () => void;
   onShowHistory: () => void;
   onShowPlayerScorecard?: () => void;
@@ -176,6 +180,7 @@ const AppBarSection: React.FC<{
   gameId,
   onHomeNavigate,
   onShare,
+  onStreamControls,
   onReset,
   onShowHistory,
   onShowPlayerScorecard,
@@ -199,6 +204,7 @@ const AppBarSection: React.FC<{
       onLeaveGame={onLeaveGame}
       onHomeNavigate={onHomeNavigate}
       onShare={onShare}
+      onStreamControls={onStreamControls}
       onReset={onReset}
       onShowHistory={onShowHistory}
       onShowPlayerScorecard={onShowPlayerScorecard}
@@ -216,6 +222,7 @@ const AppBarSection: React.FC<{
       onClose={() => setShareModalOpen(false)}
       title="Share live score"
       url={shareUrl}
+      streamOverlayUrl={shareUrl ? shareUrl.replace("/join-game/", "/overlay/") : undefined}
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -599,6 +606,8 @@ const CricketScorer: React.FC = () => {
   } | null>(null);
   const [isManualBowlerChange, setIsManualBowlerChange] = useState(false);
   const [teamNameModalOpen, setTeamNameModalOpen] = useState(false);
+  // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
+  const [streamControlsOpen, setStreamControlsOpen] = useState(false);
   const [playerRosterEnabled, setPlayerRosterEnabled] = useState(true);
   const [winningTeam, setWinningTeam] = useState<string>(
     defaultState.winningTeam,
@@ -2447,6 +2456,41 @@ const CricketScorer: React.FC = () => {
     );
   }
 
+
+  const handleShare = () => {
+    const publicBaseUrl = (
+      process.env.REACT_APP_SITE_URL ||
+      "https://www.cricket-score-counter.com"
+    ).replace(/\/+$/, "");
+    const isNativeWebView = (() => {
+      const ua =
+        navigator.userAgent ||
+        navigator.vendor ||
+        (window as any).opera ||
+        "";
+      return (
+        /wv|WebView|; wv\)|capacitor/i.test(ua) ||
+        "ReactNativeWebView" in window ||
+        "cordova" in window ||
+        window.location.protocol === "capacitor:" ||
+        ((window as any).Capacitor?.isNativePlatform?.() ?? false)
+      );
+    })();
+    const shareBaseUrl = isNativeWebView
+      ? publicBaseUrl
+      : window.location.origin;
+    // Share sheet: story image of the score, native share or copy.
+    setShareUrl(`${shareBaseUrl}/join-game/${gameId}`);
+    setShareModalOpen(true);
+  };
+  const sendOverlayScene = (scene: {
+    kind: OverlaySceneKind;
+    seconds: number;
+    next?: OverlayNextMatch;
+  }) => {
+    if (!gameId) return;
+    webSocketService.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId, ...scene });
+  };
   return (
     <>
       <MetaHelmet
@@ -2490,32 +2534,8 @@ const CricketScorer: React.FC = () => {
             sendGameEndOnce();
             window.location.replace("/");
           }}
-          onShare={() => {
-            const publicBaseUrl = (
-              process.env.REACT_APP_SITE_URL ||
-              "https://www.cricket-score-counter.com"
-            ).replace(/\/+$/, "");
-            const isNativeWebView = (() => {
-              const ua =
-                navigator.userAgent ||
-                navigator.vendor ||
-                (window as any).opera ||
-                "";
-              return (
-                /wv|WebView|; wv\)|capacitor/i.test(ua) ||
-                "ReactNativeWebView" in window ||
-                "cordova" in window ||
-                window.location.protocol === "capacitor:" ||
-                ((window as any).Capacitor?.isNativePlatform?.() ?? false)
-              );
-            })();
-            const shareBaseUrl = isNativeWebView
-              ? publicBaseUrl
-              : window.location.origin;
-            // Share sheet: story image of the score, native share or copy.
-            setShareUrl(`${shareBaseUrl}/join-game/${gameId}`);
-            setShareModalOpen(true);
-          }}
+          onShare={handleShare}
+          onStreamControls={gameId && isDesktopWeb() ? () => setStreamControlsOpen(true) : undefined}
           onReset={onOpenResetScoreModal}
           onShowHistory={onOpenHistoryModal}
           onShowPlayerScorecard={
@@ -3010,6 +3030,15 @@ const CricketScorer: React.FC = () => {
             setLeaveConfirmOpen(false);
             sendGameEndOnce();
             window.location.replace("/");
+          }}
+        />
+        <StreamControlsDialog
+          open={streamControlsOpen}
+          onClose={() => setStreamControlsOpen(false)}
+          onSend={sendOverlayScene}
+          onGetOverlayLink={() => {
+            setStreamControlsOpen(false);
+            handleShare();
           }}
         />
       </Box>

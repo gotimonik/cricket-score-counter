@@ -11,3 +11,26 @@ import { Capacitor } from "@capacitor/core";
  * cause hydration mismatches.
  */
 export const IS_IOS_APP = Capacitor.getPlatform() === "ios";
+
+/**
+ * True on a desktop/laptop web browser: not the native app, not a phone or
+ * tablet browser (including iPads that report themselves as a Mac), and a
+ * mouse/trackpad as the main pointer. The live-stream overlay tools (overlay
+ * link, placement editor, "Show on stream") are desktop-only, since
+ * streaming software like OBS runs on a computer.
+ *
+ * Only call it after mount (event handlers, dialogs, menus): the prerendered
+ * HTML has no window to check.
+ */
+export const isDesktopWeb = (): boolean => {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  if (Capacitor.isNativePlatform()) return false;
+  const ua = navigator.userAgent || "";
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua);
+  const touchMac = /Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;
+  if (mobileUa || touchMac) return false;
+  const finePointer =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  return finePointer;
+};

@@ -4,6 +4,7 @@ import Box from "@mui/material/Box";
 import Toolbar from "@mui/material/Toolbar";
 import {
   HistoryRounded,
+  LiveTvRounded,
   ShareRounded,
   MoreVert,
   Home as HomeIcon,
@@ -158,6 +159,7 @@ export default function AppBar({
   onHomeNavigate,
   onReset,
   onShare,
+  onStreamControls,
   onShowHistory,
   onShowPlayerScorecard,
   onShowPlayerPreferences,
@@ -175,6 +177,8 @@ export default function AppBar({
   onHomeNavigate?: () => void;
   onReset?: () => void;
   onShare?: () => void;
+  /** Scorer only: put cards on the live-stream overlay. */
+  onStreamControls?: () => void;
   onShowHistory?: () => void;
   onShowPlayerScorecard?: () => void;
   onShowPlayerPreferences?: () => void;
@@ -943,6 +947,17 @@ export default function AppBar({
                       }}
                     >
                       <ShareRounded sx={{ mr: 1 }} /> {t("Share Game")}
+                    </MenuItem>
+                  )}
+                  {onStreamControls && (
+                    <MenuItem
+                      data-ga-click="stream_controls_menu"
+                      onClick={() => {
+                        handleMenuClose();
+                        onStreamControls();
+                      }}
+                    >
+                      <LiveTvRounded sx={{ mr: 1 }} /> {t("Show on stream")}
                     </MenuItem>
                   )}
                   {onChangeBatters && (

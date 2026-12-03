@@ -50,7 +50,10 @@ export const buildOverlayUrl = (
   s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean },
 ) => {
   const url = new URL(baseUrl);
+  // Keep the private overlay key; replace every other option.
+  const key = url.searchParams.get("key");
   url.search = "";
+  if (key) url.searchParams.set("key", key);
   url.searchParams.set("x", String(round(s.x)));
   url.searchParams.set("y", String(round(s.y)));
   if (Math.abs(s.scale - 1) > 0.001) url.searchParams.set("scale", s.scale.toFixed(2).replace(/0$/, ""));
@@ -86,7 +89,9 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   // inside the native app's web view); the copied link is the public one.
   const previewSrc = React.useMemo(() => {
     try {
-      return `${new URL(overlayUrl).pathname}?preview=1`;
+      const parsed = new URL(overlayUrl);
+      const key = parsed.searchParams.get("key");
+      return `${parsed.pathname}?preview=1${key ? `&key=${encodeURIComponent(key)}` : ""}`;
     } catch {
       return "";
     }
@@ -290,7 +295,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
           <Typography
             sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
           >
-            {finalUrl.replace(/^https?:\/\/(www\.)?/, "")}
+            {finalUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/key=[^&]*/, "key=••••••")}
           </Typography>
           <Button
             data-ga-click="copy_custom_overlay_link"

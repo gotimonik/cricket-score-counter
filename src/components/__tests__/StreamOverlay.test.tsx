@@ -61,11 +61,19 @@ const push = (state: ScoreState) =>
     mockListeners.GAME_SCORE_UPDATED?.(JSON.stringify(encodeScoreStateForWire(state)));
   });
 
+// The private-link check: every key is valid unless a test says otherwise.
+// eslint-disable-next-line no-var
+var mockKeyValid = true;
 beforeEach(() => {
   localStorage.clear();
   mockListeners = {};
   mockJoined = [];
-  mockSearch = "";
+  mockSearch = "?key=test-key";
+  mockKeyValid = true;
+  global.fetch = jest.fn(async (url: RequestInfo | URL) => ({
+    ok: true,
+    json: async () => (String(url).includes("/overlay-key/check") ? { valid: mockKeyValid } : {}),
+  })) as unknown as typeof fetch;
 });
 
 test("joins the game and shows a waiting message before the first score", () => {
@@ -95,7 +103,7 @@ test("shows the chase equation for the second innings", () => {
 });
 
 test("players=0 hides batters and bowler; bg=green paints a chroma background", () => {
-  mockSearch = "?players=0&bg=green";
+  mockSearch = "?key=test-key&players=0&bg=green";
   render(<StreamOverlay />);
   push(live);
   expect(screen.queryByText("Starc")).not.toBeInTheDocument();
@@ -130,7 +138,7 @@ test("portrait sources get the stacked layout", () => {
 test("x/y place the bar freely and keep it inside the frame", () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1920 });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 1080 });
-  mockSearch = "?x=100&y=0";
+  mockSearch = "?key=test-key&x=100&y=0";
   render(<StreamOverlay />);
   push(live);
   const outer = screen.getByTestId("stream-overlay-frame");
@@ -141,7 +149,7 @@ test("x/y place the bar freely and keep it inside the frame", () => {
 });
 
 test("editor preview shows sample data and follows settings sent by the editor", () => {
-  mockSearch = "?preview=1";
+  mockSearch = "?key=test-key&preview=1";
   render(<StreamOverlay />);
   expect(screen.getByText("86/2")).toBeInTheDocument();
   act(() => {
@@ -239,9 +247,36 @@ describe("cards", () => {
     push({ ...live, targetScore: 129, winningTeam: "Tigers" });
     expect(screen.getByText("Result")).toBeInTheDocument();
     unmount();
-    mockSearch = "?cards=0";
+    mockSearch = "?key=test-key&cards=0";
     render(<StreamOverlay />);
     push(fresh);
     expect(screen.queryByText("Match starting soon")).not.toBeInTheDocument();
+  });
+});
+
+
+describe("private link", () => {
+  test("a link without a key doesn't show the score", () => {
+    mockSearch = "";
+    render(<StreamOverlay />);
+    push(live);
+    expect(screen.getByText(/overlay link isn.t valid/)).toBeInTheDocument();
+    expect(screen.queryByText("128/3")).not.toBeInTheDocument();
+  });
+
+  test("a wrong key is rejected once the server says so", async () => {
+    mockKeyValid = false;
+    mockSearch = "?key=wrong";
+    render(<StreamOverlay />);
+    push(live);
+    expect(await screen.findByText(/overlay link isn.t valid/)).toBeInTheDocument();
+    expect(screen.queryByText("128/3")).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/live/ABC123/overlay-key/check?key=wrong"));
+  });
+
+  test("a valid key shows the score", async () => {
+    render(<StreamOverlay />);
+    push(live);
+    expect(await screen.findByText("128/3")).toBeInTheDocument();
   });
 });

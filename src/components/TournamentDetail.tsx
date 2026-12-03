@@ -693,14 +693,14 @@ const TournamentDetail: React.FC = () => {
     [customTeam1Id, selectedTeams],
   );
   // "Share" on a live or finished match: the public watch link for it.
-  const [sharedMatch, setSharedMatch] = React.useState<{ url: string; title: string } | null>(null);
+  const [sharedMatch, setSharedMatch] = React.useState<{ url: string; title: string; code: string } | null>(null);
   const liveCodeByMatchId = React.useMemo(
     () => new Map((selectedTournament?.matches ?? []).map((match) => [match.id, match.liveCode ?? ""])),
     [selectedTournament],
   );
   const shareMatch = (liveCode: string | undefined, team1: string, team2: string) => {
     if (!liveCode) return;
-    setSharedMatch({ url: `${APP_URL}/join-game/${liveCode}`, title: `Watch ${team1} vs ${team2}` });
+    setSharedMatch({ url: `${APP_URL}/join-game/${liveCode}`, title: `Watch ${team1} vs ${team2}`, code: liveCode });
   };
   const completedMatches = React.useMemo(
     () =>
@@ -1602,7 +1602,7 @@ const TournamentDetail: React.FC = () => {
         open={Boolean(sharedMatch)}
         onClose={() => setSharedMatch(null)}
         url={sharedMatch?.url ?? ""}
-        streamOverlayUrl={sharedMatch?.url ? sharedMatch.url.replace("/join-game/", "/overlay/") : undefined}
+        streamOverlayGameId={sharedMatch?.code}
         title={sharedMatch?.title || "Share match"}
         text="Watch the live score"
       />

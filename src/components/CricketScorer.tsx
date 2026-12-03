@@ -222,7 +222,7 @@ const AppBarSection: React.FC<{
       onClose={() => setShareModalOpen(false)}
       title="Share live score"
       url={shareUrl}
-      streamOverlayUrl={shareUrl ? shareUrl.replace("/join-game/", "/overlay/") : undefined}
+      streamOverlayGameId={gameId || undefined}
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -608,6 +608,15 @@ const CricketScorer: React.FC = () => {
   const [teamNameModalOpen, setTeamNameModalOpen] = useState(false);
   // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
   const [streamControlsOpen, setStreamControlsOpen] = useState(false);
+  // Tell the live server which signed-in account is scoring: only that
+  // account (on any device) can get this match's private overlay link.
+  // Re-sent after reconnects, and when the user signs in or out.
+  useEffect(() => {
+    const sendAuth = () =>
+      webSocketService.sendOnEveryConnect(SocketIOClientEvents.SOCKET_AUTH, AuthService.getToken() || "");
+    sendAuth();
+    return AuthService.subscribe(sendAuth);
+  }, [webSocketService]);
   const [playerRosterEnabled, setPlayerRosterEnabled] = useState(true);
   const [winningTeam, setWinningTeam] = useState<string>(
     defaultState.winningTeam,

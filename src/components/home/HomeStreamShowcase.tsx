@@ -17,12 +17,12 @@ import { goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 const STEPS: { title: string; body: string }[] = [
   {
-    title: "Score the match",
-    body: "Start a match in Cricket Score Counter as usual, on your phone or computer.",
+    title: "Score the match, signed in",
+    body: "Start a match in Cricket Score Counter as usual, on your phone or computer, signed in to your free account.",
   },
   {
     title: "Copy the overlay link",
-    body: "On the computer you stream from, open the match and choose Share → \"Show score on your live stream\". Drag the score bar where you want it.",
+    body: "On the computer you stream from, sign in with the same account, open the match and choose Share → \"Show score on your live stream\". The link is private to you. Drag the score bar where you want it.",
   },
   {
     title: "Add it to OBS",
@@ -248,7 +248,7 @@ const HomeStreamShowcase: React.FC = () => {
               {t("Start a match")}
             </Button>
             <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: "#55665f" }}>
-              {t("Set up the overlay on a computer. It's free and needs no sign-up.")}
+              {t("Set up the overlay on a computer. It's free with a Cricket Score Counter account.")}
             </Typography>
           </Stack>
         </Box>

@@ -26,6 +26,8 @@ import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
 import { isDesktopWeb } from "../../utils/platform";
+import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
+import { AuthService } from "../../services/AuthService";
 
 export interface ShareSheetProps {
   open: boolean;
@@ -46,10 +48,12 @@ export interface ShareSheetProps {
   /** File name for the saved / shared image. */
   fileName?: string;
   /**
-   * Live matches: link to the /overlay scorebug, shown as a "Show score on
-   * your live stream" option for OBS / Streamlabs / Prism browser sources.
+   * Live matches: the match code, to offer a private link to the /overlay
+   * scorebug ("Show score on your live stream", for OBS / Streamlabs / Prism
+   * browser sources). The server only gives the link to the account scoring
+   * the match or the tournament organizer; desktop browsers only.
    */
-  streamOverlayUrl?: string;
+  streamOverlayGameId?: string;
 }
 
 const optionSx = {
@@ -78,9 +82,11 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayUrl: overlayUrlProp }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId }) => {
   // Live-stream overlay tools are desktop-only (OBS & co. run on a computer).
-  const streamOverlayUrl = overlayUrlProp && isDesktopWeb() ? overlayUrlProp : undefined;
+  const overlayEnabled = Boolean(streamOverlayGameId) && isDesktopWeb();
+  const [overlayLink, setOverlayLink] = React.useState<OverlayLinkResult | { status: "loading" } | null>(null);
+  const streamOverlayUrl = overlayLink?.status === "ready" ? overlayLink.url : undefined;
   const aspect = imageAspect ?? { w: 9, h: 16 };
   const landscape = aspect.w > aspect.h;
   const { t } = useTranslation();
@@ -153,6 +159,29 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     if (ok) window.setTimeout(() => setCopied(false), 1800);
     else setMessage(t("Copy the link below to share it."));
   };
+
+  const loadOverlayLink = React.useCallback(async () => {
+    if (!streamOverlayGameId) return;
+    setOverlayLink({ status: "loading" });
+    setOverlayLink(await requestOverlayLink(streamOverlayGameId));
+  }, [streamOverlayGameId]);
+
+  // Fetch the private overlay link when the sheet opens, and again after the
+  // user signs in (e.g. in another tab), so the link just appears.
+  React.useEffect(() => {
+    if (!open || !overlayEnabled) return undefined;
+    loadOverlayLink();
+    let timer: number | undefined;
+    const unsubscribe = AuthService.subscribe(() => {
+      window.clearTimeout(timer);
+      // Give the scorer's app a moment to tell the server who signed in.
+      timer = window.setTimeout(loadOverlayLink, 900);
+    });
+    return () => {
+      unsubscribe();
+      window.clearTimeout(timer);
+    };
+  }, [open, overlayEnabled, loadOverlayLink]);
 
   const copyOverlay = async () => {
     if (!streamOverlayUrl) return;
@@ -285,7 +314,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
           </Button>
         </Box>
 
-        {streamOverlayUrl && (
+        {overlayEnabled && (
           <Box
             sx={{
               mt: 1.5,
@@ -308,10 +337,49 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 </Typography>
               </Box>
             </Box>
+            {!streamOverlayUrl && (
+              <Box sx={{ mt: 1 }}>
+                <Typography sx={{ fontWeight: 600, fontSize: 13, color: "#3d4b5a !important" }}>
+                  {!overlayLink || overlayLink.status === "loading"
+                    ? t("Getting your private overlay link…")
+                    : overlayLink.status === "login"
+                      ? t("Sign in to get the overlay link. Only the person scoring this match (or the tournament organizer) can get it, so nobody else can put your match on their stream.")
+                      : overlayLink.status === "denied" || overlayLink.status === "error"
+                        ? t(overlayLink.message)
+                        : null}
+                </Typography>
+                {overlayLink && overlayLink.status !== "loading" && (
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+                    {overlayLink.status === "login" && (
+                      <Button
+                        data-ga-click="stream_overlay_sign_in"
+                        onClick={() => window.open("/login", "_blank", "noopener")}
+                        size="small"
+                        variant="contained"
+                        disableElevation
+                        sx={{ borderRadius: 99, fontWeight: 800, px: 1.5, textTransform: "none" }}
+                      >
+                        {t("Sign in")}
+                      </Button>
+                    )}
+                    <Button
+                      data-ga-click="stream_overlay_retry"
+                      onClick={loadOverlayLink}
+                      size="small"
+                      sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+                    >
+                      {t("Try again")}
+                    </Button>
+                  </Box>
+                )}
+              </Box>
+            )}
+            {streamOverlayUrl && (
+            <>
             <Typography
               sx={{ mt: 1, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
             >
-              {streamOverlayUrl.replace(/^https?:\/\/(www\.)?/, "")}
+              {streamOverlayUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\?key=.*$/, "?key=••••••")}
             </Typography>
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
               <Button
@@ -346,13 +414,15 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
             </Box>
             {overlayHelpOpen && (
               <Box component="ol" sx={{ m: 0, mt: 1, pl: 2.5, color: "#3d4b5a", fontSize: 13, fontWeight: 600, "& li": { mb: 0.5 } }}>
-                <li>{t("Copy the overlay link above and send it to the device that runs your stream.")}</li>
+                <li>{t("Copy the overlay link above and send it to the device that runs your stream. Keep it private: anyone with this link can show your match's score.")}</li>
                 <li>{t("OBS or Streamlabs: add a source, choose \"Browser\", paste the link, and set width 1920 and height 1080.")}</li>
                 <li>{t("Put the browser source above your camera. The background is transparent, so only the score bar shows.")}</li>
                 <li>{t("Phone streaming apps: add a web or browser overlay with the same link. If the app can't show transparency, add ?bg=green to the link and use its chroma key.")}</li>
                 <li>{t("Want it somewhere else or bigger? Tap \"Adjust position & size\", drag the bar where you want it, and copy that link instead.")}</li>
                 <li>{t("Keep scoring in this app as usual. The overlay updates on every ball.")}</li>
               </Box>
+            )}
+            </>
             )}
           </Box>
         )}

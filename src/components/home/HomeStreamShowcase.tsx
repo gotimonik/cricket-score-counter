@@ -2,31 +2,28 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { LiveTvRounded, SportsCricketRounded } from "@mui/icons-material";
-import { Capacitor } from "@capacitor/core";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
 import { goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
  * Home: "Stream your match" — tells people they can put the live score on
- * their YouTube / Facebook stream, with the four setup steps. The overlay
- * tools themselves are desktop-only (see isDesktopWeb), so the copy says to
- * set it up on a computer; the section is hidden in the native apps, where
- * those tools never appear.
+ * their YouTube / Facebook stream, with the four setup steps. Shown on the
+ * website and in the apps: the overlay tools work on every device.
  */
 
 const STEPS: { title: string; body: string }[] = [
   {
-    title: "Score the match, signed in",
-    body: "Start a match in Cricket Score Counter as usual, on your phone or computer, signed in to your free account.",
+    title: "Score the match with players",
+    body: "Start a match in Cricket Score Counter with player names, on your phone or computer, signed in to your free account. The overlay uses them for batters, bowlers and player cards.",
   },
   {
     title: "Copy the overlay link",
-    body: "On the computer you stream from, sign in with the same account, open the match and choose Share → \"Show score on your live stream\". The link is private to you. Drag the score bar where you want it.",
+    body: "On your phone or computer, signed in with the same account, open the match and choose Share → \"Show score on your live stream\". The link is private to you. Drag the score bar where you want it.",
   },
   {
-    title: "Add it to OBS",
-    body: "In OBS (free for Windows, Mac and Linux) add a Browser source, paste the link and set it to 1920 × 1080. Streamlabs and Prism work too.",
+    title: "Add it to your streaming app",
+    body: "In OBS or Streamlabs on a computer, add a Browser source with the link (1920 × 1080). Streaming from a phone? Add it as a web overlay in an app like Prism Live Studio.",
   },
   {
     title: "Go live",
@@ -179,13 +176,6 @@ const StreamPreview: React.FC = () => {
 const HomeStreamShowcase: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // The overlay tools never show in the native apps, so neither does this.
-  // Checked after mount so the prerendered web HTML hydrates unchanged.
-  const [nativeApp, setNativeApp] = React.useState(false);
-  React.useEffect(() => {
-    setNativeApp(Capacitor.isNativePlatform());
-  }, []);
-  if (nativeApp) return null;
 
   return (
     <Box
@@ -248,7 +238,7 @@ const HomeStreamShowcase: React.FC = () => {
               {t("Start a match")}
             </Button>
             <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: "#55665f" }}>
-              {t("Set up the overlay on a computer. It's free with a Cricket Score Counter account.")}
+              {t("Works on phones and computers. It's free with a Cricket Score Counter account.")}
             </Typography>
           </Stack>
         </Box>

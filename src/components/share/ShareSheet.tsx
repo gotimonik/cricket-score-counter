@@ -25,7 +25,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
-import { isDesktopWeb } from "../../utils/platform";
 import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
 import { AuthService } from "../../services/AuthService";
 
@@ -83,8 +82,9 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
  * the link. In the Android and iOS apps both open the native share sheet.
  */
 const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId }) => {
-  // Live-stream overlay tools are desktop-only (OBS & co. run on a computer).
-  const overlayEnabled = Boolean(streamOverlayGameId) && isDesktopWeb();
+  // Live-stream overlay tools: every device (desktop, phone and tablet
+  // browsers, and the apps). Phone streaming apps take the same link.
+  const overlayEnabled = Boolean(streamOverlayGameId);
   const [overlayLink, setOverlayLink] = React.useState<OverlayLinkResult | { status: "loading" } | null>(null);
   const streamOverlayUrl = overlayLink?.status === "ready" ? overlayLink.url : undefined;
   const aspect = imageAspect ?? { w: 9, h: 16 };
@@ -343,14 +343,17 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                   {!overlayLink || overlayLink.status === "loading"
                     ? t("Getting your private overlay link…")
                     : overlayLink.status === "login"
-                      ? t("Sign in to get the overlay link. Only the person scoring this match (or the tournament organizer) can get it, so nobody else can put your match on their stream.")
+                      ? native
+                        ? t("Sign in from the menu to get the overlay link, then tap Try again. Only the person scoring this match (or the tournament organizer) can get it, so nobody else can put your match on their stream.")
+                        : t("Sign in to get the overlay link. Only the person scoring this match (or the tournament organizer) can get it, so nobody else can put your match on their stream.")
                       : overlayLink.status === "denied" || overlayLink.status === "error"
                         ? t(overlayLink.message)
                         : null}
                 </Typography>
                 {overlayLink && overlayLink.status !== "loading" && (
                   <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
-                    {overlayLink.status === "login" && (
+                    {/* In the apps a new tab can't open; the message says to use the menu. */}
+                    {overlayLink.status === "login" && !native && (
                       <Button
                         data-ga-click="stream_overlay_sign_in"
                         onClick={() => window.open("/login", "_blank", "noopener")}

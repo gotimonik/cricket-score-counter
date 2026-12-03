@@ -146,10 +146,14 @@ export const SocketIOServerEvents = {
   ACTIVE_USERS_COUNT: "ACTIVE_USERS_COUNT",
   /** Whether a watched match is still live: { gameId, status, reason? }. */
   GAME_STATUS: "GAME_STATUS",
+  /** Stream overlay card: { gameId, id, kind, remainingMs, next? }. */
+  OVERLAY_SCENE: "OVERLAY_SCENE",
 };
 export const SocketIOClientEvents = {
   GAME_JOIN: "GAME_JOIN",
   GAME_END: "GAME_END",
   GAME_SCORE_UPDATE: "GAME_SCORE_UPDATE",
   HOME_PAGE_VIEW: "HOME_PAGE_VIEW",
+  /** Scorer → stream overlays: { gameId, kind, seconds?, next? }. */
+  OVERLAY_SCENE_SET: "OVERLAY_SCENE_SET",
 };

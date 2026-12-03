@@ -19,9 +19,13 @@ import {
   Instagram,
   IosShareRounded,
   LinkRounded,
+  LiveTvRounded,
+  OpenWithRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
+import StreamOverlayEditor from "./StreamOverlayEditor";
+import { isDesktopWeb } from "../../utils/platform";
 
 export interface ShareSheetProps {
   open: boolean;
@@ -41,6 +45,11 @@ export interface ShareSheetProps {
   imageAspect?: { w: number; h: number };
   /** File name for the saved / shared image. */
   fileName?: string;
+  /**
+   * Live matches: link to the /overlay scorebug, shown as a "Show score on
+   * your live stream" option for OBS / Streamlabs / Prism browser sources.
+   */
+  streamOverlayUrl?: string;
 }
 
 const optionSx = {
@@ -69,7 +78,9 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayUrl: overlayUrlProp }) => {
+  // Live-stream overlay tools are desktop-only (OBS & co. run on a computer).
+  const streamOverlayUrl = overlayUrlProp && isDesktopWeb() ? overlayUrlProp : undefined;
   const aspect = imageAspect ?? { w: 9, h: 16 };
   const landscape = aspect.w > aspect.h;
   const { t } = useTranslation();
@@ -78,6 +89,9 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
   const [building, setBuilding] = React.useState(false);
   const [busy, setBusy] = React.useState<"" | "image" | "link">("");
   const [copied, setCopied] = React.useState(false);
+  const [overlayCopied, setOverlayCopied] = React.useState(false);
+  const [overlayHelpOpen, setOverlayHelpOpen] = React.useState(false);
+  const [overlayEditorOpen, setOverlayEditorOpen] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const native = Capacitor.isNativePlatform();
   const hasSheet = canShareNatively();
@@ -109,6 +123,8 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
   React.useEffect(() => {
     if (!open) {
       setCopied(false);
+      setOverlayCopied(false);
+      setOverlayHelpOpen(false);
       setMessage("");
       setBusy("");
     }
@@ -136,6 +152,14 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     setCopied(ok);
     if (ok) window.setTimeout(() => setCopied(false), 1800);
     else setMessage(t("Copy the link below to share it."));
+  };
+
+  const copyOverlay = async () => {
+    if (!streamOverlayUrl) return;
+    const ok = await copyText(streamOverlayUrl);
+    setOverlayCopied(ok);
+    if (ok) window.setTimeout(() => setOverlayCopied(false), 1800);
+    else setMessage(t("Couldn't copy. Long-press the overlay link to copy it."));
   };
 
   const download = () => {
@@ -260,6 +284,86 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
             {copied ? t("Copied") : t("Copy")}
           </Button>
         </Box>
+
+        {streamOverlayUrl && (
+          <Box
+            sx={{
+              mt: 1.5,
+              p: 1.5,
+              borderRadius: 2.5,
+              background: "#fff",
+              border: "1px solid rgba(12,53,88,0.12)",
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+              <OptionIcon bg="#e53935">
+                <LiveTvRounded />
+              </OptionIcon>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>
+                  {t("Show score on your live stream")}
+                </Typography>
+                <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>
+                  {t("YouTube or Facebook Live, using OBS, Streamlabs or Prism")}
+                </Typography>
+              </Box>
+            </Box>
+            <Typography
+              sx={{ mt: 1, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
+            >
+              {streamOverlayUrl.replace(/^https?:\/\/(www\.)?/, "")}
+            </Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+              <Button
+                data-ga-click="copy_stream_overlay_link"
+                onClick={copyOverlay}
+                size="small"
+                variant="contained"
+                disableElevation
+                startIcon={overlayCopied ? <CheckRounded /> : <ContentCopyRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, px: 1.5 }}
+              >
+                {overlayCopied ? t("Copied") : t("Copy overlay link")}
+              </Button>
+              <Button
+                data-ga-click="stream_overlay_adjust"
+                onClick={() => setOverlayEditorOpen(true)}
+                size="small"
+                variant="outlined"
+                startIcon={<OpenWithRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+              >
+                {t("Adjust position & size")}
+              </Button>
+              <Button
+                data-ga-click="stream_overlay_help"
+                onClick={() => setOverlayHelpOpen((v) => !v)}
+                size="small"
+                sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+              >
+                {overlayHelpOpen ? t("Hide steps") : t("How to set it up")}
+              </Button>
+            </Box>
+            {overlayHelpOpen && (
+              <Box component="ol" sx={{ m: 0, mt: 1, pl: 2.5, color: "#3d4b5a", fontSize: 13, fontWeight: 600, "& li": { mb: 0.5 } }}>
+                <li>{t("Copy the overlay link above and send it to the device that runs your stream.")}</li>
+                <li>{t("OBS or Streamlabs: add a source, choose \"Browser\", paste the link, and set width 1920 and height 1080.")}</li>
+                <li>{t("Put the browser source above your camera. The background is transparent, so only the score bar shows.")}</li>
+                <li>{t("Phone streaming apps: add a web or browser overlay with the same link. If the app can't show transparency, add ?bg=green to the link and use its chroma key.")}</li>
+                <li>{t("Want it somewhere else or bigger? Tap \"Adjust position & size\", drag the bar where you want it, and copy that link instead.")}</li>
+                <li>{t("Keep scoring in this app as usual. The overlay updates on every ball.")}</li>
+              </Box>
+            )}
+          </Box>
+        )}
+
+        {streamOverlayUrl && (
+          <StreamOverlayEditor
+            open={overlayEditorOpen}
+            onClose={() => setOverlayEditorOpen(false)}
+            overlayUrl={streamOverlayUrl}
+          />
+        )}
 
         {message && (
           <Typography sx={{ mt: 1.25, textAlign: "center", fontWeight: 700, fontSize: 13, color: "#526274 !important" }}>{message}</Typography>

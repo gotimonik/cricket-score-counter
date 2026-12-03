@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /overlay/
 
 Sitemap: https://www.cricket-score-counter.com/sitemap.xml

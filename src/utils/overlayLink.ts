@@ -1,4 +1,6 @@
+import { Capacitor } from "@capacitor/core";
 import { AuthService } from "../services/AuthService";
+import { APP_URL } from "./constant";
 
 /**
  * Private stream-overlay links: /overlay/<code>?key=<key>.
@@ -24,7 +26,10 @@ export const requestOverlayLink = async (gameId: string): Promise<OverlayLinkRes
       { method: "POST" },
     );
     if (!key) return { status: "error", message: "Couldn't get the overlay link. Please try again." };
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    // The apps run from a local address (capacitor://…); streaming software
+    // needs the public website.
+    const origin =
+      Capacitor.isNativePlatform() || typeof window === "undefined" ? APP_URL : window.location.origin;
     return { status: "ready", url: `${origin}/overlay/${encodeURIComponent(gameId)}?key=${encodeURIComponent(key)}` };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

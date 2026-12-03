@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import {
   CloseRounded,
+  FormatListNumberedRounded,
   EventRounded,
   HandshakeRounded,
   LiveTvRounded,
@@ -45,6 +46,15 @@ const CARDS: { kind: Exclude<OverlaySceneKind, "hide" | "next">; label: string; 
   { kind: "partnership", label: "Partnership", hint: "Current stand & fall of wickets", icon: <HandshakeRounded />, color: "#e07a00" },
 ];
 
+// Tournament matches only: the tournament's remaining fixtures and playoffs.
+const FIXTURES_CARD = {
+  kind: "fixtures" as const,
+  label: "Upcoming matches",
+  hint: "The tournament's next fixtures and playoffs",
+  icon: <FormatListNumberedRounded />,
+  color: "#00897b",
+};
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -52,9 +62,11 @@ interface Props {
   onSend: (scene: { kind: OverlaySceneKind; seconds: number; next?: OverlayNextMatch }) => void;
   /** Opens the share sheet (overlay link + setup steps). */
   onGetOverlayLink?: () => void;
+  /** Tournament match: offers the "Upcoming matches" card. */
+  isTournament?: boolean;
 }
 
-const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOverlayLink }) => {
+const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOverlayLink, isTournament }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
   const [nextOpen, setNextOpen] = React.useState(false);
@@ -119,7 +131,7 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
         </Box>
 
         <Box sx={{ display: "grid", gap: 1 }}>
-          {CARDS.map((c) => (
+          {(isTournament ? [...CARDS, FIXTURES_CARD] : CARDS).map((c) => (
             <ButtonBase key={c.kind} data-ga-click={`stream_card_${c.kind}`} onClick={() => send(c.kind, c.label)} sx={cardSx}>
               {icon(c.icon, c.color)}
               <Box sx={{ minWidth: 0 }}>

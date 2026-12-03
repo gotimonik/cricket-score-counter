@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
 import { useLocation, useParams } from "react-router-dom";
 import { API_ROOT_URL } from "../services/AuthService";
@@ -16,8 +16,11 @@ import {
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
+import { detectMoments, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
+import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
@@ -53,6 +56,8 @@ import {
  *                          only its scorer or tournament organizer can get
  *                          (share sheet); without a valid key the page says
  *                          the link isn't valid instead of showing the score
+ *   ?anim=0                no animations and player moments (FOUR / SIX /
+ *                          WICKET, milestones, out / new batter / bowler)
  *   ?cards=0               no automatic cards (match starting / innings
  *                          break / result); the scorer's cards still show
  *
@@ -73,6 +78,8 @@ type PublicLiveMatch = {
   tournamentName: string;
   resultText: string;
   snapshot: unknown;
+  team1?: { name: string; players?: SquadPlayer[] };
+  team2?: { name: string; players?: SquadPlayer[] };
 };
 
 type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
@@ -130,6 +137,7 @@ const StreamOverlay: React.FC = () => {
         : "auto") as "wide" | "stacked" | "auto",
       balls: q.get("balls") !== "0",
       cards: q.get("cards") !== "0",
+      anim: q.get("anim") !== "0",
     };
   }, [search]);
 
@@ -239,6 +247,62 @@ const StreamOverlay: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [manualScene]);
 
+  // Broadcast moments (FOUR / SIX / WICKET, milestones, out / new batter /
+  // bowler), found by comparing each score update with the previous one and
+  // shown one after another above the bar.
+  const [squads, setSquads] = useState<Squad[]>([]);
+  const [momentQueue, setMomentQueue] = useState<{ id: number; moment: Moment }[]>([]);
+  const prevForMomentsRef = useRef<ScoreState | null>(null);
+  const momentIdRef = useRef(0);
+  const momentsOnRef = useRef(true);
+  momentsOnRef.current = urlOpts.anim && !urlOpts.preview;
+  const currentMoment = momentQueue[0];
+  useEffect(() => {
+    if (!currentMoment) return undefined;
+    const timer = window.setTimeout(
+      () => setMomentQueue((q) => q.slice(1)),
+      MOMENT_MS[currentMoment.moment.kind],
+    );
+    return () => window.clearTimeout(timer);
+  }, [currentMoment]);
+
+  // The bar's extra stat (projected score, partnership, last 5 overs, ...)
+  // changes every few seconds.
+  const [statTick, setStatTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setStatTick((n) => n + 1), 7000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Tournament matches: the tournament's upcoming matches, for the
+  // "Upcoming matches" card. Fetched with the overlay key (works for private
+  // tournaments too) and refreshed every minute and when a match finishes.
+  const [fixturesData, setFixturesData] = useState<LiveFixturesResponse | null>(null);
+  const upcoming = useMemo(() => upcomingMatches(fixturesData), [fixturesData]);
+  const finishedFlag = Boolean(state?.winningTeam);
+  useEffect(() => {
+    if (!gameId || !isTournamentCode(gameId) || !overlayKey || keyValid === false) return undefined;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch(
+          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/fixtures?key=${encodeURIComponent(overlayKey)}`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as LiveFixturesResponse;
+        if (!cancelled && Array.isArray(data?.teams)) setFixturesData(data);
+      } catch {
+        // offline: keep the last list
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [gameId, overlayKey, keyValid, finishedFlag]);
+
   const socket = useMemo(() => new WebSocketService(), []);
   useEffect(() => () => socket.close(), [socket]);
 
@@ -250,6 +314,13 @@ const StreamOverlay: React.FC = () => {
           typeof data === "string" ? JSON.parse(data) : data
         ) as ScoreStateWirePayload;
         const next = decodeScoreStateWire(payload) as ScoreState;
+        const found = momentsOnRef.current ? sortMoments(detectMoments(prevForMomentsRef.current, next)) : [];
+        prevForMomentsRef.current = next;
+        if (found.length) {
+          setMomentQueue((q) =>
+            trimQueue([...q, ...found.map((moment) => ({ id: ++momentIdRef.current, moment }))]),
+          );
+        }
         liveReceivedRef.current = true;
         setStatus("live");
         setState(next);
@@ -319,6 +390,11 @@ const StreamOverlay: React.FC = () => {
         const { match } = (await res.json()) as { match?: PublicLiveMatch };
         if (cancelled || !match) return;
         setTournamentName(match.tournamentName || "");
+        setSquads(
+          [match.team1, match.team2]
+            .filter((t): t is { name: string; players?: SquadPlayer[] } => Boolean(t?.name))
+            .map((t) => ({ name: t.name, players: t.players ?? [] })),
+        );
         const snap = match.snapshot as ScoreState | null;
         if (snap && Array.isArray(snap.teams) && !liveReceivedRef.current)
           setState(snap);
@@ -340,22 +416,10 @@ const StreamOverlay: React.FC = () => {
   // Natural (unscaled) height of the bar, for keeping a dragged bar in frame.
   // Measured with a ResizeObserver (offsetHeight ignores the scale
   // transform), so it updates whenever the bar or a card changes height.
-  const [barH, setBarH] = useState(112);
-  const barObserver = useRef<ResizeObserver | null>(null);
-  const barRef = useCallback((el: HTMLDivElement | null) => {
-    barObserver.current?.disconnect();
-    barObserver.current = null;
-    if (!el) return;
-    const measure = () => {
-      if (el.offsetHeight) setBarH(el.offsetHeight);
-    };
-    measure();
-    if (typeof ResizeObserver !== "undefined") {
-      barObserver.current = new ResizeObserver(measure);
-      barObserver.current.observe(el);
-    }
-  }, []);
-  useEffect(() => () => barObserver.current?.disconnect(), []);
+  const [barRef, barH] = useMeasuredHeight();
+  // The score bar alone (without a moment panel above/below it), so a moment
+  // can grow away from the bar instead of shifting it.
+  const [barOnlyRef, barOnlyH] = useMeasuredHeight();
   // Landscape frames (OBS 16:9, 4:3) get one wide bar; portrait and square
   // frames (phone streams, Shorts, 1:1) get a stacked card that fits the width.
   const stacked =
@@ -365,11 +429,13 @@ const StreamOverlay: React.FC = () => {
   const shownState = state ?? (urlOpts.preview ? SAMPLE_STATE : null);
   const autoKey = shownState && opts.cards && !urlOpts.preview ? autoSceneKey(shownState) : null;
   autoKeyRef.current = autoKey;
-  const scene: SceneKind | "bar" = manualScene
-    ? manualScene.kind
-    : autoKey && autoKey !== dismissedAuto
-      ? (autoKey.split(":")[0] as SceneKind)
-      : "bar";
+  const autoScene: SceneKind | "bar" =
+    autoKey && autoKey !== dismissedAuto ? (autoKey.split(":")[0] as SceneKind) : "bar";
+  // Before the first ball and after the result, tournament streams take turns
+  // between that card and the upcoming matches (about 20s each).
+  const rotateFixtures =
+    (autoScene === "pre" || autoScene === "result") && upcoming.length > 0 && statTick % 6 >= 3;
+  const scene: SceneKind | "bar" = manualScene ? manualScene.kind : rotateFixtures ? "fixtures" : autoScene;
   const showingCard = Boolean(shownState) && scene !== "bar";
   const designW = stacked ? STACKED_W : showingCard ? CARD_W : WIDE_W;
   // Everything inside is laid out in fixed design pixels and then scaled as
@@ -401,11 +467,22 @@ const StreamOverlay: React.FC = () => {
     designW * scale,
     viewport.w,
   );
-  const placedTop = clampAxis(
-    ((opts.y ?? 100) / 100) * viewport.h,
-    barH * scale,
-    viewport.h,
-  );
+  // Moments sit on the side of the bar that faces the middle of the frame.
+  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top;
+  const showingMoment = Boolean(currentMoment) && !showingCard && Boolean(shownState) && keyValid !== false;
+  // Placement of the bar itself (cards: the whole card). In the lower half
+  // the overlay is anchored by its bottom edge, so a moment shown above the
+  // bar grows upwards on its own, in the same frame, with no measuring; in
+  // the upper half it's anchored by its top edge and grows downwards.
+  // The bar's own spot comes from its own height (kept while a card shows);
+  // the total height (bar + moment, or the card) only matters if it would
+  // run past the far edge of the frame.
+  const placedCentre = ((opts.y ?? 100) / 100) * viewport.h;
+  const placedBarTop = clampAxis(placedCentre, barOnlyH * scale, viewport.h);
+  const anchorBottom = placed && !barOnTop;
+  const maxEdge = Math.max(viewport.h - margin - barH * scale, margin);
+  const placedTop = Math.min(placedBarTop, maxEdge);
+  const placedBottom = Math.min(viewport.h - (placedBarTop + barOnlyH * scale), maxEdge);
 
   const frame = (children: React.ReactNode) => (
     <div
@@ -415,7 +492,7 @@ const StreamOverlay: React.FC = () => {
           ? {
               position: "fixed",
               left: placedLeft,
-              top: placedTop,
+              ...(anchorBottom ? { bottom: placedBottom } : { top: placedTop }),
               pointerEvents: "none",
             }
           : {
@@ -432,6 +509,7 @@ const StreamOverlay: React.FC = () => {
       <Helmet>
         <title>Live score overlay</title>
         <meta name="robots" content="noindex,nofollow" />
+        <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
       </Helmet>
       <div
         data-testid="stream-overlay"
@@ -441,7 +519,9 @@ const StreamOverlay: React.FC = () => {
           flex: "none",
           transform: `scale(${scale})`,
           transformOrigin: placed
-            ? "top left"
+            ? anchorBottom
+              ? "bottom left"
+              : "top left"
             : opts.top
               ? "top center"
               : "bottom center",
@@ -852,6 +932,30 @@ const StreamOverlay: React.FC = () => {
     );
   };
 
+  // Rotating extra stats for the strip under the bar.
+  const liveInn = inningsFor(shownState, battingTeam, bowlingTeam);
+  const extraStats: string[] = [];
+  if (!winningTeam && liveInn.legalBalls > 0) {
+    const crr = (score * ballsPerOver) / ballsBowled;
+    if (targetScore) extraStats.push(`CRR ${crr.toFixed(2)}`);
+    else if (inningsBalls > ballsBowled) {
+      extraStats.push(`Projected ${Math.round(score + (crr * (inningsBalls - ballsBowled)) / ballsPerOver)}`);
+    }
+    const stand = liveInn.partnerships[liveInn.partnerships.length - 1];
+    if (stand?.unbroken && stand.balls > 0) extraStats.push(`P'ship ${stand.runs} (${stand.balls})`);
+    if (liveInn.overs.length >= 2) {
+      const recent = liveInn.overs.slice(-5);
+      const r = recent.reduce((n, o) => n + o.runs, 0);
+      const w = recent.reduce((n, o) => n + o.wickets, 0);
+      extraStats.push(`Last ${recent.length} ov ${r}/${w}`);
+    }
+    const fours = liveInn.batting.reduce((n, b) => n + b.fours, 0);
+    const sixes = liveInn.batting.reduce((n, b) => n + b.sixes, 0);
+    if (fours + sixes > 0) extraStats.push(`4s ${fours} · 6s ${sixes}`);
+    if (liveInn.extras > 0) extraStats.push(`Extras ${liveInn.extras}`);
+  }
+  const extraStat = extraStats.length ? extraStats[statTick % extraStats.length] : "";
+
   const statusStrip = (
     <div
       style={{
@@ -869,9 +973,20 @@ const StreamOverlay: React.FC = () => {
       <span style={{ ...cell, flex: 1, color: winningTeam ? ink : sub }}>
         {statusLine}
       </span>
-      <span style={{ ...cell, flex: "none", maxWidth: "40%", opacity: 0.8 }}>
-        {tournamentName || "cricket-score-counter.com"}
-      </span>
+      {extraStat && (
+        <span
+          key={extraStat}
+          data-testid="overlay-extra-stat"
+          style={{ ...cell, flex: "none", maxWidth: stacked ? "48%" : "34%", color: ink, animation: "cscCardIn 420ms ease-out" }}
+        >
+          {extraStat}
+        </span>
+      )}
+      {(!stacked || !extraStat) && (
+        <span style={{ ...cell, flex: "none", maxWidth: "30%", opacity: 0.8 }}>
+          {tournamentName || "cricket-score-counter.com"}
+        </span>
+      )}
     </div>
   );
 
@@ -896,7 +1011,7 @@ const StreamOverlay: React.FC = () => {
 
   if (showingCard) {
     return frame(
-      <div key={manualScene?.id ?? autoKey ?? scene} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+      <div key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
         <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
         {renderCard({
           scene: scene as SceneKind,
@@ -905,14 +1020,30 @@ const StreamOverlay: React.FC = () => {
           stacked,
           tournamentName,
           statusLine,
+          upcoming,
           colors: { ink, sub, strip, line, accent },
         })}
       </div>,
     );
   }
 
+  const withMoment = (bar: React.ReactNode) => (
+    <div style={{ display: "flex", flexDirection: barOnTop ? "column-reverse" : "column" }}>
+      {showingMoment && currentMoment && (
+        <MomentView
+          key={currentMoment.id}
+          moment={currentMoment.moment}
+          squads={squads}
+          stacked={stacked}
+          colors={{ ink, sub, panel, strip, line, accent }}
+        />
+      )}
+      <div ref={barOnlyRef}>{bar}</div>
+    </div>
+  );
+
   if (stacked) {
-    return frame(
+    return frame(withMoment(
       <div style={card}>
         <div style={{ display: "flex", height: 80 }}>
           {teamBlock("50%", 80)}
@@ -959,11 +1090,11 @@ const StreamOverlay: React.FC = () => {
         )}
         {statusStrip}
       </div>,
-    );
+    ));
   }
 
   const ROW = 78;
-  return frame(
+  return frame(withMoment(
     <div style={card}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
         {teamBlock(240, ROW)}
@@ -985,7 +1116,7 @@ const StreamOverlay: React.FC = () => {
       </div>
       {statusStrip}
     </div>,
-  );
+  ));
 };
 
 const percentParam = (value: string | null): number | null => {
@@ -1042,6 +1173,30 @@ const SAMPLE_STATE: ScoreState = {
 const WIDE_W = 1394;
 const CARD_W = 1120;
 const STACKED_W = 760;
+
+/** Natural (unscaled) height of an element, kept up to date with a ResizeObserver. */
+function useMeasuredHeight(): [(el: HTMLDivElement | null) => void, number] {
+  // The element comes in through a callback ref (setElement), and the
+  // observer lives in an effect keyed on it, so it's set up again whenever
+  // the effect re-runs. (A watcher made in the ref callback and stopped in an
+  // effect cleanup died in React StrictMode's mount/unmount/mount check, and
+  // the overlay kept a stale height: a FOUR ribbon then pushed the bar out of
+  // the frame on the dev server.)
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(112);
+  useLayoutEffect(() => {
+    if (!element) return undefined;
+    const measure = () => {
+      if (element.offsetHeight) setHeight(element.offsetHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, height];
+}
 
 /** Size of the browser source; follows resizes (e.g. OBS source size changes). */
 function useViewportSize() {
@@ -1112,6 +1267,7 @@ function renderCard({
   stacked,
   tournamentName,
   statusLine,
+  upcoming,
   colors,
 }: {
   scene: SceneKind;
@@ -1120,6 +1276,7 @@ function renderCard({
   stacked: boolean;
   tournamentName: string;
   statusLine: string;
+  upcoming: UpcomingMatch[];
   colors: CardColors;
 }): React.ReactNode {
   const { ink, sub, strip, line, accent } = colors;
@@ -1216,6 +1373,89 @@ function renderCard({
 
   const total = (inn: InningsStats) => `${inn.runs}/${inn.wickets}`;
 
+  // --- Upcoming matches (tournament) -------------------------------------------
+  if (scene === "fixtures") {
+    const max = stacked ? 5 : 6;
+    const shown = upcoming.slice(0, max);
+    const side = (s: UpcomingMatch["team1"], align: "left" | "right") => {
+      const named = "name" in s;
+      const logo = named && s.logoUrl ? (
+        <img src={s.logoUrl} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover", flex: "none", background: "#fff" }} />
+      ) : null;
+      return (
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            // Both names sit next to "vs": team 1 right-aligned, team 2 left-aligned.
+            justifyContent: align === "right" ? "flex-end" : "flex-start",
+          }}
+        >
+          {logo}
+          <span style={{ ...cell, fontSize: 21, fontWeight: named ? 900 : 700, color: named ? ink : sub, textTransform: named ? "uppercase" : "none" }}>
+            {named ? s.name : s.seed}
+          </span>
+        </span>
+      );
+    };
+    return (
+      <>
+        {header("Upcoming matches")}
+        <div style={{ padding: `6px ${pad}px 10px` }}>
+          {shown.length === 0 ? (
+            <div style={{ padding: "18px 0", fontSize: 21, fontWeight: 700, color: sub, textAlign: "center" }}>
+              No more matches scheduled
+            </div>
+          ) : (
+            shown.map((m, i) => (
+              <div
+                key={m.key}
+                style={{ display: "flex", alignItems: "center", gap: 14, height: 52, borderTop: i ? `1px solid ${line}` : "none" }}
+              >
+                <span
+                  style={{
+                    flex: "none",
+                    width: stacked ? 118 : 150,
+                    fontSize: 14,
+                    fontWeight: 900,
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    color: i === 0 ? "#2a1f05" : sub,
+                    background: i === 0 ? "linear-gradient(180deg,#f1d68a,#d9b45a)" : "transparent",
+                    border: i === 0 ? "none" : `1px solid ${line}`,
+                    borderRadius: 99,
+                    padding: "5px 0",
+                    textAlign: "center",
+                  }}
+                >
+                  {i === 0 ? "Up next" : m.label}
+                </span>
+                {side(m.team1, "right")}
+                <span style={{ flex: "none", fontSize: 16, fontWeight: 800, color: sub }}>vs</span>
+                {side(m.team2, "left")}
+                {!stacked && (
+                  <span style={{ ...cell, flex: "none", width: 130, textAlign: "right", fontSize: 15, fontWeight: 700, color: sub }}>
+                    {i === 0 ? m.label : ""}
+                  </span>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+        {footer(
+          upcoming.length > max
+            ? `+ ${upcoming.length - max} more match${upcoming.length - max === 1 ? "" : "es"}`
+            : upcoming.length
+              ? `${upcoming.length} match${upcoming.length === 1 ? "" : "es"} to go`
+              : "",
+        )}
+      </>
+    );
+  }
+
   // --- Match starting -----------------------------------------------------
   if (scene === "pre" || scene === "next") {
     const a = scene === "next" ? next?.team1 || "TBC" : team1;
@@ -1252,10 +1492,31 @@ function renderCard({
 
   // --- Summary (also innings break and result) ----------------------------
   if (scene === "summary" || scene === "break" || scene === "result") {
+    // One innings: 3 top batters and bowlers; with both innings on the card, 2.
+    const both = Boolean(second && (secondStarted || state.winningTeam));
+    const topN = both ? 2 : 3;
     const topBatters = (inn: InningsStats) =>
-      [...inn.batting].filter((x) => x.balls > 0 || x.runs > 0).sort((x, y) => y.runs - x.runs || x.balls - y.balls).slice(0, 2);
+      [...inn.batting].filter((x) => x.balls > 0 || x.runs > 0).sort((x, y) => y.runs - x.runs || x.balls - y.balls).slice(0, topN);
     const topBowlers = (inn: InningsStats) =>
-      [...inn.bowling].filter((x) => x.balls > 0).sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, 2);
+      [...inn.bowling].filter((x) => x.balls > 0).sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, topN);
+    // The rest of the innings in one line: extras, boundaries, best stand, dots.
+    const inningsFacts = (inn: InningsStats) => {
+      const fours = inn.batting.reduce((n, b) => n + b.fours, 0);
+      const sixes = inn.batting.reduce((n, b) => n + b.sixes, 0);
+      const dots = inn.batting.reduce((n, b) => n + b.dots, 0);
+      const best = [...inn.partnerships].sort((a, b) => b.runs - a.runs)[0];
+      return [
+        `Extras ${inn.extras}`,
+        `4s ${fours}`,
+        `6s ${sixes}`,
+        best && best.runs > 0 ? `Best stand ${best.runs} (${best.balls})` : "",
+        inn.legalBalls ? `Dots ${Math.round((dots * 100) / inn.legalBalls)}%` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    };
+    const fallOfWickets = (inn: InningsStats) =>
+      inn.fallOfWickets.length ? `FoW ${inn.fallOfWickets.map((f) => `${f.score}-${f.wicket} (${f.overs})`).join(", ")}` : "";
     const inningsBlock = (inn: InningsStats) => (
       <div key={inn.battingTeam} style={{ padding: `14px ${pad}px 10px`, borderTop: `1px solid ${line}` }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
@@ -1283,6 +1544,10 @@ function renderCard({
             ))}
           </div>
         </div>
+        <div style={{ ...cell, marginTop: 8, fontSize: 16, fontWeight: 700, color: ink, opacity: 0.85 }}>{inningsFacts(inn)}</div>
+        {fallOfWickets(inn) && (
+          <div style={{ ...cell, marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{fallOfWickets(inn)}</div>
+        )}
       </div>
     );
     let foot = statusLine;
@@ -1296,7 +1561,7 @@ function renderCard({
       <>
         {header(title)}
         {inningsBlock(first)}
-        {second && (secondStarted || state.winningTeam) ? inningsBlock(second) : null}
+        {both && second ? inningsBlock(second) : null}
         {footer(foot, scene !== "summary")}
       </>
     );

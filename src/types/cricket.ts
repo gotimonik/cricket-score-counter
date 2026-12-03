@@ -144,6 +144,10 @@ export interface ScoreState {
   /** Batters currently retired hurt, per batting team. Not a wicket and not
    *  a ball, so it lives here rather than in the ball-by-ball log. */
   retiredByTeam?: RetiredByTeam;
+  /** Counts the scorer's bowler confirmations: the opening bowler and each
+   *  "Select Next Bowler" Confirm. The stream overlay shows its bowler card
+   *  when this changes, never for a bowler filled in automatically. */
+  bowlerPick?: number;
   // Present only when the regulation match (the fields above) ended tied
   // and the match was decided by one or more super overs. The base fields
   // above always stay frozen as the regulation match's own result — only

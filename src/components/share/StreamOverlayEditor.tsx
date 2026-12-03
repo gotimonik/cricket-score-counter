@@ -47,7 +47,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean },
+  s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean; anim?: boolean },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -60,6 +60,7 @@ export const buildOverlayUrl = (
   if (s.light) url.searchParams.set("theme", "light");
   if (!s.players) url.searchParams.set("players", "0");
   if (!s.balls) url.searchParams.set("balls", "0");
+  if (s.anim === false) url.searchParams.set("anim", "0");
   return url.toString();
 };
 
@@ -80,6 +81,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   const [light, setLight] = React.useState(false);
   const [players, setPlayers] = React.useState(true);
   const [balls, setBalls] = React.useState(true);
+  const [anim, setAnim] = React.useState(true);
   const [copied, setCopied] = React.useState(false);
   const [copyFailed, setCopyFailed] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
@@ -98,8 +100,8 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   }, [overlayUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, light, players, balls, top: false, layout: "auto" }),
-    [x, y, scale, light, players, balls],
+    () => ({ x, y, scale, light, players, balls, anim, top: false, layout: "auto" }),
+    [x, y, scale, light, players, balls, anim],
   );
 
   const send = React.useCallback(() => {
@@ -138,7 +140,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, light, players, balls });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, light, players, balls, anim });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -274,6 +276,9 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
             </ToggleButton>
             <ToggleButton size="small" value="balls" selected={balls} onChange={() => setBalls((v) => !v)} sx={toggleSx}>
               {t("Last balls")}
+            </ToggleButton>
+            <ToggleButton size="small" value="anim" selected={anim} onChange={() => setAnim((v) => !v)} sx={toggleSx}>
+              {t("Animations")}
             </ToggleButton>
           </Box>
         </Box>

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import StreamOverlay from "../StreamOverlay";
 import { encodeScoreStateForWire } from "../../utils/scoreStateWire";
 import type { ScoreState } from "../../types/cricket";
@@ -20,10 +20,12 @@ jest.mock("../../services/WebSocketService", () => ({
 }));
 // eslint-disable-next-line no-var
 var mockSearch = "";
+// eslint-disable-next-line no-var
+var mockGameId = "abc123";
 jest.mock(
   "react-router-dom",
   () => ({
-    useParams: () => ({ gameId: "abc123" }),
+    useParams: () => ({ gameId: mockGameId }),
     useLocation: () => ({ pathname: "/overlay/abc123", search: mockSearch, state: null }),
   }),
   { virtual: true },
@@ -70,9 +72,15 @@ beforeEach(() => {
   mockJoined = [];
   mockSearch = "?key=test-key";
   mockKeyValid = true;
+  mockGameId = "abc123";
   global.fetch = jest.fn(async (url: RequestInfo | URL) => ({
     ok: true,
-    json: async () => (String(url).includes("/overlay-key/check") ? { valid: mockKeyValid } : {}),
+    json: async () =>
+      String(url).includes("/overlay-key/check")
+        ? { valid: mockKeyValid }
+        : String(url).includes("/fixtures")
+          ? mockFixtures
+          : {},
   })) as unknown as typeof fetch;
 });
 
@@ -278,5 +286,136 @@ describe("private link", () => {
     render(<StreamOverlay />);
     push(live);
     expect(await screen.findByText("128/3")).toBeInTheDocument();
+  });
+});
+
+describe("animations and moments", () => {
+  const b = (type: "run" | "wicket", value: number, extra: Record<string, unknown> = {}) => ({
+    type, value, striker: "Rohit", nonStriker: "Gill", bowler: "Starc", ...extra,
+  });
+  const at = (events: ReturnType<typeof b>[], active = { striker: "Rohit", nonStriker: "Gill", bowler: "Starc" }) => ({
+    ...live,
+    score: events.reduce((n, e) => n + e.value, 0),
+    wickets: events.filter((e) => e.type === "wicket").length,
+    currentOver: 0,
+    currentBallOfOver: events.length,
+    recentEventsByTeams: { Tigers: { 0: events } },
+    activePlayers: active,
+  });
+
+  test("a six flashes over the bar, then goes", () => {
+    jest.useFakeTimers();
+    render(<StreamOverlay />);
+    push(at([b("run", 1)]));
+    push(at([b("run", 1), b("run", 6)]));
+    expect(screen.getByText("SIX!")).toBeInTheDocument();
+    expect(screen.getByText("7/0")).toBeInTheDocument(); // the bar stays
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByText("SIX!")).not.toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  test("a wicket shows the flash, then the batter's innings, then the new batter", () => {
+    jest.useFakeTimers();
+    render(<StreamOverlay />);
+    const before = [b("run", 4), b("run", 2)];
+    const wicket = [...before, b("wicket", 0, { outBatsman: "Rohit", wicketType: "bowled" })];
+    push(at(before));
+    push(at(wicket, { striker: "", nonStriker: "Gill", bowler: "Starc" }));
+    expect(screen.getByText("WICKET!")).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(2700);
+    });
+    expect(screen.getByText("Out")).toBeInTheDocument();
+    expect(screen.getByText("Fall of wicket 6/1 (0.3 ov) · Partnership 6 (3 balls)")).toBeInTheDocument();
+    push(at(wicket, { striker: "Kohli", nonStriker: "Gill", bowler: "Starc" }));
+    act(() => {
+      jest.advanceTimersByTime(7100);
+    });
+    expect(screen.getByText("New batter · No. 3")).toBeInTheDocument();
+    expect(screen.getByText("Kohli")).toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  test("anim=0 turns moments off", () => {
+    mockSearch = "?key=test-key&anim=0";
+    render(<StreamOverlay />);
+    push(at([b("run", 1)]));
+    push(at([b("run", 1), b("run", 6)]));
+    expect(screen.queryByText("SIX!")).not.toBeInTheDocument();
+  });
+
+  test("the strip rotates extra stats", () => {
+    jest.useFakeTimers();
+    render(<StreamOverlay />);
+    push(live);
+    const first = screen.getByTestId("overlay-extra-stat").textContent;
+    expect(first).toMatch(/Projected \d+/);
+    act(() => {
+      jest.advanceTimersByTime(7000);
+    });
+    expect(screen.getByTestId("overlay-extra-stat").textContent).not.toBe(first);
+    jest.useRealTimers();
+  });
+});
+
+
+// eslint-disable-next-line no-var
+var mockFixtures = {
+  tournament: { name: "Pune Cup", logoUrl: "", format: "league" },
+  currentMatchId: "m1",
+  teams: [
+    { id: "a", name: "Tigers", logoUrl: "" },
+    { id: "b", name: "Lions", logoUrl: "" },
+    { id: "c", name: "Eagles", logoUrl: "" },
+  ],
+  standings: ["a", "b", "c"],
+  matches: [],
+};
+
+describe("upcoming matches (tournament)", () => {
+  test("the scorer can put the tournament's upcoming matches on stream", async () => {
+    mockGameId = "TABC234";
+    render(<StreamOverlay />);
+    push(live);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/live/TABC234/fixtures?key=test-key")));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      mockListeners.OVERLAY_SCENE?.(JSON.stringify({ gameId: "TABC234", id: "f1", kind: "fixtures", remainingMs: 20000 }));
+    });
+    expect(screen.getByText("Upcoming matches")).toBeInTheDocument();
+    expect(screen.getByText("Up next")).toBeInTheDocument();
+    expect(screen.getByText("Final")).toBeInTheDocument();
+  });
+
+  test("after the result, the result card and upcoming matches take turns", async () => {
+    jest.useFakeTimers();
+    mockGameId = "TABC234";
+    render(<StreamOverlay />);
+    push({ ...live, targetScore: 129, winningTeam: "Tigers" });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Result")).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(21_000);
+    });
+    expect(screen.getByText("Upcoming matches")).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(21_000);
+    });
+    expect(screen.getByText("Result")).toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  test("casual matches never ask for fixtures", () => {
+    render(<StreamOverlay />);
+    push(live);
+    expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/fixtures"));
   });
 });

@@ -62,7 +62,6 @@ import type {
   TournamentScorerSetup,
 } from "../types/tournament";
 import StreamControlsDialog from "./StreamControlsDialog";
-import { isDesktopWeb } from "../utils/platform";
 import type { OverlayNextMatch, OverlaySceneKind } from "../utils/streamOverlay";
 
 const defaultTeams = ["", ""];
@@ -159,6 +158,8 @@ const AppBarSection: React.FC<{
   onHomeNavigate: () => void;
   onShare: () => void;
   onStreamControls?: () => void;
+  /** Match scored with players: the stream overlay is only for these. */
+  streamOverlayEnabled?: boolean;
   onReset: () => void;
   onShowHistory: () => void;
   onShowPlayerScorecard?: () => void;
@@ -181,6 +182,7 @@ const AppBarSection: React.FC<{
   onHomeNavigate,
   onShare,
   onStreamControls,
+  streamOverlayEnabled,
   onReset,
   onShowHistory,
   onShowPlayerScorecard,
@@ -222,7 +224,7 @@ const AppBarSection: React.FC<{
       onClose={() => setShareModalOpen(false)}
       title="Share live score"
       url={shareUrl}
-      streamOverlayGameId={gameId || undefined}
+      streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -585,6 +587,10 @@ const CricketScorer: React.FC = () => {
     nonStriker: "",
     bowler: "",
   });
+  // Bowler confirmations (opening bowler, each "Select Next Bowler" Confirm):
+  // sent with the score so the stream overlay's bowler card follows the
+  // scorer's pick, not a bowler filled in automatically.
+  const [bowlerPick, setBowlerPick] = useState(0);
   const [openingPlayersSelection, setOpeningPlayersSelection] = useState({
     striker: "",
     nonStriker: "",
@@ -694,6 +700,7 @@ const CricketScorer: React.FC = () => {
       playerScorecardByTeam,
       activePlayers,
       retiredByTeam,
+      bowlerPick,
     }),
     [
       score,
@@ -713,6 +720,7 @@ const CricketScorer: React.FC = () => {
       playerScorecardByTeam,
       activePlayers,
       retiredByTeam,
+      bowlerPick,
     ],
   );
 
@@ -1192,8 +1200,11 @@ const CricketScorer: React.FC = () => {
           activePlayers.nonStriker
         ? activePlayers.nonStriker
         : (battingPlayers.find((p) => p !== nextStriker) ?? "");
-    const nextBowler =
-      bowlingPlayers.includes(activePlayers.bowler) && activePlayers.bowler
+    // While "Select Next Bowler" is open the bowler stays empty: filling in
+    // the first name here would show (and broadcast) a bowler nobody picked.
+    const nextBowler = isOpenNextBowlerModal
+      ? activePlayers.bowler
+      : bowlingPlayers.includes(activePlayers.bowler) && activePlayers.bowler
         ? activePlayers.bowler
         : (bowlingPlayers[0] ?? "");
     if (
@@ -1216,6 +1227,7 @@ const CricketScorer: React.FC = () => {
     battingTeam,
     bowlingTeam,
     isOpenOpeningPlayersModal,
+    isOpenNextBowlerModal,
     singlePlayerModeEnabled,
     wickets,
   ]);
@@ -1900,6 +1912,7 @@ const CricketScorer: React.FC = () => {
     setActivePlayers(
       snapshot.activePlayers ?? { striker: "", nonStriker: "", bowler: "" },
     );
+    setBowlerPick(snapshot.bowlerPick ?? 0);
     lastAutoSavedOverRef.current = `${snapshot.targetScore ? 2 : 1}-${
       snapshot.currentOver ?? 0
     }`;
@@ -2544,7 +2557,9 @@ const CricketScorer: React.FC = () => {
             window.location.replace("/");
           }}
           onShare={handleShare}
-          onStreamControls={gameId && isDesktopWeb() ? () => setStreamControlsOpen(true) : undefined}
+          // Live-stream overlay: any device, matches scored with players.
+          onStreamControls={gameId && hasRosteredMode ? () => setStreamControlsOpen(true) : undefined}
+          streamOverlayEnabled={hasRosteredMode}
           onReset={onOpenResetScoreModal}
           onShowHistory={onOpenHistoryModal}
           onShowPlayerScorecard={
@@ -2728,6 +2743,7 @@ const CricketScorer: React.FC = () => {
                 ) {
                   setOpeningPlayersSelection(sanitized);
                   setActivePlayers(sanitized);
+                  setBowlerPick((n) => n + 1);
                   onCloseOpeningPlayersModal();
                 }
               }}
@@ -2760,6 +2776,7 @@ const CricketScorer: React.FC = () => {
                 }));
                 setPendingNextOverState(null);
                 setIsManualBowlerChange(false);
+                setBowlerPick((n) => n + 1);
                 onCloseNextBowlerModal();
               }}
             />
@@ -3045,6 +3062,7 @@ const CricketScorer: React.FC = () => {
           open={streamControlsOpen}
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
+          isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
           onGetOverlayLink={() => {
             setStreamControlsOpen(false);
             handleShare();

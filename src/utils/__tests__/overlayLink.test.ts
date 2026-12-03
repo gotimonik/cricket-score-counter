@@ -14,7 +14,14 @@ jest.mock("../../services/AuthService", () => {
   };
 });
 
+// eslint-disable-next-line no-var
+var mockNative = false;
+jest.mock("@capacitor/core", () => ({
+  Capacitor: { isNativePlatform: () => mockNative, getPlatform: () => (mockNative ? "android" : "web") },
+}));
+
 beforeEach(() => {
+  mockNative = false;
   mockLoggedIn = true;
   mockRequest.mockReset();
 });
@@ -39,4 +46,11 @@ test("someone else is told who can get the link", async () => {
   expect((await requestOverlayLink("ABC123")).status).toBe("login");
   mockRequest.mockRejectedValue(new Error("Unable to reach server."));
   expect((await requestOverlayLink("ABC123")).status).toBe("error");
+});
+
+test("in the apps the link uses the public website, not the app's local address", async () => {
+  mockNative = true;
+  mockRequest.mockResolvedValue({ key: "k3y" });
+  const result = await requestOverlayLink("ABC123");
+  expect(result).toEqual({ status: "ready", url: expect.stringMatching(/^https:\/\/www\.cricket-score-counter\.com\/overlay\/ABC123\?key=k3y$/) });
 });

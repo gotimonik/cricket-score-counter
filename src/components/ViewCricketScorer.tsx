@@ -682,7 +682,12 @@ const ViewCricketScorer: React.FC = () => {
           onClose={() => setShareOpen(false)}
           title="Share live score"
           url={`${APP_URL}/join-game/${gameId}`}
-          streamOverlayGameId={gameId}
+          // Live-stream overlay only for matches scored with players.
+          streamOverlayGameId={
+            Object.values(playerRosterByTeam ?? {}).some((names) => Array.isArray(names) && names.length > 0)
+              ? gameId
+              : undefined
+          }
           text="Watch the match live, ball by ball"
           fileName="live-score.png"
           makeImage={() => {

@@ -13,6 +13,8 @@ export type OverlayOptions = {
   balls: boolean;
   /** Automatic cards (match starting / innings break / result). */
   cards: boolean;
+  /** Animations and player moments (FOUR / SIX / WICKET, milestones, new batter...). */
+  anim: boolean;
   layout: "wide" | "stacked" | "auto";
 };
 
@@ -20,7 +22,7 @@ export const OVERLAY_PREVIEW_MESSAGE = "csc-overlay-settings";
 export const OVERLAY_PREVIEW_READY = "csc-overlay-ready";
 
 /** Cards the scorer can put on the stream overlay ("hide" goes back to the bar). */
-export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "hide";
+export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "hide";
 
 export type OverlayNextMatch = { team1: string; team2: string; info: string };
 

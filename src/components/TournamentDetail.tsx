@@ -1602,7 +1602,8 @@ const TournamentDetail: React.FC = () => {
         open={Boolean(sharedMatch)}
         onClose={() => setSharedMatch(null)}
         url={sharedMatch?.url ?? ""}
-        streamOverlayGameId={sharedMatch?.code}
+        // Live-stream overlay only for tournaments played with players.
+        streamOverlayGameId={selectedTournamentUsesPlayers ? sharedMatch?.code : undefined}
         title={sharedMatch?.title || "Share match"}
         text="Watch the live score"
       />

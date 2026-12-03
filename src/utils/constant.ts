@@ -156,4 +156,6 @@ export const SocketIOClientEvents = {
   HOME_PAGE_VIEW: "HOME_PAGE_VIEW",
   /** Scorer → stream overlays: { gameId, kind, seconds?, next? }. */
   OVERLAY_SCENE_SET: "OVERLAY_SCENE_SET",
+  /** Scorer's app → which signed-in account it is: the access token, or "". */
+  SOCKET_AUTH: "SOCKET_AUTH",
 };

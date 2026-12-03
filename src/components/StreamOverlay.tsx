@@ -49,6 +49,10 @@ import {
  *                          sources, stacked for portrait / square ones)
  *   ?players=0             hide batters / bowler, show the score only
  *   ?balls=0               hide the last-balls strip
+ *   ?key=…                 required: the match's private overlay key, which
+ *                          only its scorer or tournament organizer can get
+ *                          (share sheet); without a valid key the page says
+ *                          the link isn't valid instead of showing the score
  *   ?cards=0               no automatic cards (match starting / innings
  *                          break / result); the scorer's cards still show
  *
@@ -186,6 +190,36 @@ const StreamOverlay: React.FC = () => {
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [tournamentName, setTournamentName] = useState("");
   const liveReceivedRef = useRef(false);
+
+  // Private link check. Shown optimistically while checking (and if the
+  // check can't reach the server); a missing or wrong key hides the score.
+  const overlayKey = useMemo(() => new URLSearchParams(search).get("key") ?? "", [search]);
+  const [keyValid, setKeyValid] = useState<boolean | null>(overlayKey ? null : false);
+  useEffect(() => {
+    if (!gameId || !overlayKey) {
+      setKeyValid(false);
+      return undefined;
+    }
+    let cancelled = false;
+    let retry: number | undefined;
+    const check = async () => {
+      try {
+        const res = await fetch(
+          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/overlay-key/check?key=${encodeURIComponent(overlayKey)}`,
+        );
+        if (!res.ok) throw new Error(String(res.status));
+        const { valid } = (await res.json()) as { valid?: boolean };
+        if (!cancelled) setKeyValid(Boolean(valid));
+      } catch {
+        if (!cancelled) retry = window.setTimeout(check, 15_000);
+      }
+    };
+    check();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
+  }, [gameId, overlayKey]);
 
   // Card pushed by the scorer, until it expires.
   const [manualScene, setManualScene] = useState<{
@@ -428,6 +462,30 @@ const StreamOverlay: React.FC = () => {
     whiteSpace: "nowrap",
     minWidth: 0,
   };
+
+  if (keyValid === false) {
+    return frame(
+      <div
+        style={{
+          ...cell,
+          whiteSpace: "normal",
+          padding: "16px 24px",
+          background: panel,
+          color: ink,
+          borderRadius: 14,
+          fontSize: 22,
+          fontWeight: 700,
+          textAlign: "center",
+          boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
+        }}
+      >
+        This overlay link isn&apos;t valid.
+        <div style={{ marginTop: 6, fontSize: 17, fontWeight: 600, color: sub }}>
+          The person scoring the match can copy a working link from Share → &quot;Show score on your live stream&quot;.
+        </div>
+      </div>,
+    );
+  }
 
   if (!shownState) {
     return frame(

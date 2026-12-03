@@ -6,6 +6,7 @@ import HomePlayerPromo from "./home/HomePlayerPromo";
 import HomeBenefits from "./home/HomeBenefits";
 import { SkeletonBlock } from "./ui/Skeletons";
 import HomeAwardsShowcase from "./home/HomeAwardsShowcase";
+import HomeStreamShowcase from "./home/HomeStreamShowcase";
 import PromoBannerCard from "./PromoBannerCard";
 import { Box, Typography, Chip, Stack, Button } from "@mui/material";
 import {
@@ -848,6 +849,8 @@ const Home: React.FC = () => {
               </Box>
             ))}
           </Box>
+          {/* Live-stream score overlay: what it is and how to set it up. */}
+          <HomeStreamShowcase />
           {/* Medals and certificates players can win. */}
           <HomeAwardsShowcase />
           <Typography

@@ -19,7 +19,7 @@ import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
-import { detectMoments, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
+import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import {
   OVERLAY_PREVIEW_MESSAGE,
@@ -1240,24 +1240,6 @@ const inningsOf = (s: ScoreState, team: string, other: string): InningsStats =>
     getBallsPerOver(s.matchLengthMode),
   );
 
-const dismissal = (b: InningsStats["batting"][number]) => {
-  if (!b.out) return "not out";
-  const bowler = b.bowler ?? "";
-  switch (b.wicketType) {
-    case "bowled":
-      return `b ${bowler}`;
-    case "lbw":
-      return `lbw b ${bowler}`;
-    case "caught":
-      if (b.fielder && b.fielder === bowler) return `c & b ${bowler}`;
-      return b.fielder ? `c ${b.fielder} b ${bowler}` : `c ? b ${bowler}`;
-    case "run-out":
-      return b.fielder ? `run out (${b.fielder})` : "run out";
-    default:
-      return "out";
-  }
-};
-
 type CardColors = { ink: string; sub: string; strip: string; line: string; accent: string };
 
 function renderCard({
@@ -1338,7 +1320,7 @@ function renderCard({
   const table = (
     headers: string[],
     widths: number[],
-    rows: { cells: React.ReactNode[]; strong?: boolean; dim?: boolean }[],
+    rows: { cells: React.ReactNode[]; strong?: boolean; dim?: boolean; note?: React.ReactNode }[],
   ) => (
     <div style={{ padding: `8px ${pad}px 12px` }}>
       <div style={{ display: "flex", height: 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
@@ -1354,7 +1336,7 @@ function renderCard({
           style={{
             display: "flex",
             alignItems: "center",
-            height: 40,
+            height: r.note ? 58 : 40,
             borderTop: `1px solid ${line}`,
             fontSize: 20,
             fontWeight: r.strong ? 800 : 600,
@@ -1363,7 +1345,14 @@ function renderCard({
         >
           {r.cells.map((c, i) => (
             <span key={i} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
-              {c}
+              {i === 0 && r.note ? (
+                <>
+                  <span style={{ ...cell, display: "block" }}>{c}</span>
+                  <span style={{ ...cell, display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</span>
+                </>
+              ) : (
+                c
+              )}
             </span>
           ))}
         </div>
@@ -1573,11 +1562,11 @@ function renderCard({
       .sort((a, b) => a.position - b.position)
       .map((b) => ({
         strong: !b.out,
+        note: dismissalText(b),
         cells: [
           <>
             {b.name}
             {!b.out && <span style={{ color: sub, fontWeight: 600 }}>{" *"}</span>}
-            {!stacked && <span style={{ marginLeft: 14, fontSize: 16, fontWeight: 600, color: sub }}>{dismissal(b)}</span>}
           </>,
           b.runs,
           b.balls,

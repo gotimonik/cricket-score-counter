@@ -96,7 +96,7 @@ export const dismissalText = (b: InningsStats["batting"][number]): string => {
       return `lbw b ${bowler}`;
     case "caught":
       if (b.fielder && b.fielder === bowler) return `c & b ${bowler}`;
-      return b.fielder ? `c ${b.fielder} b ${bowler}` : `c ? b ${bowler}`;
+      return b.fielder ? `c ${b.fielder} b ${bowler}` : `caught b ${bowler}`;
     case "run-out":
       return b.fielder ? `run out (${b.fielder})` : "run out";
     default:

@@ -246,6 +246,28 @@ describe("cards", () => {
     jest.useRealTimers();
   });
 
+  test("the batting card says how each batter got out and who took the wicket", () => {
+    render(<StreamOverlay />);
+    push({
+      ...live,
+      recentEventsByTeams: {
+        ...live.recentEventsByTeams,
+        Tigers: {
+          ...live.recentEventsByTeams.Tigers,
+          16: [
+            { type: "wicket", value: 0, striker: "Gill", bowler: "Starc", outBatsman: "Gill", wicketType: "caught", dismissalBy: "Smith" },
+            { type: "wicket", value: 0, striker: "Kohli", nonStriker: "Pant", bowler: "Starc", outBatsman: "Pant", wicketType: "run-out", dismissalBy: "Warner" },
+          ],
+        },
+      },
+    });
+    scene({ kind: "batting", remainingMs: 20000 });
+    expect(screen.getByText("b Starc")).toBeInTheDocument();
+    expect(screen.getByText("c Smith b Starc")).toBeInTheDocument();
+    expect(screen.getByText("run out (Warner)")).toBeInTheDocument();
+    expect(screen.getAllByText("not out").length).toBeGreaterThan(0);
+  });
+
   test("hiding an automatic card keeps it hidden until the next moment; cards=0 turns them off", () => {
     const { unmount } = render(<StreamOverlay />);
     push({ ...live, targetScore: 129, currentOver: 0, currentBallOfOver: 0 });

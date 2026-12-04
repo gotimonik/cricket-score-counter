@@ -124,6 +124,21 @@ export interface LiveMatchSummary {
   startedAt?: string | null;
 }
 
+export type TournamentWhen = "live" | "upcoming" | "recent";
+
+/**
+ * Where a tournament falls by its dates alone (status is ignored), matching
+ * the server's ?when= filter: dates are stored as UTC midnight of the day.
+ */
+export const tournamentWhen = (t: { startDate: string; endDate: string }, now = new Date()): TournamentWhen => {
+  const today = now.toISOString().slice(0, 10);
+  const start = String(t.startDate ?? "").slice(0, 10);
+  const end = String(t.endDate ?? "").slice(0, 10) || start;
+  if (start > today) return "upcoming";
+  if (end < today) return "recent";
+  return "live";
+};
+
 /** Explore shows the latest 10 players or tournaments, then "Show more". */
 export const EXPLORE_PAGE_SIZE = 10;
 
@@ -133,9 +148,10 @@ export const ExploreService = {
       `/explore/players${qs({ q, page, limit: EXPLORE_PAGE_SIZE })}`,
       { method: "GET" },
     ),
-  tournaments: (q = "", status = "", page = 1) =>
+  /** when: live (started, not over), upcoming (starts after today) or recent (ended), by dates. */
+  tournaments: (q = "", when: TournamentWhen | "" = "", page = 1) =>
     AuthService.request<{ tournaments: PublicTournamentSummary[]; pagination: PageMeta }>(
-      `/explore/tournaments${qs({ q, status, page, limit: EXPLORE_PAGE_SIZE })}`,
+      `/explore/tournaments${qs({ q, when, page, limit: EXPLORE_PAGE_SIZE })}`,
       { method: "GET" },
     ),
   // no-store: scores change every ball, a cached list would hide new matches.

@@ -18,7 +18,7 @@ import { EmojiEventsRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, 
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
-import ExploreService, { type LiveMatchSummary, type PageMeta, type PublicTournamentSummary } from "../services/ExploreService";
+import ExploreService, { tournamentWhen, type LiveMatchSummary, type PageMeta, type PublicTournamentSummary, type TournamentWhen } from "../services/ExploreService";
 import type { PublicPlayer } from "../services/PlayerAccountService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { startAs } from "../utils/playerOnboarding";
@@ -32,15 +32,15 @@ import { FadeIn, ListRowSkeleton, LiveMatchCardSkeleton, SkeletonGroup } from ".
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 
 type Kind = "players" | "tournaments" | "live";
-type StatusFilter = "" | "active" | "draft" | "completed";
+type StatusFilter = "" | TournamentWhen;
 /** The "All" tournaments view: one section per status, each with a few cards. */
 type SectionStatus = Exclude<StatusFilter, "">;
 type TournamentSection = { items: PublicTournamentSummary[]; total: number };
 const SECTION_PREVIEW = 4;
 const TOURNAMENT_SECTIONS: ReadonlyArray<{ status: SectionStatus; title: string; empty: string }> = [
-  { status: "active", title: "Live tournaments", empty: "No tournaments are being played right now." },
-  { status: "draft", title: "Upcoming tournaments", empty: "No upcoming tournaments announced yet." },
-  { status: "completed", title: "Recent tournaments", empty: "No completed tournaments yet." },
+  { status: "live", title: "Live tournaments", empty: "No tournaments are on today." },
+  { status: "upcoming", title: "Upcoming tournaments", empty: "No upcoming tournaments announced yet." },
+  { status: "recent", title: "Recent tournaments", empty: "No tournaments have finished yet." },
 ];
 const KINDS: readonly Kind[] = ["players", "tournaments", "live"];
 const KIND_PATH: Record<Kind, string> = { players: "/explore", tournaments: "/explore/tournaments", live: "/explore/live" };
@@ -59,13 +59,14 @@ const useDebounced = <T,>(value: T, ms = 350) => {
   return v;
 };
 
-const statusChip = (status: string) => {
-  const map: Record<string, { label: string; bg: string; fg: string }> = {
-    active: { label: "Live", bg: "#dcf5e7", fg: "#0d6b3d" },
-    completed: { label: "Completed", bg: "#edf1f4", fg: "#4a5560" },
-    draft: { label: "Upcoming", bg: "#fff0c2", fg: "#6b4a00" },
+/** Live / Upcoming / Completed, from the tournament's dates (not its status). */
+const whenChip = (t: { startDate: string; endDate: string }) => {
+  const map: Record<TournamentWhen, { label: string; bg: string; fg: string }> = {
+    live: { label: "Live", bg: "#dcf5e7", fg: "#0d6b3d" },
+    recent: { label: "Completed", bg: "#edf1f4", fg: "#4a5560" },
+    upcoming: { label: "Upcoming", bg: "#fff0c2", fg: "#6b4a00" },
   };
-  const m = map[status] ?? map.draft;
+  const m = map[tournamentWhen(t)];
   return <Chip size="small" label={m.label} sx={{ height: 20, fontSize: 11, fontWeight: 900, bgcolor: m.bg, color: m.fg }} />;
 };
 
@@ -113,7 +114,7 @@ const TournamentCard: React.FC<{ t: PublicTournamentSummary; onOpen: () => void 
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
           <Typography sx={{ fontWeight: 900, color: ink, fontSize: { xs: 15, sm: 15.5 }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</Typography>
-          <Box sx={{ flex: "none" }}>{statusChip(t.status)}</Box>
+          <Box sx={{ flex: "none" }}>{whenChip(t)}</Box>
         </Stack>
         <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: muted, minWidth: 0 }}>
           <PlaceRounded sx={{ fontSize: 14, flex: "none" }} />
@@ -170,14 +171,14 @@ const ExplorePage: React.FC = () => {
         setMeta(res.pagination);
       } else if (!status && !searchTerm) {
         // No filter or search: Live, Upcoming and Recent sections.
-        const [active, draft, completed] = await Promise.all(
-          (["active", "draft", "completed"] as const).map((s) => ExploreService.tournaments("", s, 1)),
+        const [live, upcoming, recent] = await Promise.all(
+          (["live", "upcoming", "recent"] as const).map((w) => ExploreService.tournaments("", w, 1)),
         );
-        const section = (res: typeof active): TournamentSection => ({
+        const section = (res: typeof live): TournamentSection => ({
           items: res.tournaments.slice(0, SECTION_PREVIEW),
           total: res.pagination?.total ?? res.tournaments.length,
         });
-        setSections({ active: section(active), draft: section(draft), completed: section(completed) });
+        setSections({ live: section(live), upcoming: section(upcoming), recent: section(recent) });
         setMeta(null);
       } else {
         const res = await ExploreService.tournaments(searchTerm, status, page);
@@ -268,7 +269,7 @@ const ExplorePage: React.FC = () => {
   const liveCount = liveMatches?.length ?? 0;
   const showSections = kind === "tournaments" && !status && q.length < 2;
   const sectionItems = React.useMemo(
-    () => (sections ? [...sections.active.items, ...sections.draft.items, ...sections.completed.items] : []),
+    () => (sections ? [...sections.live.items, ...sections.upcoming.items, ...sections.recent.items] : []),
     [sections],
   );
   const list: unknown[] =
@@ -366,9 +367,9 @@ const ExplorePage: React.FC = () => {
               <Stack direction="row" spacing={0.75} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
                 {([
                   ["", "All"],
-                  ["active", "Live"],
-                  ["draft", "Upcoming"],
-                  ["completed", "Completed"],
+                  ["live", "Live"],
+                  ["upcoming", "Upcoming"],
+                  ["recent", "Recent"],
                 ] as const).map(([value, label]) => (
                   <Chip
                     key={value || "all"}
@@ -442,7 +443,7 @@ const ExplorePage: React.FC = () => {
                       <Box key={sectionStatus} component="section" aria-labelledby={`explore-${sectionStatus}`}>
                         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
                           <Stack direction="row" alignItems="center" spacing={0.75}>
-                            {sectionStatus === "active" && section.total > 0 && <Box component="span" sx={pulseDotSx} />}
+                            {sectionStatus === "live" && section.total > 0 && <Box component="span" sx={pulseDotSx} />}
                             <Typography
                               id={`explore-${sectionStatus}`}
                               component="h2"
@@ -497,11 +498,11 @@ const ExplorePage: React.FC = () => {
                     ? `${liveFiltered.length} ${liveFiltered.length === 1 ? "match" : "matches"} live now`
                     : kind === "players"
                     ? "Latest public players"
-                    : status === "active"
+                    : status === "live"
                       ? "Live tournaments"
-                      : status === "draft"
+                      : status === "upcoming"
                         ? "Upcoming tournaments"
-                        : status === "completed"
+                        : status === "recent"
                           ? "Recent tournaments"
                           : "Latest public tournaments"}
               </Typography>

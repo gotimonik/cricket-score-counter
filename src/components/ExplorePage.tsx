@@ -32,7 +32,16 @@ import { FadeIn, ListRowSkeleton, LiveMatchCardSkeleton, SkeletonGroup } from ".
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 
 type Kind = "players" | "tournaments" | "live";
-type StatusFilter = "" | "active" | "completed";
+type StatusFilter = "" | "active" | "draft" | "completed";
+/** The "All" tournaments view: one section per status, each with a few cards. */
+type SectionStatus = Exclude<StatusFilter, "">;
+type TournamentSection = { items: PublicTournamentSummary[]; total: number };
+const SECTION_PREVIEW = 4;
+const TOURNAMENT_SECTIONS: ReadonlyArray<{ status: SectionStatus; title: string; empty: string }> = [
+  { status: "active", title: "Live tournaments", empty: "No tournaments are being played right now." },
+  { status: "draft", title: "Upcoming tournaments", empty: "No upcoming tournaments announced yet." },
+  { status: "completed", title: "Recent tournaments", empty: "No completed tournaments yet." },
+];
 const KINDS: readonly Kind[] = ["players", "tournaments", "live"];
 const KIND_PATH: Record<Kind, string> = { players: "/explore", tournaments: "/explore/tournaments", live: "/explore/live" };
 const LIVE_REFRESH_MS = 10_000;
@@ -136,6 +145,7 @@ const ExplorePage: React.FC = () => {
   const q = useDebounced(query.trim());
   const [players, setPlayers] = React.useState<PublicPlayer[]>([]);
   const [tournaments, setTournaments] = React.useState<PublicTournamentSummary[]>([]);
+  const [sections, setSections] = React.useState<Record<SectionStatus, TournamentSection> | null>(null);
   const [liveMatches, setLiveMatches] = React.useState<LiveMatchSummary[] | null>(null);
   const [liveUpdatedAt, setLiveUpdatedAt] = React.useState<number | null>(null);
   const [liveRefreshing, setLiveRefreshing] = React.useState(false);
@@ -158,6 +168,17 @@ const ExplorePage: React.FC = () => {
         const res = await ExploreService.players(searchTerm, page);
         setPlayers((prev) => (page === 1 ? res.players : [...prev, ...res.players]));
         setMeta(res.pagination);
+      } else if (!status && !searchTerm) {
+        // No filter or search: Live, Upcoming and Recent sections.
+        const [active, draft, completed] = await Promise.all(
+          (["active", "draft", "completed"] as const).map((s) => ExploreService.tournaments("", s, 1)),
+        );
+        const section = (res: typeof active): TournamentSection => ({
+          items: res.tournaments.slice(0, SECTION_PREVIEW),
+          total: res.pagination?.total ?? res.tournaments.length,
+        });
+        setSections({ active: section(active), draft: section(draft), completed: section(completed) });
+        setMeta(null);
       } else {
         const res = await ExploreService.tournaments(searchTerm, status, page);
         setTournaments((prev) => (page === 1 ? res.tournaments : [...prev, ...res.tournaments]));
@@ -245,7 +266,13 @@ const ExplorePage: React.FC = () => {
     );
   }, [liveMatches, q]);
   const liveCount = liveMatches?.length ?? 0;
-  const list: unknown[] = kind === "players" ? players : kind === "tournaments" ? tournaments : liveFiltered;
+  const showSections = kind === "tournaments" && !status && q.length < 2;
+  const sectionItems = React.useMemo(
+    () => (sections ? [...sections.active.items, ...sections.draft.items, ...sections.completed.items] : []),
+    [sections],
+  );
+  const list: unknown[] =
+    kind === "players" ? players : kind === "tournaments" ? (showSections ? sectionItems : tournaments) : liveFiltered;
   const swipe = useSwipeTabs(KINDS, kind, switchKind);
 
   return (
@@ -336,10 +363,11 @@ const ExplorePage: React.FC = () => {
               sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2, background: "#fff" } }}
             />
             {kind === "tournaments" && (
-              <Stack direction="row" spacing={0.75} sx={{ mt: 1 }}>
+              <Stack direction="row" spacing={0.75} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
                 {([
                   ["", "All"],
                   ["active", "Live"],
+                  ["draft", "Upcoming"],
                   ["completed", "Completed"],
                 ] as const).map(([value, label]) => (
                   <Chip
@@ -405,6 +433,56 @@ const ExplorePage: React.FC = () => {
               )}
             </Paper>
           ) : (
+            showSections && sections ? (
+              <FadeIn sx={{ opacity: loading ? 0.55 : 1, transition: "opacity 160ms ease", pointerEvents: loading ? "none" : undefined }}>
+                <Stack spacing={2.5}>
+                  {TOURNAMENT_SECTIONS.map(({ status: sectionStatus, title, empty }) => {
+                    const section = sections[sectionStatus];
+                    return (
+                      <Box key={sectionStatus} component="section" aria-labelledby={`explore-${sectionStatus}`}>
+                        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
+                          <Stack direction="row" alignItems="center" spacing={0.75}>
+                            {sectionStatus === "active" && section.total > 0 && <Box component="span" sx={pulseDotSx} />}
+                            <Typography
+                              id={`explore-${sectionStatus}`}
+                              component="h2"
+                              sx={{ fontWeight: 900, color: ink, fontSize: "calc(15px * var(--app-font-scale, 1))" }}
+                            >
+                              {title}
+                              {section.total > 0 && (
+                                <Box component="span" sx={{ color: muted, fontWeight: 800, ml: 0.75 }}>
+                                  {section.total}
+                                </Box>
+                              )}
+                            </Typography>
+                          </Stack>
+                          {section.total > section.items.length && (
+                            <Button
+                              size="small"
+                              onClick={() => setStatus(sectionStatus)}
+                              sx={{ textTransform: "none", fontWeight: 900, color: "var(--app-accent-text, #185a9d)", flex: "none", minWidth: 0 }}
+                            >
+                              See all
+                            </Button>
+                          )}
+                        </Stack>
+                        {section.items.length === 0 ? (
+                          <Paper elevation={0} sx={{ ...sectionSx, py: 2, textAlign: "center" }}>
+                            <Typography sx={{ color: muted, fontWeight: 700, fontSize: 13.5 }}>{empty}</Typography>
+                          </Paper>
+                        ) : (
+                          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.25 }}>
+                            {section.items.map((t) => (
+                              <TournamentCard key={t.id} t={t} onOpen={() => navigate(`/t/${t.id}`)} />
+                            ))}
+                          </Box>
+                        )}
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              </FadeIn>
+            ) : (
             // Refreshing / searching with results already on screen: keep
             // them (dimmed) instead of swapping in a spinner.
             <FadeIn sx={{ opacity: loading ? 0.55 : 1, transition: "opacity 160ms ease", pointerEvents: loading ? "none" : undefined }}>
@@ -420,10 +498,12 @@ const ExplorePage: React.FC = () => {
                     : kind === "players"
                     ? "Latest public players"
                     : status === "active"
-                      ? "Latest live tournaments"
-                      : status === "completed"
-                        ? "Latest completed tournaments"
-                        : "Latest public tournaments"}
+                      ? "Live tournaments"
+                      : status === "draft"
+                        ? "Upcoming tournaments"
+                        : status === "completed"
+                          ? "Recent tournaments"
+                          : "Latest public tournaments"}
               </Typography>
               {kind === "live" && (
                 <Button
@@ -452,6 +532,7 @@ const ExplorePage: React.FC = () => {
                 </Box>
               )}
             </FadeIn>
+            )
           )}
           </Box>
         </Box>

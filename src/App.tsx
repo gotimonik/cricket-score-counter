@@ -236,6 +236,16 @@ export const preloadRouteModule = (pathname: string): Promise<unknown> => {
   return loadNotFound();
 };
 
+// Renders nothing. It sits inside the route <Suspense> boundary, so its
+// effect runs only once that boundary has finished hydrating (or rendering).
+// App waits for it before loading AdSense: see the loader effect below.
+const RouteContentReady = ({ onReady }: { onReady: () => void }) => {
+  React.useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+};
+
 const RouteLoadingFallback = () => {
   const shouldSuppressInitialFallback =
     typeof window !== "undefined" &&
@@ -287,8 +297,23 @@ const App = () => {
   // login state -- every page load hit it, not just AuthService-dependent
   // ones. A useEffect can't run until after commit, so this ordering is
   // guaranteed rather than a matter of network timing.
+  // True once the route content (inside the lazy route <Suspense>) has
+  // hydrated. The app shell hydrates first and the route boundary a moment
+  // later. AdSense Auto ads edit the page content as soon as the script runs
+  // (e.g. "related topics" goog-rentry links), and on a repeat visit the
+  // script is cached and google_ama_config is in localStorage, so it ran
+  // inside that gap and changed the route's DOM before React hydrated it:
+  // errors #418 + #422 on every refresh, and the route re-drawn from scratch.
+  const [routeContentReady, setRouteContentReady] = React.useState(false);
+  const handleRouteContentReady = React.useCallback(
+    () => setRouteContentReady(true),
+    [],
+  );
   React.useEffect(() => {
     if (isPrerenderUserAgent || typeof document === "undefined") {
+      return;
+    }
+    if (!routeContentReady) {
       return;
     }
     // Native app: ads come from AdMob, never AdSense.
@@ -308,7 +333,7 @@ const App = () => {
     adsenseScript.src =
       "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6031242056409187";
     document.head.appendChild(adsenseScript);
-  }, [isPrerenderUserAgent]);
+  }, [isPrerenderUserAgent, routeContentReady]);
   React.useEffect(() => {
     const preventDefault = (event: Event) => {
       event.preventDefault();
@@ -504,6 +529,7 @@ const App = () => {
               sx={{ flex: 1, width: "100%", display: "flex", flexDirection: "column" }}
             >
             <Suspense fallback={<RouteLoadingFallback />}>
+              <RouteContentReady onReady={handleRouteContentReady} />
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/create-game" element={<CricketScorer />} />

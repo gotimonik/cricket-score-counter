@@ -252,6 +252,123 @@ const inlineRuntimeStyles = async (page) => {
   });
 };
 
+// Makes the saved DOM hydratable. The page is saved from a CLIENT-rendered
+// DOM (page.content()), which differs from what ReactDOMServer would emit in
+// three ways that each make hydrateRoot fail with error #418 and then #423.
+// When that happens React throws away the whole prerendered page and draws it
+// again from scratch on every visit. That blank-then-redraw was the huge
+// Cumulative Layout Shift (0.8+) Search Console reported on every URL.
+//
+// 1. <Suspense> boundaries (the lazy route wrapper in App.tsx) must be wrapped
+//    in <!--$--> ... <!--/$--> comments, or hydration can't claim them.
+// 2. React creates one text node per string/expression child, so JSX like
+//    `(c) {year} Cricket Score Counter` is several adjacent text nodes, which
+//    merge into one string when serialized. ReactDOMServer separates them with
+//    an empty comment that hydration skips; do the same.
+// 3. MUI buttons add their <span class="MuiTouchRipple-root"> only after
+//    mount, so it isn't part of the first client render. Remove it; MUI adds
+//    it back after hydration.
+const prepareForHydration = async (page) => {
+  await page.evaluate(() => {
+    const root = document.getElementById("root");
+    if (!root) return;
+
+    root
+      .querySelectorAll("span.MuiTouchRipple-root")
+      .forEach((span) => span.remove());
+
+    // React fiber tags (React 18).
+    const HOST_ROOT = 3;
+    const HOST_PORTAL = 4;
+    const HOST_COMPONENT = 5;
+    const HOST_TEXT = 6;
+    const SUSPENSE = 13;
+    const isHost = (f) => f.tag === HOST_COMPONENT || f.tag === HOST_TEXT;
+
+    const containerKey = Object.keys(root).find((k) =>
+      k.startsWith("__reactContainer$")
+    );
+    const hostRoot = containerKey ? root[containerKey] : null;
+    if (hostRoot) {
+      const boundaries = [];
+      const stack = [hostRoot];
+      while (stack.length) {
+        const fiber = stack.pop();
+        if (fiber.tag === SUSPENSE) boundaries.push(fiber);
+        for (let c = fiber.child; c; c = c.sibling) stack.push(c);
+      }
+
+      // Top-level DOM nodes of a fiber's subtree (not descending into them).
+      const hostNodesUnder = (fiber) => {
+        const out = [];
+        const visit = (first) => {
+          for (let c = first; c; c = c.sibling) {
+            if (isHost(c)) out.push(c.stateNode);
+            else if (c.tag !== HOST_PORTAL) visit(c.child);
+          }
+        };
+        visit(fiber.child);
+        return out;
+      };
+      const firstHost = (fiber) => {
+        if (isHost(fiber)) return fiber.stateNode;
+        if (fiber.tag === HOST_PORTAL) return null;
+        for (let c = fiber.child; c; c = c.sibling) {
+          const found = firstHost(c);
+          if (found) return found;
+        }
+        return null;
+      };
+      const hostParent = (fiber) => {
+        for (let f = fiber.return; f; f = f.return) {
+          if (f.tag === HOST_COMPONENT) return f.stateNode;
+          if (f.tag === HOST_ROOT) return f.stateNode.containerInfo;
+        }
+        return null;
+      };
+      const nextHostAfter = (fiber) => {
+        for (let f = fiber; f && !isHost(f) && f.tag !== HOST_ROOT; f = f.return) {
+          for (let s = f.sibling; s; s = s.sibling) {
+            const found = firstHost(s);
+            if (found) return found;
+          }
+          if (f.return && (isHost(f.return) || f.return.tag === HOST_ROOT)) break;
+        }
+        return null;
+      };
+
+      boundaries.forEach((fiber) => {
+        // A boundary still showing its fallback is marked for client render.
+        const start = fiber.memoizedState === null ? "$" : "$!";
+        const nodes = hostNodesUnder(fiber);
+        if (nodes.length) {
+          const first = nodes[0];
+          const last = nodes[nodes.length - 1];
+          first.parentNode.insertBefore(document.createComment(start), first);
+          last.parentNode.insertBefore(document.createComment("/$"), last.nextSibling);
+        } else {
+          const parent = hostParent(fiber);
+          if (!parent) return;
+          const before = nextHostAfter(fiber);
+          parent.insertBefore(document.createComment(start), before);
+          parent.insertBefore(document.createComment("/$"), before);
+        }
+      });
+    }
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) textNodes.push(node);
+    textNodes.forEach((textNode) => {
+      const next = textNode.nextSibling;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        textNode.parentNode.insertBefore(document.createComment(" "), next);
+      }
+    });
+  });
+};
+
 // Renders one route once and reports what happened, instead of swallowing
 // the failure -- the caller decides whether to retry and whether a failure
 // here is allowed to fail the build.
@@ -356,6 +473,7 @@ const attemptRenderRoute = async (browser, origin, route) => {
       return text.trim().split(/\s+/).filter(Boolean).length;
     });
 
+    await prepareForHydration(page);
     const html = await page.content();
     await writeRouteHtml(route, html);
 

@@ -108,6 +108,14 @@ const Home: React.FC = () => {
   const { t } = useTranslation();
   const shouldSkipLiveFetch =
     typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap";
+  // The live-matches strip and player promo are left out of the prerendered
+  // HTML. Rendering them on the client's very FIRST render (before mount)
+  // made that render differ from the HTML, so hydration failed (#418/#423)
+  // and React re-drew the entire page -- a big layout shift on every visit.
+  // Only add them once hydration has finished.
+  const [hasMounted, setHasMounted] = useState(false);
+  useEffect(() => setHasMounted(true), []);
+  const showLiveSections = hasMounted && !shouldSkipLiveFetch;
   const defaultLiveUpdates = useMemo(
     () => [
       "Street Warriors 32/0 (2.4)  •  CRR 12.0",
@@ -767,9 +775,9 @@ const Home: React.FC = () => {
             />
           </Box>
           {/* Most recent live matches (up to 4); hidden when none are live. */}
-          {shouldSkipLiveFetch ? null : <HomeLiveMatches />}
+          {showLiveSections ? <HomeLiveMatches /> : null}
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}
-          {shouldSkipLiveFetch ? null : <HomePlayerPromo />}
+          {showLiveSections ? <HomePlayerPromo /> : null}
           <Box
             component="nav"
             aria-label={t("Quick links")}

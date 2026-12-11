@@ -74,6 +74,12 @@ function WebSideRailAds() {
   const location = useLocation();
   const [roomy, setRoomy] = useState(false);
   const [footerVisible, setFooterVisible] = useState(false);
+  // Home only: true while the top section (live bar, hero, main buttons,
+  // feature cards) is on screen. The rails stay off until people scroll past
+  // it, so the first screen of Home has no ads.
+  const [homeTopVisible, setHomeTopVisible] = useState(
+    () => location.pathname === "/",
+  );
 
   const adsEnabled =
     process.env.REACT_APP_ENABLE_ADS === "true" &&
@@ -113,7 +119,25 @@ function WebSideRailAds() {
     return () => observer.disconnect();
   }, [adsEnabled, roomy, location.pathname]);
 
-  if (!adsEnabled || blocked || !roomy) return null;
+  useEffect(() => {
+    if (location.pathname !== "/") {
+      setHomeTopVisible(false);
+      return undefined;
+    }
+    setHomeTopVisible(true);
+    if (!adsEnabled || !roomy) return undefined;
+    const top = document.querySelector(".app-home-shell");
+    if (!top || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(([entry]) =>
+      setHomeTopVisible(entry.isIntersecting),
+    );
+    observer.observe(top);
+    return () => observer.disconnect();
+  }, [adsEnabled, roomy, location.pathname]);
+
+  // Not mounted at all (rather than faded out) so no ad is requested while
+  // the Home top section is on screen.
+  if (!adsEnabled || blocked || !roomy || homeTopVisible) return null;
 
   // Keyed by path so each page view requests fresh ads.
   return (

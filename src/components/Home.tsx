@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import AdSenseBanner from "./AdSenseBanner";
+import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
 import HomePlayerPromo from "./home/HomePlayerPromo";
@@ -240,6 +241,8 @@ const Home: React.FC = () => {
 
   // Only show AdSenseBanner if there is meaningful content (e.g., main heading and description)
   const hasContent = true; // Home page always has content
+  // No ads in the Home top section (mobile and desktop): see useKeepAutoAdsOut.
+  useKeepAutoAdsOut(".app-home-shell");
   const homeContentCardSx = {
     p: { xs: 2, sm: 3 },
     borderRadius: 4,

@@ -78,6 +78,8 @@ const loadLearnHub = () => import("./components/LearnHub");
 const loadArticlePage = () => import("./components/ArticlePage");
 const loadCricketGlossary = () => import("./components/CricketGlossary");
 const loadCricketCalculators = () => import("./components/CricketCalculators");
+const loadCricketGroundsPage = () => import("./components/CricketGroundsPage");
+const loadCricketRules3DPage = () => import("./components/CricketRules3DPage");
 const loadAuthPages = () => import("./components/AuthPages");
 const loadDeleteAccountInfoPage = () =>
   import("./components/DeleteAccountInfoPage");
@@ -129,6 +131,8 @@ const LearnHub = lazy(loadLearnHub);
 const ArticlePage = lazy(loadArticlePage);
 const CricketGlossary = lazy(loadCricketGlossary);
 const CricketCalculatorsPage = lazy(loadCricketCalculators);
+const CricketGroundsPage = lazy(loadCricketGroundsPage);
+const CricketRules3DPage = lazy(loadCricketRules3DPage);
 const LoginPage = lazy(() =>
   loadAuthPages().then((module) => ({ default: module.LoginPage })),
 );
@@ -177,6 +181,8 @@ const routePreloaders = [
   loadArticlePage,
   loadCricketGlossary,
   loadCricketCalculators,
+  loadCricketGroundsPage,
+  loadCricketRules3DPage,
   loadAuthPages,
   loadAccountSettingsPage,
   loadDeleteAccountInfoPage,
@@ -222,6 +228,10 @@ export const preloadRouteModule = (pathname: string): Promise<unknown> => {
     pathname.startsWith("/cricket-calculators/")
   )
     return loadCricketCalculators();
+  if (pathname === "/cricket-grounds" || pathname.startsWith("/cricket-grounds/"))
+    return loadCricketGroundsPage();
+  if (pathname === "/cricket-rules-3d" || pathname.startsWith("/cricket-rules-3d/"))
+    return loadCricketRules3DPage();
   if (
     pathname === "/login" ||
     pathname === "/signup" ||
@@ -615,6 +625,16 @@ const App = () => {
                 <Route
                   path="/cricket-calculators/:slug"
                   element={<CricketCalculatorsPage />}
+                />
+                <Route path="/cricket-grounds" element={<CricketGroundsPage />} />
+                <Route
+                  path="/cricket-grounds/:slug"
+                  element={<CricketGroundsPage />}
+                />
+                <Route path="/cricket-rules-3d" element={<CricketRules3DPage />} />
+                <Route
+                  path="/cricket-rules-3d/:slug"
+                  element={<CricketRules3DPage />}
                 />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/signup" element={<SignupPage />} />

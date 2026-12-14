@@ -8,6 +8,7 @@ import HomeBenefits from "./home/HomeBenefits";
 import { SkeletonBlock } from "./ui/Skeletons";
 import HomeAwardsShowcase from "./home/HomeAwardsShowcase";
 import HomeStreamShowcase from "./home/HomeStreamShowcase";
+import HomeGrounds3DPromo from "./home/HomeGrounds3DPromo";
 import PromoBannerCard from "./PromoBannerCard";
 import { Box, Typography, Chip, Stack, Button } from "@mui/material";
 import {
@@ -777,6 +778,8 @@ const Home: React.FC = () => {
               onCreateTournament={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
             />
           </Box>
+          {/* 3D grounds explorer + Rules in 3D, right under the hero. */}
+          <HomeGrounds3DPromo />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}

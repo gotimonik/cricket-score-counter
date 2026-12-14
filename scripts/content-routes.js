@@ -40,6 +40,21 @@ const readCalculatorSlugs = () => {
   return Array.from(block.matchAll(/slug:\s*"([a-z0-9-]+)"/g)).map((m) => m[1]);
 };
 
+const readGroundSlugs = () => {
+  const text = fs.readFileSync(path.join(SRC, "content", "grounds.ts"), "utf8");
+  const block = text.slice(
+    text.indexOf("export const GROUNDS"),
+    text.indexOf("export const GROUND_COUNTRIES"),
+  );
+  return Array.from(block.matchAll(/slug:\s*"([a-z0-9-]+)"/g)).map((m) => m[1]);
+};
+
+const readRuleLessonSlugs = () => {
+  const text = fs.readFileSync(path.join(SRC, "content", "rules3d.ts"), "utf8");
+  const block = text.slice(text.indexOf("export const RULE_LESSONS"));
+  return Array.from(block.matchAll(/slug:\s*"([a-z0-9-]+)"/g)).map((m) => m[1]);
+};
+
 const getArticles = () => readArticles();
 
 const getGeneratedContentRoutes = () => [
@@ -48,6 +63,16 @@ const getGeneratedContentRoutes = () => [
   "/cricket-glossary",
   "/cricket-calculators",
   ...readCalculatorSlugs().map((slug) => `/cricket-calculators/${slug}`),
+  "/cricket-grounds",
+  ...readGroundSlugs().map((slug) => `/cricket-grounds/${slug}`),
+  "/cricket-rules-3d",
+  ...readRuleLessonSlugs().map((slug) => `/cricket-rules-3d/${slug}`),
 ];
 
-module.exports = { getArticles, getGeneratedContentRoutes, readCalculatorSlugs };
+module.exports = {
+  getArticles,
+  getGeneratedContentRoutes,
+  readCalculatorSlugs,
+  readGroundSlugs,
+  readRuleLessonSlugs,
+};

@@ -22,6 +22,8 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/cricket-scoring-guide", label: "Scoring Guide" },
       { href: "/cricket-glossary", label: "Cricket Glossary" },
       { href: "/cricket-calculators", label: "Cricket Calculators" },
+      { href: "/cricket-grounds", label: "Cricket Grounds 3D" },
+      { href: "/cricket-rules-3d", label: "Cricket Rules in 3D" },
       { href: "/cricket-resources", label: "All Resources" },
     ],
   },

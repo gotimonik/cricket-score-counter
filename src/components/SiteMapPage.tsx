@@ -50,6 +50,16 @@ const publicLinks = [
     description: "Run rate, net run rate, strike rate, economy, overs and rain-target calculators.",
   },
   {
+    href: "/cricket-grounds",
+    title: "Cricket Grounds in 3D",
+    description: "Famous grounds worldwide in 3D with fielding positions, boundaries and field restrictions.",
+  },
+  {
+    href: "/cricket-rules-3d",
+    title: "Cricket Rules in 3D",
+    description: "LBW, no-balls, wides, run outs, stumpings, boundaries and powerplays animated on a 3D ground.",
+  },
+  {
     href: "/cricket-resources",
     title: "Cricket Resources",
     description: "Every guide on the site in one place.",

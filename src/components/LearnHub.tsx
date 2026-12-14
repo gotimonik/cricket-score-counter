@@ -144,6 +144,20 @@ const LearnHub: React.FC = () => {
             label="Calculators"
             sx={{ fontWeight: 700, background: "rgba(24,90,157,0.12)", color: "#0f3f66" }}
           />
+          <Chip
+            component={RouterLink}
+            to="/cricket-grounds"
+            clickable
+            label="3D Grounds & Fielding"
+            sx={{ fontWeight: 700, background: "rgba(217,180,90,0.25)", color: "#0f3f66" }}
+          />
+          <Chip
+            component={RouterLink}
+            to="/cricket-rules-3d"
+            clickable
+            label="Rules in 3D"
+            sx={{ fontWeight: 700, background: "rgba(217,180,90,0.25)", color: "#0f3f66" }}
+          />
         </Box>
 
         <TextField
@@ -246,6 +260,14 @@ const LearnHub: React.FC = () => {
             <li>
               <RouterLink to="/cricket-glossary">Cricket glossary</RouterLink> —
               150+ cricket terms defined in plain English.
+            </li>
+            <li>
+              <RouterLink to="/cricket-grounds">Cricket grounds in 3D</RouterLink>{" "}
+              — famous grounds worldwide with fielding positions and the 30-yard circle.
+            </li>
+            <li>
+              <RouterLink to="/cricket-rules-3d">Cricket rules in 3D</RouterLink>{" "}
+              — LBW, no-balls, wides, run outs and more, animated on a 3D ground.
             </li>
             <li>
               <RouterLink to="/cricket-calculators">Cricket calculators</RouterLink>{" "}

@@ -3,7 +3,12 @@
 // Runs automatically before every build (npm "prebuild").
 const fs = require("fs");
 const path = require("path");
-const { getArticles, readCalculatorSlugs } = require("./content-routes");
+const {
+  getArticles,
+  readCalculatorSlugs,
+  readGroundSlugs,
+  readRuleLessonSlugs,
+} = require("./content-routes");
 
 const SITE = "https://www.cricket-score-counter.com";
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
@@ -15,6 +20,8 @@ const STATIC_PAGES = [
   ["/cricket-resources", "monthly", "0.8"],
   ["/cricket-glossary", "monthly", "0.8"],
   ["/cricket-calculators", "monthly", "0.8"],
+  ["/cricket-grounds", "monthly", "0.8"],
+  ["/cricket-rules-3d", "monthly", "0.8"],
   ["/cricket-rules-guide", "monthly", "0.8"],
   ["/cricket-match-formats", "monthly", "0.8"],
   ["/cricket-statistics-guide", "monthly", "0.8"],
@@ -58,6 +65,12 @@ const entries = [
   ...articles.map((a) => urlEntry(`/learn/${a.slug}`, a.date, "monthly", "0.7")),
   ...calculators.map((slug) =>
     urlEntry(`/cricket-calculators/${slug}`, TODAY, "monthly", "0.7"),
+  ),
+  ...readGroundSlugs().map((slug) =>
+    urlEntry(`/cricket-grounds/${slug}`, TODAY, "monthly", "0.7"),
+  ),
+  ...readRuleLessonSlugs().map((slug) =>
+    urlEntry(`/cricket-rules-3d/${slug}`, TODAY, "monthly", "0.7"),
   ),
 ];
 

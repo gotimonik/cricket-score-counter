@@ -6,6 +6,8 @@ import MetaHelmet from "./MetaHelmet";
 import AppBar from "./AppBar";
 import ScoreDisplay from "./ScoreDisplay";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
+import MatchCentre from "./live/MatchCentre";
+import { getBallsPerOver } from "../types/cricket";
 import {
   buildInningsSummaries,
   CompletedMatchRecord,
@@ -347,6 +349,18 @@ const ViewSavedMatch: React.FC = () => {
                   </Typography>
                 </Box>
               )}
+              {Object.keys(snapshot.recentEventsByTeams ?? {}).length > 0 ? (
+                <MatchCentre
+                  teams={teams}
+                  recentEventsByTeams={snapshot.recentEventsByTeams}
+                  targetScore={targetScore}
+                  totalBalls={totalBalls || (targetOvers ?? 0) * getBallsPerOver(matchLengthMode)}
+                  ballsPerOver={getBallsPerOver(matchLengthMode)}
+                  playerRosterByTeam={playerRosterByTeam}
+                  winningTeam={snapshot.winningTeam}
+                  defaultTab={hasDetailedScorecard ? "mvp" : "graphs"}
+                />
+              ) : null}
             </Box>
             {/* Each Super Over is its own tiny mini-match with its own
                 openers, so its individual batting/bowling figures live in

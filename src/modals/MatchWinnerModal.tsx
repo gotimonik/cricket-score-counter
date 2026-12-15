@@ -16,6 +16,7 @@ export default function MatchWinnerModal({
   open,
   teamName,
   resultText,
+  playerOfTheMatch,
   handleSubmit,
   onClose,
   onViewScorecard,
@@ -25,6 +26,8 @@ export default function MatchWinnerModal({
   open: boolean;
   teamName: string;
   resultText?: string;
+  /** Automatic pick from MVP points (matches scored with players). */
+  playerOfTheMatch?: { name: string; team: string; summary: string; points: number } | null;
   handleSubmit?: () => void | Promise<void>;
   /** Viewers (not the scorer) can dismiss the result and move on. */
   onClose?: () => void;
@@ -146,6 +149,33 @@ export default function MatchWinnerModal({
                 }}
               >
                 {resultText}
+              </Box>
+            ) : null}
+            {playerOfTheMatch ? (
+              <Box
+                sx={{
+                  mt: 1.25,
+                  px: 1.5,
+                  py: 1,
+                  borderRadius: 2.5,
+                  color: "#fff",
+                  background: "linear-gradient(135deg, #1a4638 0%, #0F2E25 70%)",
+                  border: "1px solid rgba(217,180,90,0.5)",
+                  letterSpacing: 0,
+                  textAlign: "center",
+                }}
+              >
+                <Box sx={{ color: "#F1D68A", fontWeight: 900, fontSize: "calc(11.5px * var(--app-font-scale, 1))", textTransform: "uppercase", letterSpacing: 0.6 }}>
+                  {t("Player of the Match")}
+                </Box>
+                <Box sx={{ fontWeight: 900, fontSize: "calc(19px * var(--app-font-scale, 1))", lineHeight: 1.25 }}>
+                  {playerOfTheMatch.name}
+                </Box>
+                <Box sx={{ fontWeight: 600, fontSize: "calc(13px * var(--app-font-scale, 1))", opacity: 0.85 }}>
+                  {[playerOfTheMatch.team, playerOfTheMatch.summary, t("{{n}} MVP pts", { n: Math.round(playerOfTheMatch.points) })]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Box>
               </Box>
             ) : null}
           </>

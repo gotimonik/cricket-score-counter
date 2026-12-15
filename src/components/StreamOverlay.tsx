@@ -21,11 +21,13 @@ import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
+import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
   type OverlayNextMatch,
   type OverlayOptions,
+  type OverlayPlayerPick,
   type OverlayScenePayload,
   type OverlaySceneKind,
 } from "../utils/streamOverlay";
@@ -234,8 +236,11 @@ const StreamOverlay: React.FC = () => {
     id: string;
     kind: Exclude<OverlaySceneKind, "hide">;
     next?: OverlayNextMatch;
+    player?: OverlayPlayerPick;
     until: number;
   } | null>(null);
+  // Career previews for the "player" card, loaded the first time one is shown.
+  const [previews, setPreviews] = useState<Record<string, OverlayPlayerPreview> | null>(null);
   // An automatic card the scorer hid with "Back to score bar"; it stays
   // hidden until the next automatic moment (e.g. hid the innings-break card,
   // still get the result card).
@@ -359,6 +364,7 @@ const StreamOverlay: React.FC = () => {
           id: p.id || String(Date.now()),
           kind: p.kind,
           next: p.next,
+          player: p.player,
           until: Date.now() + Math.max(Number(p.remainingMs) || 0, 0),
         });
       } catch {
@@ -412,6 +418,33 @@ const StreamOverlay: React.FC = () => {
     };
   }, [gameId]);
 
+  const previewTeams = (state?.teams ?? []).slice(0, 2).join("|");
+  const wantPreviews = manualScene?.kind === "player" && previews === null;
+  useEffect(() => {
+    if (!wantPreviews || !gameId || !previewTeams) return undefined;
+    let cancelled = false;
+    const teamsQuery = previewTeams
+      .split("|")
+      .map((t) => `team=${encodeURIComponent(t)}`)
+      .join("&");
+    fetch(`${API_ROOT_URL}/api/v1/players/squad-previews?code=${encodeURIComponent(gameId)}&${teamsQuery}`)
+      .then((res) => (res.ok ? res.json() : { previews: {} }))
+      .then((body: { previews?: Record<string, Record<string, OverlayPlayerPreview>> }) => {
+        if (cancelled) return;
+        const map: Record<string, OverlayPlayerPreview> = {};
+        Object.entries(body.previews ?? {}).forEach(([team, players]) =>
+          Object.entries(players ?? {}).forEach(([name, p]) => {
+            map[`${team.trim().toLowerCase()}|${name.trim().toLowerCase()}`] = p;
+          }),
+        );
+        setPreviews(map);
+      })
+      .catch(() => !cancelled && setPreviews({}));
+    return () => {
+      cancelled = true;
+    };
+  }, [wantPreviews, gameId, previewTeams]);
+
   const viewport = useViewportSize();
   // Natural (unscaled) height of the bar, for keeping a dragged bar in frame.
   // Measured with a ResizeObserver (offsetHeight ignores the scale
@@ -449,10 +482,17 @@ const StreamOverlay: React.FC = () => {
   const dark = !opts.light;
   const ink = dark ? "#ffffff" : "#0c2a1f";
   const sub = dark ? "rgba(255,255,255,0.72)" : "rgba(12,42,31,0.68)";
-  const panel = dark ? "rgba(8,24,19,0.92)" : "rgba(255,255,255,0.96)";
+  // Broadcast look in the app's Pavilion colours: deep board green, gold leaf.
+  const panel = dark
+    ? "linear-gradient(180deg, rgba(20,52,41,0.97) 0%, rgba(8,24,19,0.97) 100%)"
+    : "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(243,240,230,0.98) 100%)";
   const strip = dark ? "rgba(255,255,255,0.08)" : "rgba(12,42,31,0.06)";
   const line = dark ? "rgba(255,255,255,0.12)" : "rgba(12,42,31,0.12)";
-  const accent = "linear-gradient(135deg, #43cea2 0%, #185a9d 100%)";
+  const accent = "linear-gradient(135deg, #1f5443 0%, #0F2E25 100%)";
+  const gold = "#D9B45A";
+  const goldInk = dark ? "#F1D68A" : "#8a6412";
+  const goldBar = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
+  const band = dark ? "rgba(0,0,0,0.32)" : "rgba(12,42,31,0.07)";
 
   const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
   const placed = opts.x !== null || opts.y !== null;
@@ -692,33 +732,44 @@ const StreamOverlay: React.FC = () => {
   } ov`;
 
   // ---- pieces, all fixed size -------------------------------------------
+  const smallCaps: React.CSSProperties = {
+    fontSize: 12,
+    lineHeight: "14px",
+    fontWeight: 900,
+    letterSpacing: "0.12em",
+    textTransform: "uppercase",
+    color: goldInk,
+  };
+
   const teamBlock = (width: number | string, height: number) => (
     <div
       style={{
         width,
         height,
         flex: "none",
-        background: accent,
-        color: "#fff",
-        padding: "0 22px",
+        background: goldBar,
+        color: "#0F2E25",
+        padding: "0 34px 0 22px",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
+        // Slanted right edge, like a TV graphic.
+        clipPath: "polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%)",
       }}
     >
       <div
         style={{
           ...cell,
-          fontSize: 26,
+          fontSize: 25,
           fontWeight: 900,
           letterSpacing: "0.02em",
-          lineHeight: 1.15,
+          lineHeight: 1.1,
         }}
       >
         {(battingTeam || "").toUpperCase()}
       </div>
-      <div style={{ ...cell, fontSize: 15, fontWeight: 700, opacity: 0.85 }}>
+      <div style={{ ...cell, fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
         v {(bowlingTeam || "").toUpperCase()}
       </div>
     </div>
@@ -730,25 +781,39 @@ const StreamOverlay: React.FC = () => {
         width,
         height,
         flex: "none",
-        padding: "0 22px",
+        padding: "0 18px 0 16px",
         boxSizing: "border-box",
         display: "flex",
-        alignItems: "baseline",
-        alignContent: "center",
-        flexWrap: "nowrap",
+        alignItems: "center",
         gap: 14,
-        paddingTop: (height - 56) / 2,
       }}
     >
       <span
         style={{
-          fontSize: 46,
+          fontSize: 50,
           fontWeight: 900,
-          lineHeight: "56px",
+          lineHeight: 1,
           flex: "none",
+          letterSpacing: "-0.01em",
+          fontVariantNumeric: "tabular-nums",
+          color: ink,
+          textShadow: dark ? "0 2px 0 rgba(0,0,0,0.35)" : "none",
         }}
       >{`${score}/${wickets}`}</span>
-      <span style={{ ...cell, fontSize: 20, fontWeight: 700, color: sub }}>
+      <span
+        style={{
+          ...cell,
+          fontSize: 17,
+          fontWeight: 900,
+          letterSpacing: "0.04em",
+          color: goldInk,
+          padding: "5px 10px",
+          borderRadius: 8,
+          background: band,
+          border: `1px solid ${dark ? "rgba(241,214,138,0.35)" : "rgba(138,100,18,0.3)"}`,
+          textTransform: "uppercase",
+        }}
+      >
         {oversText}
       </span>
     </div>
@@ -759,12 +824,12 @@ const StreamOverlay: React.FC = () => {
       style={{
         width,
         flex: "none",
-        padding: "0 20px",
+        padding: "0 18px",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        gap: 4,
+        gap: 6,
       }}
     >
       {batters.map((b, i) => (
@@ -772,24 +837,35 @@ const StreamOverlay: React.FC = () => {
           key={i}
           style={{
             display: "flex",
-            alignItems: "baseline",
-            height: 26,
-            fontSize: 19,
-            fontWeight: b.onStrike ? 800 : 600,
+            alignItems: "center",
+            gap: 8,
+            height: 28,
+            fontSize: 20,
+            fontWeight: b.onStrike ? 900 : 700,
             color: b.onStrike ? ink : sub,
           }}
         >
-          <span style={{ ...cell, flex: 1 }}>
+          {/* Striker marker: a gold bar; the non-striker gets an empty slot. */}
+          <span
+            style={{
+              width: 4,
+              height: 20,
+              flex: "none",
+              borderRadius: 2,
+              background: b.onStrike ? gold : "transparent",
+            }}
+          />
+          <span style={{ ...cell, flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
             {b.name}
             {b.onStrike ? " *" : ""}
           </span>
-          <span style={{ width: 92, flex: "none", textAlign: "right" }}>
+          <span style={{ width: 96, flex: "none", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
             {b.runs === null ? (
               ""
             ) : (
               <>
-                {b.runs}{" "}
-                <span style={{ fontSize: 15, color: sub }}>({b.balls})</span>
+                <span style={{ fontSize: 23, fontWeight: 900, color: ink }}>{b.runs}</span>{" "}
+                <span style={{ fontSize: 15, fontWeight: 700, color: sub }}>({b.balls})</span>
               </>
             )}
           </span>
@@ -803,24 +879,26 @@ const StreamOverlay: React.FC = () => {
       style={{
         width,
         flex: "none",
-        padding: "0 20px",
+        padding: "0 18px",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        gap: 4,
+        gap: 3,
       }}
     >
-      <span style={{ ...cell, height: 26, fontSize: 19, fontWeight: 800 }}>
+      <span style={smallCaps}>Bowling</span>
+      <span style={{ ...cell, height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
         {bowlerName}
       </span>
       <span
         style={{
           ...cell,
-          height: 26,
+          height: 22,
           fontSize: 17,
-          fontWeight: 700,
-          color: sub,
+          fontWeight: 800,
+          color: goldInk,
+          fontVariantNumeric: "tabular-nums",
         }}
       >
         {bowlerFigures}
@@ -860,26 +938,15 @@ const StreamOverlay: React.FC = () => {
         style={{
           width,
           flex: "none",
-          padding: "0 14px",
+          padding: "0 16px",
           boxSizing: "border-box",
           display: "flex",
           flexDirection: "column",
           justifyContent: "center",
-          gap: 4,
+          gap: 6,
         }}
       >
-        <span
-          style={{
-            fontSize: 12,
-            lineHeight: "14px",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: sub,
-          }}
-        >
-          {overLabel}
-        </span>
+        <span style={smallCaps}>{overLabel}</span>
         <div
           style={{
             display: "flex",
@@ -897,6 +964,14 @@ const StreamOverlay: React.FC = () => {
           {visibleSlots.map((e, i) => {
             const tone = e ? ballTone(e) : null;
             const label = e ? ballLabel(e) : "";
+            if (!e) {
+              // Balls still to come: a small quiet dot, not a dashed ring.
+              return (
+                <span key={i} style={{ width: size, height: size, flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: line }} />
+                </span>
+              );
+            }
             return (
               <span
                 key={i}
@@ -916,9 +991,9 @@ const StreamOverlay: React.FC = () => {
                       : size < 32
                         ? 14
                         : 16,
-                  fontWeight: 800,
-                  background: e ? (tone?.bg ?? strip) : "transparent",
-                  border: e ? "none" : `2px dashed ${line}`,
+                  fontWeight: 900,
+                  background: tone?.bg ?? (dark ? "rgba(255,255,255,0.14)" : "rgba(12,42,31,0.08)"),
+                  boxShadow: tone ? "inset 0 -2px 0 rgba(0,0,0,0.22)" : "none",
                   boxSizing: "border-box",
                   color: tone?.fg ?? ink,
                 }}
@@ -959,31 +1034,43 @@ const StreamOverlay: React.FC = () => {
   const statusStrip = (
     <div
       style={{
-        height: 34,
+        height: 36,
         display: "flex",
         alignItems: "center",
-        gap: 24,
+        gap: 18,
         padding: "0 22px",
-        background: strip,
+        background: band,
+        borderTop: `1px solid ${line}`,
         fontSize: 16,
-        fontWeight: 700,
+        fontWeight: 800,
         color: sub,
       }}
     >
-      <span style={{ ...cell, flex: 1, color: winningTeam ? ink : sub }}>
+      <span style={{ ...cell, flex: 1, color: winningTeam || targetScore ? ink : sub }}>
         {statusLine}
       </span>
       {extraStat && (
         <span
           key={extraStat}
           data-testid="overlay-extra-stat"
-          style={{ ...cell, flex: "none", maxWidth: stacked ? "48%" : "34%", color: ink, animation: "cscCardIn 420ms ease-out" }}
+          style={{
+            ...cell,
+            flex: "none",
+            maxWidth: stacked ? "48%" : "34%",
+            color: "#0F2E25",
+            background: goldBar,
+            padding: "3px 12px",
+            borderRadius: 99,
+            fontSize: 15,
+            fontWeight: 900,
+            animation: "cscCardIn 420ms ease-out",
+          }}
         >
           {extraStat}
         </span>
       )}
       {(!stacked || !extraStat) && (
-        <span style={{ ...cell, flex: "none", maxWidth: "30%", opacity: 0.8 }}>
+        <span style={{ ...cell, flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
           {tournamentName || "cricket-score-counter.com"}
         </span>
       )}
@@ -996,18 +1083,39 @@ const StreamOverlay: React.FC = () => {
         width: 1,
         flex: "none",
         alignSelf: "stretch",
-        margin: "12px 0",
-        background: line,
+        margin: "14px 0",
+        background: `linear-gradient(180deg, transparent 0%, ${line} 20%, ${line} 80%, transparent 100%)`,
       }}
     />
   );
   const card: React.CSSProperties = {
     width: "100%",
-    borderRadius: 16,
+    borderRadius: 14,
     overflow: "hidden",
     background: panel,
-    boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
+    // Thin gold rule along the top edge.
+    boxShadow: `inset 0 3px 0 ${gold}, 0 10px 32px rgba(0,0,0,0.4)`,
   };
+
+  if (showingCard && scene === "player" && manualScene?.player && shownState) {
+    const pick = manualScene.player;
+    const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
+    const photoPath = preview?.avatarUrl ?? "";
+    return frame(
+      <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+        <PlayerCard
+          name={pick.name}
+          team={pick.team}
+          state={shownState}
+          preview={preview}
+          photoUrl={photoPath ? (photoPath.startsWith("http") ? photoPath : `${API_ROOT_URL}${photoPath}`) : undefined}
+          stacked={stacked}
+          tournamentName={tournamentName}
+          colors={{ ink, sub, strip, line, accent }}
+        />
+      </div>,
+    );
+  }
 
   if (showingCard) {
     return frame(
@@ -1080,9 +1188,10 @@ const StreamOverlay: React.FC = () => {
               fontSize: 18,
             }}
           >
-            <span style={{ ...cell, fontWeight: 800 }}>{bowlerName}</span>
+            <span style={smallCaps}>Bowling</span>
+            <span style={{ ...cell, fontWeight: 900, textTransform: "uppercase" }}>{bowlerName}</span>
             <span
-              style={{ ...cell, flex: "none", color: sub, fontWeight: 700 }}
+              style={{ ...cell, flex: "none", color: goldInk, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
             >
               {bowlerFigures}
             </span>
@@ -1093,7 +1202,7 @@ const StreamOverlay: React.FC = () => {
     ));
   }
 
-  const ROW = 78;
+  const ROW = 84;
   return frame(withMoment(
     <div style={card}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>

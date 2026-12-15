@@ -22,7 +22,10 @@ export const OVERLAY_PREVIEW_MESSAGE = "csc-overlay-settings";
 export const OVERLAY_PREVIEW_READY = "csc-overlay-ready";
 
 /** Cards the scorer can put on the stream overlay ("hide" goes back to the bar). */
-export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "hide";
+export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "player" | "hide";
+
+/** "player" card: whose profile and stats to show. */
+export type OverlayPlayerPick = { name: string; team: string };
 
 export type OverlayNextMatch = { team1: string; team2: string; info: string };
 
@@ -33,4 +36,5 @@ export type OverlayScenePayload = {
   kind?: OverlaySceneKind;
   remainingMs?: number;
   next?: OverlayNextMatch;
+  player?: OverlayPlayerPick;
 };

@@ -51,7 +51,7 @@ export const formatInningsOvers = (
   matchLengthMode?: MatchLengthMode,
 ): string => (matchLengthMode === "balls" ? `${balls} balls` : toOvers(balls));
 
-const summarizeInning = (
+export const summarizeInning = (
   battingTeam: string,
   recentEventsByTeams: { [team: string]: { [key: number]: BallEvent[] } }
 ): MatchInningSummary => {

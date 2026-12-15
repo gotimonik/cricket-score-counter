@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import InningsPartnerships from "./InningsPartnerships";
+import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
 import {
   getBallsPerOver,
@@ -47,6 +48,8 @@ interface PlayerScorecardPanelProps {
   openPreferencesTrigger?: number;
   preferencesOnly?: boolean;
   onClosePreferencesOnly?: () => void;
+  /** Tap a player's name (e.g. to open their player sheet). */
+  onPlayerClick?: (team: string, name: string) => void;
 }
 
 // "By balls" matches use 5-ball overs instead of the standard 6, so bowler
@@ -152,6 +155,7 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
   openPreferencesTrigger = 0,
   preferencesOnly = false,
   onClosePreferencesOnly,
+  onPlayerClick,
 }) => {
   const { t } = useTranslation();
   const ballsPerOver = getBallsPerOver(matchLengthMode);
@@ -635,7 +639,11 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                 return (
                   <tr key={`bat-${inning}-${player}`}>
                     <td>
-                      <Box component="span" sx={{ ...scoreNameSx, fontWeight: atCrease ? 900 : 700 }}>
+                      <Box
+                        component={onPlayerClick ? "button" : "span"}
+                        {...(onPlayerClick ? { type: "button", onClick: () => onPlayerClick(battingSide, player) } : {})}
+                        sx={{ ...scoreNameSx, fontWeight: atCrease ? 900 : 700, ...(onPlayerClick ? { cursor: "pointer", background: "none", border: 0, p: 0, m: 0, font: "inherit", textAlign: "left", textDecoration: "underline dotted", textUnderlineOffset: "3px", maxWidth: "100%" } : {}) }}
+                      >
                         {player}
                         {showLiveMarkers && striker === player ? " *" : ""}
                       </Box>
@@ -710,7 +718,11 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                 return (
                   <tr key={`bowl-${inning}-${player}`}>
                     <td>
-                      <Box component="span" sx={{ ...scoreNameSx, fontWeight: current ? 900 : 700 }}>
+                      <Box
+                        component={onPlayerClick ? "button" : "span"}
+                        {...(onPlayerClick ? { type: "button", onClick: () => onPlayerClick(bowlingSide, player) } : {})}
+                        sx={{ ...scoreNameSx, fontWeight: current ? 900 : 700, ...(onPlayerClick ? { cursor: "pointer", background: "none", border: 0, p: 0, m: 0, font: "inherit", textAlign: "left", textDecoration: "underline dotted", textUnderlineOffset: "3px", maxWidth: "100%" } : {}) }}
+                      >
                         {player}
                         {current ? " *" : ""}
                       </Box>
@@ -735,6 +747,12 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
         </Box>
         </Box>
         <InningsPartnerships
+          overs={recentEventsByTeams?.[battingSide]}
+          battingTeam={battingSide}
+          bowlingTeam={bowlingSide}
+          ballsPerOver={ballsPerOver}
+        />
+        <InningsWagonWheel
           overs={recentEventsByTeams?.[battingSide]}
           battingTeam={battingSide}
           bowlingTeam={bowlingSide}

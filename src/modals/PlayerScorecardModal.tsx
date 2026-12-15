@@ -39,6 +39,8 @@ interface PlayerScorecardModalProps {
   openPreferencesTrigger?: number;
   preferencesOnly?: boolean;
   onClosePreferencesOnly?: () => void;
+  /** Extra content under the scorecard (the scorer's match centre). */
+  footer?: React.ReactNode;
 }
 
 const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
@@ -62,6 +64,7 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
   openPreferencesTrigger = 0,
   preferencesOnly = false,
   onClosePreferencesOnly,
+  footer,
 }) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -222,6 +225,7 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
           preferencesOnly={preferencesOnly}
           onClosePreferencesOnly={onClosePreferencesOnly}
         />
+        {footer}
       </DialogContent>
     </Dialog>
   );

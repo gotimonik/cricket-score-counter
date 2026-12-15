@@ -11,6 +11,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  Chip,
 } from "@mui/material";
 import {
   CloseRounded,
@@ -21,9 +22,10 @@ import {
   ScoreboardRounded,
   SportsCricketRounded,
   SportsBaseballRounded,
+  PersonRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
-import type { OverlayNextMatch, OverlaySceneKind } from "../utils/streamOverlay";
+import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneKind } from "../utils/streamOverlay";
 
 /**
  * Scorer → stream overlay: put a card on the live stream (match summary,
@@ -59,19 +61,26 @@ interface Props {
   open: boolean;
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
-  onSend: (scene: { kind: OverlaySceneKind; seconds: number; next?: OverlayNextMatch }) => void;
+  onSend: (scene: { kind: OverlaySceneKind; seconds: number; next?: OverlayNextMatch; player?: OverlayPlayerPick }) => void;
+  /** Squads for the "Player card" (matches scored with players). */
+  squads?: Array<{ team: string; players: string[] }>;
+  /** Players on the field now, listed first. */
+  onField?: { team: string; name: string }[];
   /** Opens the share sheet (overlay link + setup steps). */
   onGetOverlayLink?: () => void;
   /** Tournament match: offers the "Upcoming matches" card. */
   isTournament?: boolean;
 }
 
-const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOverlayLink, isTournament }) => {
+const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOverlayLink, isTournament, squads = [], onField = [] }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
   const [nextOpen, setNextOpen] = React.useState(false);
   const [next, setNext] = React.useState<OverlayNextMatch>({ team1: "", team2: "", info: "" });
   const [sent, setSent] = React.useState("");
+  const [playerOpen, setPlayerOpen] = React.useState(false);
+  const [playerTeam, setPlayerTeam] = React.useState(0);
+  const squadsWithPlayers = squads.filter((s) => s.players.length > 0);
 
   React.useEffect(() => {
     if (!sent) return undefined;
@@ -79,7 +88,7 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
     return () => window.clearTimeout(timer);
   }, [sent]);
 
-  const send = (kind: OverlaySceneKind, label: string, extra?: { next?: OverlayNextMatch }) => {
+  const send = (kind: OverlaySceneKind, label: string, extra?: { next?: OverlayNextMatch; player?: OverlayPlayerPick }) => {
     onSend({ kind, seconds, ...extra });
     setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on stream", { card: t(label) }));
   };
@@ -183,6 +192,73 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
               </Box>
             )}
           </Box>
+
+          {squadsWithPlayers.length > 0 && (
+            <Box sx={{ ...cardSx, flexDirection: "column", alignItems: "stretch", cursor: "default", "&:hover": undefined }}>
+              <ButtonBase
+                data-ga-click="stream_card_player_open"
+                onClick={() => setPlayerOpen((v) => !v)}
+                sx={{ display: "flex", alignItems: "center", gap: 1.5, justifyContent: "flex-start", textAlign: "left", borderRadius: 2 }}
+              >
+                {icon(<PersonRounded />, "#b8862b")}
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Player card")}</Typography>
+                  <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>
+                    {t("Photo, today's figures and career stats of any player")}
+                  </Typography>
+                </Box>
+              </ButtonBase>
+              {playerOpen && (
+                <Box sx={{ mt: 1.25 }}>
+                  {onField.length > 0 && (
+                    <>
+                      <Typography sx={{ fontWeight: 800, fontSize: 12, color: "#6b7785 !important", textTransform: "uppercase", letterSpacing: 0.4, mb: 0.75 }}>
+                        {t("On the field")}
+                      </Typography>
+                      <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", mb: 1.25 }}>
+                        {onField.map((p) => (
+                          <Chip
+                            key={`${p.team}-${p.name}`}
+                            label={p.name}
+                            onClick={() => send("player", p.name, { player: p })}
+                            data-ga-click="stream_card_player"
+                            sx={{ fontWeight: 800, background: "#0F2E25", color: "#fff", "&:hover": { background: "#1a4638" } }}
+                          />
+                        ))}
+                      </Box>
+                    </>
+                  )}
+                  <Box sx={{ display: "flex", gap: 0.75, mb: 0.75 }}>
+                    {squadsWithPlayers.map((s, i) => (
+                      <Chip
+                        key={s.team}
+                        size="small"
+                        label={s.team}
+                        variant={playerTeam === i ? "filled" : "outlined"}
+                        onClick={() => setPlayerTeam(i)}
+                        sx={{ fontWeight: 800, maxWidth: "50%" }}
+                      />
+                    ))}
+                  </Box>
+                  <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
+                    {(squadsWithPlayers[playerTeam] ?? squadsWithPlayers[0]).players.map((name) => {
+                      const team = (squadsWithPlayers[playerTeam] ?? squadsWithPlayers[0]).team;
+                      return (
+                        <Chip
+                          key={`${team}-${name}`}
+                          label={name}
+                          variant="outlined"
+                          onClick={() => send("player", name, { player: { name, team } })}
+                          data-ga-click="stream_card_player"
+                          sx={{ fontWeight: 700, background: "#fff" }}
+                        />
+                      );
+                    })}
+                  </Box>
+                </Box>
+              )}
+            </Box>
+          )}
 
           <Button
             data-ga-click="stream_card_hide"

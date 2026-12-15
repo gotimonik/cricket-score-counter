@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { EmojiEventsRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
+import { EmojiEventsRounded, LeaderboardRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
@@ -300,6 +300,24 @@ const ExplorePage: React.FC = () => {
           <Typography sx={{ color: "#526274", fontWeight: 600, mb: 1.5, fontSize: { xs: 14, sm: 16 } }}>
             Find players, follow tournaments and watch matches live. Only profiles and tournaments set to <b>Public</b> are listed here.
           </Typography>
+          <Button
+            variant="outlined"
+            startIcon={<LeaderboardRounded />}
+            onClick={() => navigate("/explore/leaderboards")}
+            data-ga-click="explore_leaderboards"
+            sx={{
+              mb: 1.5,
+              fontWeight: 900,
+              textTransform: "none",
+              borderRadius: 99,
+              color: "#0F2E25",
+              borderColor: "#D9B45A",
+              background: "#fffaf0",
+              "&:hover": { borderColor: "#c79a2a", background: "#fff4dc" },
+            }}
+          >
+            Leaderboards: most runs, wickets, sixes and more
+          </Button>
 
           <Paper elevation={0} sx={{ ...sectionSx, p: 1.25, mb: 2 }}>
             <Tabs

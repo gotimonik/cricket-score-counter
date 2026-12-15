@@ -28,6 +28,7 @@ import {
   Edit,
   GroupsRounded,
   Remove,
+  TrackChangesRounded,
 } from "@mui/icons-material";
 import { BOARD } from "../utils/brand";
 import { useNavigate } from "react-router-dom";
@@ -72,6 +73,9 @@ const markCricketTipSeen = () => {
   }
 };
 
+type BallType = "tennis" | "leather" | "other";
+const BALL_TYPE_KEY = "csc-ball-type";
+
 interface TeamNameModalProps {
   open: boolean;
   requirePlayerRoster?: boolean;
@@ -87,7 +91,11 @@ interface TeamNameModalProps {
     team2Players: string[],
     playerRosterEnabled: boolean,
     matchLengthMode: "overs" | "balls",
-    totalBalls: number
+    totalBalls: number,
+    /** Record where each scoring shot goes (wagon wheel). */
+    shotTracking?: boolean,
+    /** Tennis-ball or leather-ball cricket (career stats keep them apart). */
+    ballType?: BallType
   ) => void;
 }
 
@@ -193,6 +201,24 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     defaultMatchLengthMode ?? "overs"
   );
   const [balls, setBalls] = useState<number>(30);
+  const [shotTracking, setShotTracking] = useState(false);
+  // Remembered between matches: most people always play the same ball.
+  const [ballType, setBallType] = useState<BallType>(() => {
+    try {
+      const saved = localStorage.getItem(BALL_TYPE_KEY);
+      return saved === "leather" || saved === "other" ? saved : "tennis";
+    } catch {
+      return "tennis";
+    }
+  });
+  const chooseBallType = (value: BallType) => {
+    setBallType(value);
+    try {
+      localStorage.setItem(BALL_TYPE_KEY, value);
+    } catch {
+      // ignore storage failures
+    }
+  };
   const [error, setError] = useState("");
   const [tossResult, setTossResult] = useState<null | "Heads" | "Tails">(null);
   const [tossTeam, setTossTeam] = useState<string>("");
@@ -429,7 +455,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       playerRosterEnabled ? setup.nextTeam2Players : [],
       playerRosterEnabled,
       setup.matchLengthMode,
-      setup.totalBalls
+      setup.totalBalls,
+      playerRosterEnabled && shotTracking,
+      ballType
     );
   };
 
@@ -499,7 +527,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           : setup.nextTeam1Players,
         playerRosterEnabled,
         setup.matchLengthMode,
-        setup.totalBalls
+        setup.totalBalls,
+        playerRosterEnabled && shotTracking,
+        ballType
       );
     } else {
       // tossTeam bowls, other team bats first
@@ -515,7 +545,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           : setup.nextTeam2Players,
         playerRosterEnabled,
         setup.matchLengthMode,
-        setup.totalBalls
+        setup.totalBalls,
+        playerRosterEnabled && shotTracking,
+        ballType
       );
     }
   };
@@ -1188,6 +1220,43 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               </Box>
             </Box>
 
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
+              <Box sx={sectionLabelSx}>{t("Ball")}</Box>
+              <ToggleButtonGroup
+                value={ballType}
+                exclusive
+                size="small"
+                onChange={(_e, value) => {
+                  if (value) chooseBallType(value);
+                }}
+                aria-label={t("Ball type")}
+                sx={{
+                  p: 0.4,
+                  gap: 0.4,
+                  borderRadius: 999,
+                  background: SETUP.field,
+                  "& .MuiToggleButton-root": {
+                    border: 0,
+                    borderRadius: "999px !important",
+                    px: 1.5,
+                    py: 0.4,
+                    fontWeight: 800,
+                    textTransform: "none",
+                    fontSize: "calc(12.5px * var(--app-font-scale, 1))",
+                    color: SETUP.muted,
+                  },
+                  "& .Mui-selected, & .Mui-selected:hover": {
+                    background: `${BOARD.green} !important`,
+                    color: `${BOARD.chalk} !important`,
+                  },
+                }}
+              >
+                <ToggleButton value="tennis" data-ga-click="ball_type_tennis">{t("Tennis")}</ToggleButton>
+                <ToggleButton value="leather" data-ga-click="ball_type_leather">{t("Leather")}</ToggleButton>
+                <ToggleButton value="other" data-ga-click="ball_type_other">{t("Other")}</ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+
             {requirePlayerRoster && (
               <Box
                 ref={playersSectionRef}
@@ -1228,6 +1297,55 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                     handlePlayerRosterToggle(event.target.checked);
                   }}
                   inputProps={{ "aria-label": t("Add players") }}
+                  sx={{
+                    "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
+                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                      backgroundColor: BOARD.green,
+                      opacity: 0.55,
+                    },
+                  }}
+                />
+              </Box>
+            )}
+            {playerRosterEnabled && (
+              <Box
+                component="label"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.25,
+                  mt: -1,
+                  p: 1.25,
+                  pl: 1.5,
+                  borderRadius: 3,
+                  cursor: "pointer",
+                  background: "#fff",
+                  border: `1px solid ${SETUP.line}`,
+                }}
+              >
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={{ ...sectionLabelSx, display: "flex", alignItems: "center", gap: 0.75 }}>
+                    <TrackChangesRounded sx={{ fontSize: 18, color: BOARD.green }} />
+                    {t("Track shot directions")}
+                    <Box component="span" sx={{ px: 0.75, borderRadius: 99, fontSize: 11, fontWeight: 900, background: BOARD.gold, color: BOARD.green }}>{t("New")}</Box>
+                  </Box>
+                  <Box
+                    sx={{
+                      mt: 0.25,
+                      fontSize: "calc(12px * var(--app-font-scale, 1))",
+                      fontWeight: 600,
+                      color: SETUP.muted,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {t("Wagon wheel: tap where each scoring shot went. You can also turn it on while scoring.")}
+                  </Box>
+                </Box>
+                <Switch
+                  data-ga-click="toggle_shot_tracking_setup"
+                  checked={shotTracking}
+                  onChange={(event) => setShotTracking(event.target.checked)}
+                  inputProps={{ "aria-label": t("Track shot directions") }}
                   sx={{
                     "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
                     "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {

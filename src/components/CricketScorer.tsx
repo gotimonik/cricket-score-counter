@@ -1517,7 +1517,7 @@ const CricketScorer: React.FC = () => {
     const updatedEvents = recentEvents[currentOver] ?? [];
     const newEvents = [...updatedEvents, newEvent];
     setRecentEvents((prev) => ({ ...prev, [currentOver]: newEvents }));
-    if (shotTracking && type === "run" && value > 0) {
+    if (shotTracking && hasRosteredMode && type === "run" && value > 0) {
       setPendingShot({ event: newEvent, team: battingTeam, runs: value, batter: activePlayers.striker || undefined });
     } else {
       setPendingShot(null);
@@ -2665,7 +2665,11 @@ const CricketScorer: React.FC = () => {
         />
         <TeamNameModal
           open={teamNameModalOpen}
-          requirePlayerRoster={playerRosterEnabled}
+          // Always offer "Add players" (and the wagon wheel switch under it).
+          // playerRosterEnabled reflects the *previous* match; passing it here
+          // hid the section for every later match once one was scored without
+          // players (native apps never reload, so it stuck until a restart).
+          requirePlayerRoster
           defaultMatchLengthMode={
             (location.state as { defaultMatchLengthMode?: "overs" | "balls" } | null)
               ?.defaultMatchLengthMode
@@ -2861,9 +2865,10 @@ const CricketScorer: React.FC = () => {
           onChangeBowler={
             canChangeBowler ? () => setChangeBowlerOpen(true) : undefined
           }
-          shotTracking={shotTracking}
+          shotTracking={hasRosteredMode && shotTracking}
           onToggleShotTracking={
-            targetOvers > 0 && !winningTeam
+            // Wagon wheel needs batters, so only offer it in matches with players.
+            hasRosteredMode && targetOvers > 0 && !winningTeam
               ? () => {
                   setShotTracking((prev) => !prev);
                   setPendingShot(null);
@@ -2891,7 +2896,7 @@ const CricketScorer: React.FC = () => {
             navigate("/");
           }}
         />
-        {pendingShot && shotTracking && (
+        {pendingShot && shotTracking && hasRosteredMode && (
           <ShotDirectionPicker
             open
             batter={pendingShot.batter}

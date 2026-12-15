@@ -1,3 +1,5 @@
+import { isPremiumFeatureUnlocked } from "./premium";
+
 export type AppTheme =
   | "pavilion"
   | "ocean"
@@ -21,6 +23,47 @@ export interface AppPreferences {
 }
 
 export const APP_PREFERENCES_KEY = "app-preferences";
+
+/** Themes Premium members can pick (Pavilion is everyone's default). The
+ *  header, back button and page titles keep the Pavilion look in all of
+ *  them; the theme colours the page background and accents. */
+export const PRO_THEMES: ReadonlyArray<{ value: AppTheme; label: string }> = [
+  { value: "pavilion", label: "Pavilion" },
+  { value: "forest", label: "Forest" },
+  { value: "midnight", label: "Midnight" },
+  { value: "ocean", label: "Ocean" },
+  { value: "sky", label: "Sky" },
+  { value: "aurora", label: "Aurora" },
+  { value: "rose", label: "Rose" },
+  { value: "sand", label: "Sand" },
+];
+
+const isProTheme = (value: unknown): value is AppTheme =>
+  PRO_THEMES.some((t) => t.value === value);
+
+// Kept apart from the old `theme` field on purpose: themes saved before the
+// app moved to one theme must not come back on their own.
+export const PRO_THEME_KEY = "app-pro-theme";
+
+/** The Premium theme the user picked, or Pavilion. */
+export const getStoredProTheme = (): AppTheme => {
+  if (!isPremiumFeatureUnlocked("appThemes")) return "pavilion";
+  try {
+    const value = localStorage.getItem(PRO_THEME_KEY);
+    return isProTheme(value) ? value : "pavilion";
+  } catch {
+    return "pavilion";
+  }
+};
+
+export const setStoredProTheme = (theme: AppTheme): void => {
+  try {
+    if (theme === "pavilion") localStorage.removeItem(PRO_THEME_KEY);
+    else localStorage.setItem(PRO_THEME_KEY, theme);
+  } catch {
+    // ignore storage failures
+  }
+};
 export const PREDEFINED_PLAYERS_UNLOCK_CODE = "LOAD_MONIKS_PLAYERS";
 
 export const defaultAppPreferences: AppPreferences = {
@@ -200,12 +243,12 @@ const fontPxMap: Record<AppFontSize, number> = {
 export const getStoredAppPreferences = (): AppPreferences => {
   try {
     const raw = localStorage.getItem(APP_PREFERENCES_KEY);
-    if (!raw) return defaultAppPreferences;
+    if (!raw) return { ...defaultAppPreferences, theme: getStoredProTheme() };
     const parsed = JSON.parse(raw) as Partial<AppPreferences>;
     return {
-      // The app uses one theme (Pavilion) everywhere; older saved themes
-      // are ignored.
-      theme: "pavilion",
+      // Pavilion for everyone; Premium members can pick another theme
+      // (stored under PRO_THEME_KEY, not here).
+      theme: getStoredProTheme(),
       fontSize:
         parsed.fontSize && parsed.fontSize in fontPxMap
           ? parsed.fontSize
@@ -235,7 +278,7 @@ export const setStoredAppPreferences = (preferences: AppPreferences): void => {
 export const applyAppPreferences = (preferences: AppPreferences): void => {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const theme = themeGradients.pavilion;
+  const theme = themeGradients[preferences.theme] ?? themeGradients.pavilion;
   const accentContrastText = pickAccessibleAccentText(
     theme.accentStart,
     theme.accentEnd

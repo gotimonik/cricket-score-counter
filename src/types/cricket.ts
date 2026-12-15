@@ -41,6 +41,11 @@ export interface BallEvent {
   /** Run outs only: the end where the wicket was broken. The new batter
    *  comes in at this end; the surviving batter is at the other one. */
   runOutEnd?: RunOutEnd;
+  /** Where a scoring shot went, when the match tracks shot directions.
+   *  Ground seen from behind the keeper: batter at (0, 0), y = 1 straight
+   *  down the ground, x = 1 the right-hand boundary; `lh` = left-hander.
+   *  See utils/matchStats.ts (ShotPoint). */
+  shot?: { x: number; y: number; lh?: boolean };
 }
 
 export type RunOutEnd = "striker" | "non-striker";
@@ -148,6 +153,10 @@ export interface ScoreState {
    *  "Select Next Bowler" Confirm. The stream overlay shows its bowler card
    *  when this changes, never for a bowler filled in automatically. */
   bowlerPick?: number;
+  /** The scorer records where each scoring shot went (wagon wheel). */
+  shotTracking?: boolean;
+  /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */
+  ballType?: "tennis" | "leather" | "other";
   // Present only when the regulation match (the fields above) ended tied
   // and the match was decided by one or more super overs. The base fields
   // above always stay frozen as the regulation match's own result — only

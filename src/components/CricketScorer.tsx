@@ -18,6 +18,7 @@ import {
 } from "../types/cricket";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { encodeScoreStateForWire } from "../utils/scoreStateWire";
+import { encodeSuperOverContext, type SuperOverContext } from "../utils/superOverView";
 import { battersAfterRunOut } from "../utils/runOut";
 import { battersInEvents, relabelBatters, relabelBowlerInOver } from "../utils/relabelBatters";
 import ScoreDisplay from "./ScoreDisplay";
@@ -41,6 +42,14 @@ import WicketDetailsModal from "../modals/WicketDetailsModal";
 import ChangeBattersModal, { type ChangeBattersScope } from "../modals/ChangeBattersModal";
 import ChangeBowlerModal, { type ChangeBowlerScope } from "../modals/ChangeBowlerModal";
 import NextBowlerModal from "../modals/NextBowlerModal";
+import ShotDirectionPicker from "./wagon/ShotDirectionPicker";
+import ShotTrackingChip from "./wagon/ShotTrackingChip";
+import MatchCentre from "./live/MatchCentre";
+import { rankMatchMvp } from "../utils/mvpPoints";
+import NewPlayerPreview from "./preview/NewPlayerPreview";
+import PlayerSheet, { type PlayerSheetTarget } from "./preview/PlayerSheet";
+import { useSquadPreviews } from "../hooks/useSquadPreviews";
+import { PlayerStatsService } from "../services/PlayerStatsService";
 import useNavigationEvents from "../hooks/useNavigationEvents";
 import WebSocketService from "../services/WebSocketService";
 import { SocketIOClientEvents } from "../utils/constant";
@@ -174,6 +183,8 @@ const AppBarSection: React.FC<{
   onChangeOvers?: () => void;
   onChangeBatters?: () => void;
   onChangeBowler?: () => void;
+  shotTracking?: boolean;
+  onToggleShotTracking?: () => void;
   onEndGame: (() => void) | undefined;
   confirmBeforeLeave?: boolean;
   onLeaveGame?: () => void;
@@ -196,6 +207,8 @@ const AppBarSection: React.FC<{
   onChangeOvers,
   onChangeBatters,
   onChangeBowler,
+  shotTracking,
+  onToggleShotTracking,
   onEndGame,
   confirmBeforeLeave,
   onLeaveGame,
@@ -217,6 +230,8 @@ const AppBarSection: React.FC<{
       onChangeOvers={onChangeOvers}
       onChangeBatters={onChangeBatters}
       onChangeBowler={onChangeBowler}
+      shotTracking={shotTracking}
+      onToggleShotTracking={onToggleShotTracking}
       onEndGame={onEndGame}
     />
     <ShareSheet
@@ -269,6 +284,13 @@ const MainScoreSection: React.FC<{
   currentPartnership?: LivePartnership;
   onEditBatters?: () => void;
   onEditBowler?: () => void;
+  /** New batter / new bowler card under the score. */
+  previewSlot?: React.ReactNode;
+  /** Tap a batter's or the bowler's name. */
+  onPlayerClick?: (name: string, role: "batter" | "bowler") => void;
+  /** Wagon wheel switch on the scoring screen (rostered matches only). */
+  shotTracking?: boolean;
+  onToggleShotTracking?: () => void;
   handleEventNew: (
     type: BallEvent["type"],
     value: number,
@@ -295,6 +317,10 @@ const MainScoreSection: React.FC<{
   currentPartnership,
   onEditBatters,
   onEditBowler,
+  previewSlot,
+  onPlayerClick,
+  shotTracking,
+  onToggleShotTracking,
   handleEventNew,
   undoLastEvent,
 }) => {
@@ -315,12 +341,34 @@ const MainScoreSection: React.FC<{
     },
     [],
   );
+  // Keep the space under the content equal to the keypad's real height, so
+  // everything can be scrolled above it whatever the screen size.
+  const keypadDockRef = useRef<HTMLDivElement | null>(null);
+  const [keypadHeight, setKeypadHeight] = useState(0);
+  useEffect(() => {
+    const el = keypadDockRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => setKeypadHeight(Math.ceil(el.getBoundingClientRect().height));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const stableUndo = useCallback(() => {
     undoLastEventRef.current();
   }, []);
 
   return (
     <Box
+      // Measured keypad height wins over the fallback paddings below.
+      style={
+        keypadHeight > 0
+          ? {
+              paddingBottom: `calc(${keypadHeight}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+            }
+          : undefined
+      }
       sx={{
         width: "100%",
         maxWidth: 600,
@@ -358,6 +406,7 @@ const MainScoreSection: React.FC<{
           partnership={currentPartnership}
           onEditBatters={onEditBatters}
           onEditBowler={onEditBowler}
+          onPlayerClick={onPlayerClick}
         />
       </Box>
       <Box
@@ -376,8 +425,33 @@ const MainScoreSection: React.FC<{
           label={recentEventsLabel}
         />
       </Box>
+      {/* Below the ball-by-ball timeline, so the timeline stays right under
+          the score and never ends up behind the keypad. */}
+      {/* New batter / bowler card: floats just above the keypad for a few
+          seconds, so it never pushes the scorecard or hides behind the keys. */}
+      {previewSlot && (
+        <Box
+          sx={{
+            position: "fixed",
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: "100%",
+            maxWidth: 600,
+            px: { xs: 1, sm: 2 },
+            zIndex: 1201,
+            pointerEvents: "none",
+            "& > *": { pointerEvents: "auto" },
+          }}
+          style={{
+            bottom: `calc(${keypadHeight || 200}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+          }}
+        >
+          {previewSlot}
+        </Box>
+      )}
       <Box
         className="app-keypad-dock"
+        ref={keypadDockRef}
         sx={{
           width: "100%",
           maxWidth: { xs: 600, md: 600 },
@@ -394,7 +468,15 @@ const MainScoreSection: React.FC<{
           background: "none",
         }}
       >
-        <ScoringKeypad onEvent={stableHandleEvent} onUndo={stableUndo} />
+        <Box sx={{ position: "relative" }}>
+          {onToggleShotTracking && (
+            // A tab on the keypad's top edge (right side).
+            <Box sx={{ position: "absolute", top: -15, right: { xs: 18, sm: 26 }, zIndex: 2 }}>
+              <ShotTrackingChip on={!!shotTracking} onToggle={onToggleShotTracking} />
+            </Box>
+          )}
+          <ScoringKeypad onEvent={stableHandleEvent} onUndo={stableUndo} />
+        </Box>
       </Box>
     </Box>
   );
@@ -427,8 +509,10 @@ const ModalsSection: React.FC<{
   setTeamNameModalOpen: (v: boolean) => void;
   isOpenHistoryModal: boolean;
   onCloseHistoryModal: () => void;
+  onEditShot?: (team: string, over: number, index: number, event: BallEvent) => void;
   recentEventsByTeams: any;
   winningResultText?: string;
+  playerOfTheMatch?: { name: string; team: string; summary: string; points: number } | null;
   onFinalizeMatch?: (
     winningTeam: string,
   ) => void | boolean | Promise<void | boolean>;
@@ -486,6 +570,7 @@ const ModalsSection: React.FC<{
           open={props.isOpenMatchWinnerModal}
           teamName={props.winningTeam}
           resultText={props.winningResultText}
+          playerOfTheMatch={props.playerOfTheMatch}
           handleSubmit={async () => {
             const finalizeResult = await props.onFinalizeMatch?.(
               props.winningTeam,
@@ -540,6 +625,7 @@ const ModalsSection: React.FC<{
           teams={props.teams}
           recentEventsByTeams={props.recentEventsByTeams}
           resultText={props.winningResultText}
+          onEditShot={props.onEditShot}
         />
       )}
     </>
@@ -591,6 +677,26 @@ const CricketScorer: React.FC = () => {
   // sent with the score so the stream overlay's bowler card follows the
   // scorer's pick, not a bowler filled in automatically.
   const [bowlerPick, setBowlerPick] = useState(0);
+  // Optional shot directions (wagon wheel): after a scoring shot the scorer
+  // taps where the ball went. `pendingShot` points at the ball just scored.
+  const [shotTracking, setShotTracking] = useState(false);
+  const [ballType, setBallType] = useState<ScoreState["ballType"]>(undefined);
+  const [pendingShot, setPendingShot] = useState<{
+    event: BallEvent;
+    team: string;
+    runs: number;
+    batter?: string;
+  } | null>(null);
+  const [leftHandedBatters, setLeftHandedBatters] = useState<Record<string, boolean>>({});
+  // Batting hands from linked player profiles, keyed "team|player" (lower case).
+  const [profileHands, setProfileHands] = useState<Record<string, boolean>>({});
+  // A ball picked in the history to set or change its shot direction.
+  const [editingShot, setEditingShot] = useState<{
+    event: BallEvent;
+    team: string;
+    over: number;
+    ball: number;
+  } | null>(null);
   const [openingPlayersSelection, setOpeningPlayersSelection] = useState({
     striker: "",
     nonStriker: "",
@@ -701,6 +807,8 @@ const CricketScorer: React.FC = () => {
       activePlayers,
       retiredByTeam,
       bowlerPick,
+      ...(shotTracking ? { shotTracking: true } : {}),
+      ...(ballType ? { ballType } : {}),
     }),
     [
       score,
@@ -721,6 +829,8 @@ const CricketScorer: React.FC = () => {
       activePlayers,
       retiredByTeam,
       bowlerPick,
+      shotTracking,
+      ballType,
     ],
   );
 
@@ -734,6 +844,10 @@ const CricketScorer: React.FC = () => {
   // unrelated new match.
   const regulationSnapshotRef = useRef<ScoreState | null>(null);
   const tiedSuperOversRef = useRef<SuperOverPhase[]>([]);
+  // What live viewers need to show the whole match during (and after) a
+  // super over: the regulation match and any earlier tied super overs. Kept
+  // after the result too, until the scorer resets or starts a new match.
+  const superOverBroadcastRef = useRef<SuperOverContext | null>(null);
   // True from the moment the regulation match (or a subsequent super over)
   // ends tied until the match is genuinely decided or reset. Used to (a)
   // preserve the frozen snapshot across the internal resets a super over
@@ -1403,6 +1517,11 @@ const CricketScorer: React.FC = () => {
     const updatedEvents = recentEvents[currentOver] ?? [];
     const newEvents = [...updatedEvents, newEvent];
     setRecentEvents((prev) => ({ ...prev, [currentOver]: newEvents }));
+    if (shotTracking && type === "run" && value > 0) {
+      setPendingShot({ event: newEvent, team: battingTeam, runs: value, batter: activePlayers.striker || undefined });
+    } else {
+      setPendingShot(null);
+    }
 
     if (!isExtra) {
       if (isOverBall) {
@@ -1623,6 +1742,110 @@ const CricketScorer: React.FC = () => {
     setChangeBowlerOpen(false);
   };
 
+  // Writes the tapped direction onto the ball it belongs to (found by
+  // identity, so a later innings switch can't patch the wrong ball).
+  const recordShot = (target: BallEvent, team: string, shot: BallEvent["shot"] | null) => {
+    const patchOvers = (overs: { [key: number]: BallEvent[] }) => {
+      let changed = false;
+      const next = { ...overs };
+      Object.keys(overs).forEach((key) => {
+        const list = overs[Number(key)];
+        const index = list ? list.indexOf(target) : -1;
+        if (index >= 0) {
+          const copy = [...list];
+          if (shot) {
+            copy[index] = { ...target, shot };
+          } else {
+            const { shot: _removed, ...rest } = target;
+            copy[index] = rest;
+          }
+          next[Number(key)] = copy;
+          changed = true;
+        }
+      });
+      return changed ? next : overs;
+    };
+    setRecentEvents((prev) => patchOvers(prev));
+    setRecentEventsByTeams((prev) =>
+      prev[team] ? { ...prev, [team]: patchOvers(prev[team]) } : prev,
+    );
+  };
+
+  // Career cards for a new batter / bowler (linked profiles only).
+  const [sheetTarget, setSheetTarget] = useState<PlayerSheetTarget | null>(null);
+  const previewOf = useSquadPreviews(teams, {
+    enabled: hasRosteredMode,
+    tournamentMatchId: tournamentContext?.tournamentMatchId || undefined,
+  });
+
+  // Automatic Player of the Match (MVP points) for the result dialog.
+  const playerOfTheMatch = useMemo(() => {
+    if (!winningTeam || winningTeam === "Tied" || !hasRosteredMode) return null;
+    // A tie decided by a super over: judge the regulation match.
+    const regulation = isTieBreakerActive ? regulationSnapshotRef.current : null;
+    const top = rankMatchMvp(
+      regulation
+        ? { ...regulation, winningTeam }
+        : { teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode },
+    )[0];
+    return top ? { name: top.name, team: top.team, summary: top.summary, points: top.points.total } : null;
+  }, [winningTeam, hasRosteredMode, teams, mergedEventsByTeam, playerRosterByTeam, matchLengthMode, isTieBreakerActive]);
+
+  // Load batting hands from the squads' player profiles once shot tracking
+  // is on, so the picker starts on the striker's side.
+  const tournamentMatchIdForHands = tournamentContext?.tournamentMatchId;
+  useEffect(() => {
+    if (!shotTracking || !hasRosteredMode || !teams[0] || !teams[1]) return;
+    let cancelled = false;
+    PlayerStatsService.battingHands([teams[0], teams[1]], tournamentMatchIdForHands || undefined)
+      .then(({ hands }) => {
+        if (cancelled) return;
+        const next: Record<string, boolean> = {};
+        Object.entries(hands ?? {}).forEach(([team, players]) =>
+          Object.entries(players ?? {}).forEach(([player, hand]) => {
+            next[`${team.trim().toLowerCase()}|${player.trim().toLowerCase()}`] = hand === "left";
+          }),
+        );
+        setProfileHands(next);
+      })
+      .catch(() => {
+        // Not signed in, offline or unlinked players: the scorer picks the hand.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shotTracking, hasRosteredMode, teams, tournamentMatchIdForHands]);
+
+  // The striker's batting hand for the picker, in order: the scorer's choice
+  // this match, the player's profile, the last shot recorded for them,
+  // otherwise right-handed.
+  const handFor = useCallback((team: string, batter?: string): { leftHanded: boolean; source: "match" | "profile" | "shots" | "default" } => {
+    if (!batter) return { leftHanded: false, source: "default" };
+    if (batter in leftHandedBatters) return { leftHanded: leftHandedBatters[batter], source: "match" };
+    const profileKey = `${team.trim().toLowerCase()}|${batter.trim().toLowerCase()}`;
+    if (profileKey in profileHands) return { leftHanded: profileHands[profileKey], source: "profile" };
+    const overs = mergedEventsByTeam[team] ?? {};
+    let found: boolean | null = null;
+    Object.values(overs).forEach((list) =>
+      (list ?? []).forEach((e) => {
+        if (e.striker === batter && e.shot) found = !!e.shot.lh;
+      }),
+    );
+    return found === null ? { leftHanded: false, source: "default" } : { leftHanded: found, source: "shots" };
+  }, [leftHandedBatters, profileHands, mergedEventsByTeam]);
+  const pickerHand = useMemo(
+    () => (pendingShot ? handFor(pendingShot.team, pendingShot.batter) : handFor("")),
+    [pendingShot, handFor],
+  );
+  // Editing from the history: the ball's own saved hand wins.
+  const editingHand = useMemo(() => {
+    if (!editingShot) return { leftHanded: false, source: "default" as const };
+    const batter = editingShot.event.striker;
+    if (batter && batter in leftHandedBatters) return { leftHanded: leftHandedBatters[batter], source: "match" as const };
+    if (editingShot.event.shot) return { leftHanded: !!editingShot.event.shot.lh, source: "shots" as const };
+    return handFor(editingShot.team, batter);
+  }, [editingShot, leftHandedBatters, handFor]);
+
   const handleEventNew = (
     type: BallEvent["type"],
     value: number,
@@ -1698,6 +1921,7 @@ const CricketScorer: React.FC = () => {
     const lastEvent = events[events.length - 1];
 
     if (!lastEvent) return;
+    setPendingShot(null);
     const isExtra = ["wide", "no-ball", "no-ball-extra", "penalty"].includes(
       lastEvent.type,
     );
@@ -1801,6 +2025,7 @@ const CricketScorer: React.FC = () => {
   }) => {
     if (!preserveSuperOverContext) {
       clearSuperOverContext();
+      superOverBroadcastRef.current = null;
     }
     setScore(0);
     setWickets(0);
@@ -1876,7 +2101,12 @@ const CricketScorer: React.FC = () => {
       // battingTeam/bowlingTeam are all fully derivable on the receiving end
       // (see utils/scoreStateWire.ts), so re-sending them on every single
       // ball would just be duplicate bytes.
-      const payload = { ...encodeScoreStateForWire(data), gameId };
+      const superOverContext = superOverBroadcastRef.current;
+      const payload = {
+        ...encodeScoreStateForWire(data),
+        ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
+        gameId,
+      };
       const serialized = JSON.stringify(payload);
       if (serialized === lastLiveBroadcastRef.current) return;
       lastLiveBroadcastRef.current = serialized;
@@ -1913,6 +2143,8 @@ const CricketScorer: React.FC = () => {
       snapshot.activePlayers ?? { striker: "", nonStriker: "", bowler: "" },
     );
     setBowlerPick(snapshot.bowlerPick ?? 0);
+    setShotTracking(!!snapshot.shotTracking);
+    setBallType(snapshot.ballType);
     lastAutoSavedOverRef.current = `${snapshot.targetScore ? 2 : 1}-${
       snapshot.currentOver ?? 0
     }`;
@@ -2447,8 +2679,14 @@ const CricketScorer: React.FC = () => {
             playerRosterEnabled,
             newMatchLengthMode,
             newTotalBalls,
+            newShotTracking,
+            newBallType,
           ) => {
+            setBallType(newBallType);
             setTeams([team1, team2]);
+            setShotTracking(!!newShotTracking);
+            setPendingShot(null);
+            setLeftHandedBatters({});
             const roster = {
               [team1]: team1Players,
               [team2]: team2Players,
@@ -2509,6 +2747,7 @@ const CricketScorer: React.FC = () => {
     kind: OverlaySceneKind;
     seconds: number;
     next?: OverlayNextMatch;
+    player?: { name: string; team: string };
   }) => {
     if (!gameId) return;
     webSocketService.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId, ...scene });
@@ -2622,6 +2861,15 @@ const CricketScorer: React.FC = () => {
           onChangeBowler={
             canChangeBowler ? () => setChangeBowlerOpen(true) : undefined
           }
+          shotTracking={shotTracking}
+          onToggleShotTracking={
+            targetOvers > 0 && !winningTeam
+              ? () => {
+                  setShotTracking((prev) => !prev);
+                  setPendingShot(null);
+                }
+              : undefined
+          }
           onEndInning={
             targetOvers > 0 && !targetScore
               ? () => {
@@ -2643,6 +2891,64 @@ const CricketScorer: React.FC = () => {
             navigate("/");
           }}
         />
+        {pendingShot && shotTracking && (
+          <ShotDirectionPicker
+            open
+            batter={pendingShot.batter}
+            runs={pendingShot.runs}
+            leftHanded={pickerHand.leftHanded}
+            handFromProfile={pickerHand.source === "profile"}
+            onLeftHandedChange={(lh) => {
+              const batter = pendingShot.batter;
+              if (batter) setLeftHandedBatters((prev) => ({ ...prev, [batter]: lh }));
+            }}
+            onPick={(shot) => {
+              recordShot(pendingShot.event, pendingShot.team, shot);
+              setPendingShot(null);
+            }}
+            onSkip={() => setPendingShot(null)}
+            onStopTracking={() => {
+              setShotTracking(false);
+              setPendingShot(null);
+            }}
+          />
+        )}
+        <PlayerSheet
+          target={sheetTarget}
+          onClose={() => setSheetTarget(null)}
+          snapshot={{ teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode }}
+          ballsPerOver={ballsPerOver}
+          preview={sheetTarget ? previewOf(sheetTarget.team, sheetTarget.name) : undefined}
+          hideProfileLink
+        />
+        {editingShot && (
+          <ShotDirectionPicker
+            open
+            batter={editingShot.event.striker}
+            runs={editingShot.event.value}
+            context={t("Over {{over}}, ball {{ball}}", { over: editingShot.over + 1, ball: editingShot.ball })}
+            initialShot={editingShot.event.shot ?? null}
+            leftHanded={editingHand.leftHanded}
+            handFromProfile={editingHand.source === "profile"}
+            onLeftHandedChange={(lh) => {
+              const batter = editingShot.event.striker;
+              if (batter) setLeftHandedBatters((prev) => ({ ...prev, [batter]: lh }));
+            }}
+            onPick={(shot) => {
+              recordShot(editingShot.event, editingShot.team, shot);
+              setEditingShot(null);
+            }}
+            onClear={
+              editingShot.event.shot
+                ? () => {
+                    recordShot(editingShot.event, editingShot.team, null);
+                    setEditingShot(null);
+                  }
+                : undefined
+            }
+            onSkip={() => setEditingShot(null)}
+          />
+        )}
         {isChangeOversModalOpen && canChangeOvers && (
           <ChangeOversModal
             open
@@ -2679,6 +2985,34 @@ const CricketScorer: React.FC = () => {
           currentPartnership={currentPartnership}
           onEditBatters={canChangeBatters ? () => setChangeBattersOpen(true) : undefined}
           onEditBowler={canChangeBowler ? () => setChangeBowlerOpen(true) : undefined}
+          onPlayerClick={
+            hasRosteredMode
+              ? (name, role) => setSheetTarget({ name, team: role === "batter" ? battingTeam : bowlingTeam })
+              : undefined
+          }
+          previewSlot={
+            hasRosteredMode && !winningTeam ? (
+              <NewPlayerPreview
+                battingTeam={battingTeam}
+                bowlingTeam={bowlingTeam}
+                striker={activePlayers.striker}
+                nonStriker={activePlayers.nonStriker}
+                bowler={activePlayers.bowler}
+                inningsEvents={Object.values(mergedEventsByTeam[battingTeam] ?? {}).flat()}
+                lookup={previewOf}
+                compact
+              />
+            ) : null
+          }
+          shotTracking={shotTracking}
+          onToggleShotTracking={
+            hasRosteredMode && targetOvers > 0 && !winningTeam
+              ? () => {
+                  setShotTracking((prev) => !prev);
+                  setPendingShot(null);
+                }
+              : undefined
+          }
           handleEventNew={handleEventNew}
           undoLastEvent={undoLastEvent}
         />
@@ -2717,6 +3051,17 @@ const CricketScorer: React.FC = () => {
                 setPlayerPreferencesTrigger(0);
                 onClosePlayerScorecardModal();
               }}
+              footer={
+                <MatchCentre
+                  teams={teams}
+                  recentEventsByTeams={mergedEventsByTeam}
+                  targetScore={targetScore}
+                  totalBalls={totalBalls || targetOvers * ballsPerOver}
+                  ballsPerOver={ballsPerOver}
+                  playerRosterByTeam={playerRosterByTeam}
+                  winningTeam={winningTeam}
+                />
+              }
             />
             <OpeningPlayersModal
               open={isOpenOpeningPlayersModal}
@@ -2906,9 +3251,22 @@ const CricketScorer: React.FC = () => {
           onCloseMatchWinnerModal={onCloseMatchWinnerModal}
           setTeamNameModalOpen={setTeamNameModalOpen}
           isOpenHistoryModal={isOpenHistoryModal}
+          onEditShot={
+            hasRosteredMode && !winningTeam
+              ? (team, over, index, event) => {
+                  const ball =
+                    (mergedEventsByTeam[team]?.[over] ?? [])
+                      .slice(0, index + 1)
+                      .filter((e) => !["wide", "no-ball", "no-ball-extra", "penalty"].includes(e.type) && e.extra_type !== "no-ball-extra").length ||
+                    index + 1;
+                  setEditingShot({ event, team, over, ball });
+                }
+              : undefined
+          }
           onCloseHistoryModal={onCloseHistoryModal}
           recentEventsByTeams={recentEventsByTeams}
           winningResultText={winningResultText}
+          playerOfTheMatch={playerOfTheMatch}
           onFinalizeMatch={async (winner) => {
             const snapshot = getMatchSnapshot();
 
@@ -2926,6 +3284,10 @@ const CricketScorer: React.FC = () => {
                   toSuperOverPhase(snapshot, "Tied"),
                 ];
               }
+              superOverBroadcastRef.current = {
+                regulation: regulationSnapshotRef.current,
+                completed: [...tiedSuperOversRef.current],
+              };
               setIsTieBreakerActive(true);
               return undefined;
             }
@@ -3062,6 +3424,12 @@ const CricketScorer: React.FC = () => {
           open={streamControlsOpen}
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
+          squads={teams.slice(0, 2).map((team) => ({ team, players: playerRosterByTeam[team] ?? [] }))}
+          onField={[
+            ...(activePlayers.striker ? [{ team: battingTeam, name: activePlayers.striker }] : []),
+            ...(activePlayers.nonStriker ? [{ team: battingTeam, name: activePlayers.nonStriker }] : []),
+            ...(activePlayers.bowler ? [{ team: bowlingTeam, name: activePlayers.bowler }] : []),
+          ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
           onGetOverlayLink={() => {
             setStreamControlsOpen(false);

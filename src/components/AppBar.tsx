@@ -15,6 +15,7 @@ import {
   Leaderboard,
   Settings,
   TimerRounded,
+  TrackChangesRounded,
   // SportsCricket,
   // FiberManualRecord,
   DownloadRounded,
@@ -168,6 +169,8 @@ export default function AppBar({
   onChangeOvers,
   onChangeBatters,
   onChangeBowler,
+  shotTracking = false,
+  onToggleShotTracking,
   onEndGame,
   confirmBeforeLeave = false,
   onLeaveGame,
@@ -190,6 +193,9 @@ export default function AppBar({
   onChangeBatters?: () => void;
   /** In-game: change the bowler (wrong pick, or can't finish the over). */
   onChangeBowler?: () => void;
+  /** In-game: whether shot directions (wagon wheel) are being recorded. */
+  shotTracking?: boolean;
+  onToggleShotTracking?: () => void;
   onEndGame?: () => void;
   /** True while a match is being scored: leaving the page would lose it,
    *  so any AppBar navigation asks first. */
@@ -993,6 +999,18 @@ export default function AppBar({
                       <TimerRounded sx={{ mr: 1 }} /> {t("Change Overs")}
                     </MenuItem>
                   )}
+                  {onToggleShotTracking && (
+                    <MenuItem
+                      data-ga-click={shotTracking ? "shot_tracking_off_menu" : "shot_tracking_on_menu"}
+                      onClick={() => {
+                        handleMenuClose();
+                        onToggleShotTracking();
+                      }}
+                    >
+                      <TrackChangesRounded sx={{ mr: 1 }} />{" "}
+                      {shotTracking ? t("Stop tracking shots") : t("Track shot directions")}
+                    </MenuItem>
+                  )}
                   {onEndInning && (
                     <MenuItem
                       data-ga-click="end_inning_menu"
@@ -1325,6 +1343,19 @@ export default function AppBar({
                       onClick={onChangeOvers}
                     >
                       <TimerRounded fontSize="large" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {onToggleShotTracking && (
+                  <Tooltip title={shotTracking ? t("Stop tracking shots") : t("Track shot directions")}>
+                    <IconButton
+                      data-ga-click={shotTracking ? "shot_tracking_off" : "shot_tracking_on"}
+                      aria-label="toggle-shot-tracking"
+                      aria-pressed={shotTracking}
+                      sx={{ color: shotTracking ? "#F1D68A" : "white" }}
+                      onClick={onToggleShotTracking}
+                    >
+                      <TrackChangesRounded fontSize="large" />
                     </IconButton>
                   </Tooltip>
                 )}

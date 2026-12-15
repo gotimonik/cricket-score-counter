@@ -227,6 +227,44 @@ describe("cards", () => {
     expect(screen.getByText("Result")).toBeInTheDocument();
   });
 
+  test("player card: photo, today's figures and career from the squad previews", async () => {
+    global.fetch = jest.fn(async (url: RequestInfo | URL) => ({
+      ok: true,
+      json: async () =>
+        String(url).includes("/overlay-key/check")
+          ? { valid: true }
+          : String(url).includes("/squad-previews")
+            ? {
+                previews: {
+                  Tigers: {
+                    Rohit: {
+                      playerId: "p1",
+                      name: "Rohit",
+                      avatarUrl: "/api/v1/players/p1/avatar?v=2",
+                      battingStyle: "Right-hand bat",
+                      bowlingStyle: "",
+                      matches: 31,
+                      batting: { innings: 30, runs: 1022, average: 39.3, strikeRate: 151.2, highest: "104*", last: "48 (27)", usualDismissal: { type: "caught", pct: 55 }, favouriteZone: null },
+                      bowling: null,
+                    },
+                  },
+                },
+              }
+            : {},
+    })) as unknown as typeof fetch;
+    render(<StreamOverlay />);
+    push(live);
+    scene({ kind: "player", remainingMs: 20000, player: { name: "Rohit", team: "Tigers" } });
+    expect(screen.getByText("Player profile")).toBeInTheDocument();
+    expect(screen.getByText("Rohit")).toBeInTheDocument();
+    expect(await screen.findByText("1022")).toBeInTheDocument();
+    expect(screen.getByText("Tigers · Right-hand bat")).toBeInTheDocument();
+    expect(screen.getByText("104*")).toBeInTheDocument();
+    expect(screen.getByText(/Last innings 48 \(27\)/)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/players/squad-previews?code=ABC123&team=Tigers&team=Lions"));
+    expect(screen.getByRole("img", { hidden: true })).toHaveAttribute("src", expect.stringContaining("/api/v1/players/p1/avatar?v=2"));
+  });
+
   test("scorer's cards show for their time, and 'hide' goes back to the bar", () => {
     jest.useFakeTimers();
     render(<StreamOverlay />);

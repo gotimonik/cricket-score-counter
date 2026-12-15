@@ -9,6 +9,9 @@ import {
   ShowChartRounded,
   TimelineRounded,
   WorkspacePremiumRounded,
+  PaletteRounded,
+  QueryStatsRounded,
+  TrackChangesRounded,
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
@@ -32,6 +35,9 @@ const PLANNED = [
   { icon: <ShowChartRounded />, title: "Form charts", body: "Runs and wickets from your last 10 innings, to see how you're trending." },
   { icon: <EmojiEventsRounded />, title: "Tournament records", body: "Best innings, best bowling and biggest partnerships for every tournament." },
   { icon: <TimelineRounded />, title: "Advanced stats", body: "Averages, strike rates, economy, dot balls and fifties for every player." },
+  { icon: <TrackChangesRounded />, title: "Career wagon wheel", body: "Every scoring shot on one ground, with runs by fielding zone and off side vs leg side." },
+  { icon: <QueryStatsRounded />, title: "Pro insights", body: "Powerplay, middle and death overs, batting first vs chasing, matchups against bowlers and batters, form, strengths and weaknesses." },
+  { icon: <PaletteRounded />, title: "App themes", body: "Choose the colours of the app from eight themes." },
 ];
 
 const FAQ = [

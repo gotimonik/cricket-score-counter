@@ -1,8 +1,8 @@
+import type { TournamentVisibility } from "../components/privacy/VisibilityPicker";
+import type { InningsStats } from "../utils/matchStats";
 import AuthService from "./AuthService";
 import type { PublicPlayer } from "./PlayerAccountService";
 import type { TournamentPlayerStatsResponse } from "./PlayerStatsService";
-import type { TournamentVisibility } from "../components/privacy/VisibilityPicker";
-import type { InningsStats } from "../utils/matchStats";
 
 // Login-free discovery endpoints. A logged-in user's token is still sent, so
 // organizers and squad players can open their private tournaments here too.
@@ -95,6 +95,90 @@ export interface PublicScorecardResponse {
   innings: Array<Omit<InningsStats, "overs"> & { oversText: string }>;
 }
 
+export type LeaderboardKind =
+  | "mvp"
+  | "runs"
+  | "wickets"
+  | "sixes"
+  | "highestScore"
+  | "bestBowling"
+  | "strikeRate"
+  | "economy"
+  | "catches";
+
+export interface LeaderboardRow {
+  rank: number;
+  player: PublicPlayer;
+  matches: number;
+  value: number;
+  display: string;
+  detail: string;
+}
+
+export interface TeamInsightsResponse {
+  team: string;
+  matches: number;
+  sources: { thisTournament: number; otherTournaments: number };
+  won: number;
+  lost: number;
+  noResult: number;
+  winPct: number | null;
+  form: Array<"W" | "L" | "T">;
+  toss: { won: number; bat: number; bowl: number; winsAfterToss: number; winPctAfterToss: number | null };
+  battingFirst: { matches: number; won: number; avgScore: number | null };
+  chasing: { matches: number; won: number; avgScore: number | null };
+  avgConceded: number | null;
+  highest: { runs: number; against: string; tournament: string } | null;
+  lowest: { runs: number; against: string; tournament: string } | null;
+  phases: {
+    batting: { powerplay: number | null; middle: number | null; death: number | null };
+    bowling: { powerplay: number | null; middle: number | null; death: number | null };
+  };
+  topBatters: Array<{ name: string; runs: number; innings: number; strikeRate: number | null }>;
+  topBowlers: Array<{ name: string; wickets: number; economy: number }>;
+  notes: Array<{ kind: "strength" | "weakness" | "info"; text: string }>;
+}
+
+export interface GroundInsightsResponse {
+  location: string;
+  mapUrl: string;
+  tournaments: number;
+  matches: number;
+  avgFirstInnings: number | null;
+  avgSecondInnings: number | null;
+  avgFirstInningsRate: number | null;
+  batFirstWins: number;
+  chaseWins: number;
+  ties: number;
+  toss: { decided: number; winnerWon: number; winnerWonPct: number | null; choseBat: number; choseBowl: number };
+  highestTotals: Array<{ runs: number; wickets: number; team: string; against: string; tournament: string }>;
+  lowestDefended: { runs: number; team: string; against: string; tournament: string } | null;
+  notes: string[];
+}
+
+export type TeamBoardKind = "teamWins" | "teamWinPct" | "teamHighest";
+
+export interface TeamBoardRow {
+  rank: number;
+  team: string;
+  matches: number;
+  value: number;
+  display: string;
+  detail: string;
+}
+
+export interface LeaderboardsResponse {
+  /** Team boards (absent from older servers). */
+  teamBoards?: Record<TeamBoardKind, TeamBoardRow[]>;
+  minTeamMatches?: number;
+  period: string;
+  city: string;
+  updatedAt: string;
+  minBallsForRates: number;
+  cities: string[];
+  boards: Record<LeaderboardKind, LeaderboardRow[]>;
+}
+
 const qs = (params: Record<string, string | number | undefined>) => {
   const parts = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== "")
@@ -139,8 +223,8 @@ export const tournamentWhen = (t: { startDate: string; endDate: string }, now = 
   return "live";
 };
 
-/** Explore shows the latest 10 players or tournaments, then "Show more". */
-export const EXPLORE_PAGE_SIZE = 10;
+/** Explore shows the latest 12 players or tournaments, then "Show more". */
+export const EXPLORE_PAGE_SIZE = 12;
 
 export const ExploreService = {
   players: (q = "", page = 1) =>
@@ -158,6 +242,19 @@ export const ExploreService = {
   /** Counts only: registered players, and unclaimed records matching a name (q ≥ 3 chars). */
   playersWaiting: (q = "") =>
     AuthService.request<{ registered: number; matches: number }>(`/explore/players/waiting${qs({ q })}`, { method: "GET" }),
+  /** period: "all", "week", "month" or a year; city: exact city name, or "" for all. */
+  leaderboards: (period = "all", city = "") =>
+    AuthService.request<LeaderboardsResponse>(
+      `/explore/leaderboards${qs({ period: period === "all" ? undefined : period, city })}`,
+      { method: "GET" },
+    ),
+  teamInsights: (tournamentId: string, teamId: string) =>
+    AuthService.request<TeamInsightsResponse>(
+      `/explore/tournaments/${encodeURIComponent(tournamentId)}/teams/${encodeURIComponent(teamId)}/insights`,
+      { method: "GET" },
+    ),
+  groundInsights: (tournamentId: string) =>
+    AuthService.request<GroundInsightsResponse>(`/explore/grounds/insights${qs({ tournamentId })}`, { method: "GET" }),
   live: (limit?: number) =>
     AuthService.request<{ matches: LiveMatchSummary[]; count: number }>(`/explore/live${qs({ limit })}`, {
       method: "GET",

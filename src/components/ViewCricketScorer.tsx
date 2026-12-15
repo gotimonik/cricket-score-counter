@@ -2,12 +2,10 @@
 
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, ButtonBase, Collapse, Snackbar, Typography } from "@mui/material";
+import { Box, Button, Snackbar, Tab, Tabs, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
-  ExpandMoreRounded,
   HomeRounded,
-  TableChartRounded,
   ReplayRounded,
   SensorsRounded,
   WifiOffRounded,
@@ -41,19 +39,46 @@ import MetaHelmet from "./MetaHelmet";
 import PlayerScorecardModal from "../modals/PlayerScorecardModal";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
 import InningsSnapshot from "./live/InningsSnapshot";
+import MatchCentre from "./live/MatchCentre";
+import NewPlayerPreview from "./preview/NewPlayerPreview";
+import PlayerSheet, { type PlayerSheetTarget } from "./preview/PlayerSheet";
+import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { useTranslation } from "react-i18next";
 import { statCardBackground } from "../utils/cardSurface";
+import {
+  mergedMatch,
+  phaseToScoreState,
+  splitSuperOvers,
+  superOverLabel,
+  type ScoreStateWithContext,
+} from "../utils/superOverView";
+import SuperOverSummary from "./live/SuperOverSummary";
 
-// Remembered across matches: viewers who like the full scorecard open keep it.
-const SCORECARD_OPEN_KEY = "cricket-viewer-scorecard-open";
-const readScorecardOpen = () => {
-  try {
-    return localStorage.getItem(SCORECARD_OPEN_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
+type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp";
+
+const ScorecardHeading: React.FC<{ children: React.ReactNode; gold?: boolean }> = ({ children, gold }) => (
+  <Typography
+    component="h2"
+    sx={{
+      display: "inline-block",
+      mb: 0.75,
+      px: 1.25,
+      py: 0.3,
+      borderRadius: 99,
+      fontWeight: 900,
+      fontSize: "calc(12.5px * var(--app-font-scale, 1))",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+      color: gold ? BOARD.green : "#fff",
+      background: gold
+        ? `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`
+        : "rgba(255,255,255,0.14)",
+    }}
+  >
+    {children}
+  </Typography>
+);
 
 /** GET /api/v1/live/:code — a tournament match the organizer shared. */
 type PublicLiveMatch = {
@@ -74,7 +99,8 @@ type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
 type LiveStatusPayload = { gameId?: string; status?: LiveStatus; reason?: string };
 
 /** A state right after the scorer pressed "Reset" / started a new match. */
-const isFreshMatchState = (s: Partial<ScoreState>) =>
+const isFreshMatchState = (s: Partial<ScoreStateWithContext>) =>
+  !s.superOverContext &&
   !s.score &&
   !s.wickets &&
   !s.currentOver &&
@@ -107,21 +133,8 @@ const defaultScoreState: ScoreState = {
 
 const ViewCricketScorer: React.FC = () => {
   const { t } = useTranslation();
-  // Read after mount so the prerendered HTML and first render match.
-  const [scorecardOpen, setScorecardOpen] = useState(false);
-  useEffect(() => {
-    setScorecardOpen(readScorecardOpen());
-  }, []);
-  const toggleScorecard = () => {
-    setScorecardOpen((open) => {
-      try {
-        localStorage.setItem(SCORECARD_OPEN_KEY, String(!open));
-      } catch {
-        // storage blocked: the toggle still works for this visit
-      }
-      return !open;
-    });
-  };
+  // The page is split into tabs so it doesn't grow into one long scroll.
+  const [viewTab, setViewTab] = useState<ViewerTab>("live");
   const sectionGap = { xs: 1.5, sm: 2 };
   const location = useLocation();
   // Created per component instance (not at module scope) so the app's
@@ -136,7 +149,11 @@ const ViewCricketScorer: React.FC = () => {
     };
   }, [webSocketService]);
   const [isLoading, setIsLoading] = useState(webSocketService.isLoading());
-  const [scoreState, setScoreState] = useState<ScoreState>(defaultScoreState);
+  const [rawScoreState, setScoreState] = useState<ScoreStateWithContext>(defaultScoreState);
+  // A tied match: what the score bar shows now (the super over once one is
+  // under way), the regulation match, and every super over.
+  const phaseView = useMemo(() => splitSuperOvers(rawScoreState), [rawScoreState]);
+  const scoreState = phaseView.current;
 
   const { gameId: rawGameId } = useParams();
   const navigate = useNavigate();
@@ -428,6 +445,29 @@ const ViewCricketScorer: React.FC = () => {
     totalBalls > 0 && ballsBowledThisInnings >= totalBalls;
   const battingTeam = targetScore ? teams[1] : teams[0];
   const bowlingTeam = targetScore ? teams[0] : teams[1];
+  const hasPlayerRoster = Object.values(playerRosterByTeam ?? {}).some((list) => (list ?? []).length > 0);
+  // The regulation match (the whole match unless it went to a super over).
+  const reg = phaseView.regulation ?? scoreState;
+  const regBallsPerOver = getBallsPerOver(reg.matchLengthMode);
+  const regTotalBalls = reg.totalBalls || (reg.targetOvers ?? 0) * regBallsPerOver;
+  const regRoster = reg.playerRosterByTeam ?? {};
+  // Ball-by-ball commentary exists once the first innings has a ball.
+  const hasCommentary = Object.values(reg.recentEventsByTeams?.[reg.teams?.[0] ?? ""] ?? {}).some(
+    (list) => (list ?? []).length > 0,
+  );
+  const viewerTabs: Array<{ key: ViewerTab; label: string }> = [
+    { key: "live", label: winningTeam ? t("Summary") : t("Live") },
+    { key: "commentary", label: t("Commentary") },
+    ...(hasPlayerRoster ? [{ key: "scorecard" as const, label: t("Scorecard") }] : []),
+    { key: "graphs", label: t("Graphs") },
+    ...(hasPlayerRoster ? [{ key: "mvp" as const, label: t("MVP") }] : []),
+  ];
+  const activeTab: ViewerTab =
+    hasCommentary && viewerTabs.some((tab) => tab.key === viewTab) ? viewTab : "live";
+  // Previews also give the player sheet its profile id and photo, so keep
+  // them after the result too.
+  const previewOf = useSquadPreviews(teams, { enabled: hasPlayerRoster, code: gameId });
+  const [sheetTarget, setSheetTarget] = useState<PlayerSheetTarget | null>(null);
   const currentPartnership = winningTeam
     ? undefined
     : getLivePartnership(
@@ -585,8 +625,8 @@ const ViewCricketScorer: React.FC = () => {
 
   const winningResultText = useMemo(() => {
     if (!winningTeam) return "";
-    return getWinningSummaryFromSnapshot(scoreState, winningTeam).resultText;
-  }, [scoreState, winningTeam]);
+    return getWinningSummaryFromSnapshot(mergedMatch(phaseView), winningTeam).resultText;
+  }, [phaseView, winningTeam]);
 
   // Show the result once per finished match. Once the viewer closes it, it
   // stays closed (it used to reopen immediately, leaving them stuck on it).
@@ -605,11 +645,17 @@ const ViewCricketScorer: React.FC = () => {
     winnerDismissedFor,
   ]);
   const dismissWinner = () => setWinnerDismissedFor(winningTeam || "");
+  const openScorecardTab = () => {
+    setViewTab("scorecard");
+    window.setTimeout(() => {
+      document.getElementById("viewer-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
   const viewFullScorecard = () => {
     dismissWinner();
-    setScorecardOpen(true);
+    setViewTab("scorecard");
     window.setTimeout(() => {
-      document.getElementById("viewer-full-scorecard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("viewer-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 300);
   };
 
@@ -673,7 +719,7 @@ const ViewCricketScorer: React.FC = () => {
       <AppBar
         gameId={gameId}
         onShowHistory={onOpenHistoryModal}
-        onShowPlayerScorecard={onOpenPlayerScorecardModal}
+        onShowPlayerScorecard={hasCommentary && hasPlayerRoster ? openScorecardTab : onOpenPlayerScorecardModal}
         onShare={gameId ? () => setShareOpen(true) : undefined}
       />
       {gameId && (
@@ -843,6 +889,26 @@ const ViewCricketScorer: React.FC = () => {
             )}
           </Box>
         )}
+        {phaseView.regulation && (
+          <Box
+            data-testid="super-over-badge"
+            sx={{
+              mt: { xs: 1.25, sm: 1.75 },
+              px: 1.5,
+              py: 0.4,
+              borderRadius: 99,
+              fontWeight: 900,
+              fontSize: "calc(12px * var(--app-font-scale, 1))",
+              letterSpacing: 0.6,
+              textTransform: "uppercase",
+              color: BOARD.green,
+              background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
+            }}
+          >
+            {t(superOverLabel(phaseView.superOvers.length - 1, phaseView.superOvers.length))} · {t("Match tied")}
+          </Box>
+        )}
         {/* Sticky ScoreDisplay for mobile */}
         <Box
           className="app-view-score-sticky"
@@ -882,6 +948,7 @@ const ViewCricketScorer: React.FC = () => {
             currentNonStriker={currentNonStrikerStats}
             currentBowler={currentBowlerStats}
             partnership={currentPartnership}
+            onPlayerClick={(name, role) => setSheetTarget({ name, team: role === "batter" ? battingTeam : bowlingTeam })}
           />
         </Box>
         {/* Main content scrollable on mobile */}
@@ -937,113 +1004,187 @@ const ViewCricketScorer: React.FC = () => {
               </Box>
             </Box>
           ) : null}
-          <Box
-            sx={{
-              width: "100%",
-              maxWidth: 940,
-              display: "flex",
-              justifyContent: "center",
-              mb: sectionGap,
-            }}
-          >
-            <RecentEvents
-              events={eventsToShow}
-              statusMessage={recentEventsStatusMessage}
-              label={recentEventsLabel}
-            />
-          </Box>
-          <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5 }}>
-            <InningsSnapshot
-              overs={recentEventsByTeams[battingTeam] ?? recentEvents}
-              battingTeam={battingTeam}
-              bowlingTeam={bowlingTeam}
-              ballsPerOver={ballsPerOver}
-              totalBalls={totalBalls || (targetOvers ?? 0) * ballsPerOver}
-              targetScore={targetScore ?? 0}
-              score={score}
-              ballsBowled={ballsBowledThisInnings}
-            />
-          </Box>
-          {activePlayers?.striker && (
-            <Box sx={{ width: "100%", maxWidth: 940, pb: 1.2 }}>
-              {/* The full scorecard is long; keep it folded away by default so
-                  the live score stays the focus, with one tap to open it. */}
-              <ButtonBase
-                onClick={toggleScorecard}
-                aria-expanded={scorecardOpen}
-                aria-controls="viewer-full-scorecard"
-                data-ga-click={scorecardOpen ? "viewer_hide_scorecard" : "viewer_show_scorecard"}
+          {/* New batter / bowler card: its own row under the score (not in
+              the sticky score bar, and full width on wide screens). */}
+          {!winningTeam && (
+            <Box sx={{ width: "100%", maxWidth: 940, mb: sectionGap, "&:empty": { display: "none" } }}>
+              <NewPlayerPreview
+                battingTeam={battingTeam}
+                bowlingTeam={bowlingTeam}
+                striker={activePlayers.striker}
+                nonStriker={activePlayers.nonStriker}
+                bowler={activePlayers.bowler}
+                inningsEvents={Object.values(recentEventsByTeams[battingTeam] ?? {}).flat()}
+                lookup={previewOf}
+              />
+            </Box>
+          )}
+          {/* Tabs keep the page short: the live view, commentary, scorecard, graphs and MVP. */}
+          {hasCommentary && (
+            <Box
+              id="viewer-tabs"
+              sx={{
+                width: "100%",
+                maxWidth: 940,
+                mb: 1.25,
+                borderRadius: 3,
+                background: "rgba(255,255,255,0.08)",
+                border: "1px solid rgba(241,214,138,0.3)",
+                scrollMarginTop: 120,
+              }}
+            >
+              <Tabs
+                value={activeTab}
+                onChange={(_e, v: ViewerTab) => setViewTab(v)}
+                variant="scrollable"
+                scrollButtons={false}
+                aria-label={t("Match sections")}
                 sx={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1.25,
-                  px: { xs: 1.5, sm: 2 },
-                  py: 1.25,
-                  mb: scorecardOpen ? 1.25 : 0,
-                  borderRadius: 3,
-                  textAlign: "left",
-                  color: "#fff",
-                  background: "linear-gradient(160deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.04) 100%)",
-                  border: "1px solid rgba(241,214,138,0.3)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
-                  transition: "border-color 150ms ease, background 150ms ease, margin 200ms ease",
-                  "&:hover, &:focus-visible": {
-                    borderColor: "rgba(241,214,138,0.6)",
-                    background: "linear-gradient(160deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.06) 100%)",
+                  minHeight: 0,
+                  "& .MuiTabs-flexContainer": { justifyContent: { sm: "center" } },
+                  "& .MuiTab-root": {
+                    minHeight: 44,
+                    minWidth: 0,
+                    flex: { xs: "1 0 auto", sm: "0 0 auto" },
+                    px: { xs: 0.75, sm: 2.25 },
+                    fontWeight: 900,
+                    textTransform: "none",
+                    fontSize: { xs: "calc(12.5px * var(--app-font-scale, 1))", sm: "calc(14.5px * var(--app-font-scale, 1))" },
+                    color: "rgba(255,255,255,0.72)",
                   },
-                  "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
+                  "& .MuiTab-root.Mui-selected": { color: "#fff" },
+                  "& .MuiTabs-indicator": { height: 3, borderRadius: 3, background: BOARD.goldLight },
                 }}
               >
-                <Box
-                  sx={{
-                    width: 36,
-                    height: 36,
-                    flex: "none",
-                    borderRadius: "50%",
-                    display: "grid",
-                    placeItems: "center",
-                    color: BOARD.green,
-                    background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
-                    "& svg": { fontSize: 20 },
-                  }}
-                >
-                  <TableChartRounded />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 900, fontSize: "calc(15px * var(--app-font-scale, 1))", lineHeight: 1.2 }}>
-                    {scorecardOpen ? t("Hide full scorecard") : t("Show full scorecard")}
-                  </Typography>
-                  <Typography sx={{ mt: 0.2, fontWeight: 600, color: "rgba(255,255,255,0.7)", fontSize: "calc(12.5px * var(--app-font-scale, 1))" }}>
-                    {t("Batting and bowling for every player")}
-                  </Typography>
-                </Box>
-                <ExpandMoreRounded
-                  sx={{
-                    flex: "none",
-                    color: BOARD.goldLight,
-                    transition: "transform 200ms ease",
-                    transform: scorecardOpen ? "rotate(180deg)" : "none",
-                  }}
+                {viewerTabs.map((tab) => (
+                  <Tab key={tab.key} value={tab.key} label={tab.label} data-ga-click={`viewer_tab_${tab.key}`} />
+                ))}
+              </Tabs>
+            </Box>
+          )}
+
+          {activeTab === "live" && (
+            <>
+              <Box
+                sx={{
+                  width: "100%",
+                  maxWidth: 940,
+                  display: "flex",
+                  justifyContent: "center",
+                  mb: sectionGap,
+                }}
+              >
+                <RecentEvents
+                  events={eventsToShow}
+                  statusMessage={recentEventsStatusMessage}
+                  label={recentEventsLabel}
                 />
-              </ButtonBase>
-              <Collapse in={scorecardOpen} timeout={250} unmountOnExit id="viewer-full-scorecard">
-              <PlayerScorecardPanel
-                teams={teams}
-                targetScore={targetScore}
-                matchLengthMode={matchLengthMode}
-                playerRosterByTeam={playerRosterByTeam}
-                playerScorecardByTeam={playerScorecardByTeam}
-                recentEventsByTeams={recentEventsByTeams}
-                striker={activePlayers.striker}
-                bowler={activePlayers.bowler}
-                editable={false}
-                showHeader
+              </Box>
+              <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5, display: "grid", gap: 1.5 }}>
+                <MatchCentre
+                  view="winbar"
+                  teams={teams}
+                  recentEventsByTeams={recentEventsByTeams}
+                  targetScore={targetScore ?? 0}
+                  totalBalls={totalBalls || (targetOvers ?? 0) * ballsPerOver}
+                  ballsPerOver={ballsPerOver}
+                  playerRosterByTeam={playerRosterByTeam}
+                  winningTeam={winningTeam}
+                />
+                {phaseView.regulation && (
+                  <SuperOverSummary
+                    regulation={phaseView.regulation}
+                    superOvers={phaseView.superOvers}
+                    winningTeam={winningTeam}
+                  />
+                )}
+                <InningsSnapshot
+                  overs={recentEventsByTeams[battingTeam] ?? recentEvents}
+                  battingTeam={battingTeam}
+                  bowlingTeam={bowlingTeam}
+                  ballsPerOver={ballsPerOver}
+                  totalBalls={totalBalls || (targetOvers ?? 0) * ballsPerOver}
+                  targetScore={targetScore ?? 0}
+                  score={score}
+                  ballsBowled={ballsBowledThisInnings}
+                />
+              </Box>
+            </>
+          )}
+
+          {(activeTab === "commentary" || activeTab === "graphs" || activeTab === "mvp") && (
+            <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5, "& > :first-of-type": { mt: 0 } }}>
+              <MatchCentre
+                key={activeTab}
+                view={activeTab}
+                teams={reg.teams}
+                recentEventsByTeams={reg.recentEventsByTeams}
+                targetScore={reg.targetScore ?? 0}
+                totalBalls={regTotalBalls}
+                ballsPerOver={regBallsPerOver}
+                playerRosterByTeam={regRoster}
+                winningTeam={phaseView.regulation ? "Tied" : winningTeam}
+                superOvers={activeTab === "commentary" ? phaseView.superOvers : undefined}
               />
-              </Collapse>
+            </Box>
+          )}
+
+          {activeTab === "scorecard" && (
+            <Box id="viewer-full-scorecard" sx={{ width: "100%", maxWidth: 940, pb: 1.2, display: "grid", gap: 1.5 }}>
+              <Box>
+                {phaseView.regulation && <ScorecardHeading>{t("Match")}</ScorecardHeading>}
+                <PlayerScorecardPanel
+                  teams={reg.teams}
+                  targetScore={reg.targetScore}
+                  matchLengthMode={reg.matchLengthMode}
+                  playerRosterByTeam={regRoster}
+                  playerScorecardByTeam={reg.playerScorecardByTeam ?? {}}
+                  recentEventsByTeams={reg.recentEventsByTeams}
+                  striker={phaseView.regulation ? undefined : activePlayers.striker}
+                  bowler={phaseView.regulation ? undefined : activePlayers.bowler}
+                  editable={false}
+                  showHeader
+                  onPlayerClick={(team, name) => setSheetTarget({ team, name })}
+                />
+              </Box>
+              {phaseView.superOvers.map((phase, i) => {
+                const last = i === phaseView.superOvers.length - 1;
+                const ps = last ? scoreState : phaseToScoreState(phase, phase.winningTeam);
+                return (
+                  <Box key={`so-${i}`}>
+                    <ScorecardHeading gold>{t(superOverLabel(i, phaseView.superOvers.length))}</ScorecardHeading>
+                    <PlayerScorecardPanel
+                      teams={ps.teams}
+                      targetScore={ps.targetScore}
+                      matchLengthMode={ps.matchLengthMode}
+                      playerRosterByTeam={ps.playerRosterByTeam ?? {}}
+                      playerScorecardByTeam={ps.playerScorecardByTeam ?? {}}
+                      recentEventsByTeams={ps.recentEventsByTeams}
+                      striker={last && phaseView.superOverLive ? activePlayers.striker : undefined}
+                      bowler={last && phaseView.superOverLive ? activePlayers.bowler : undefined}
+                      editable={false}
+                      showHeader
+                      onPlayerClick={(team, name) => setSheetTarget({ team, name })}
+                    />
+                  </Box>
+                );
+              })}
             </Box>
           )}
         </Box>
+        <PlayerSheet
+          target={sheetTarget}
+          onClose={() => setSheetTarget(null)}
+          snapshot={{
+            teams: reg.teams,
+            recentEventsByTeams: reg.recentEventsByTeams,
+            playerRosterByTeam: regRoster,
+            winningTeam,
+            matchLengthMode: reg.matchLengthMode,
+          }}
+          ballsPerOver={ballsPerOver}
+          preview={sheetTarget ? previewOf(sheetTarget.team, sheetTarget.name) : undefined}
+        />
         {activePlayers?.striker && (
           <PlayerScorecardModal
             open={isOpenPlayerScorecardModal}
@@ -1071,7 +1212,7 @@ const ViewCricketScorer: React.FC = () => {
             teamName={winningTeam}
             resultText={winningResultText}
             onClose={dismissWinner}
-            onViewScorecard={activePlayers?.striker ? viewFullScorecard : undefined}
+            onViewScorecard={hasPlayerRoster ? viewFullScorecard : undefined}
             onShare={
               gameId
                 ? () => {

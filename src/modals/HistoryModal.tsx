@@ -17,7 +17,7 @@ import AccordionDetails from "@mui/material/AccordionDetails";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import CloseIcon from "@mui/icons-material/Close";
 import { BallEvent } from "../types/cricket";
-import { LooksOneRounded, LooksTwoRounded } from "@mui/icons-material";
+import { LooksOneRounded, LooksTwoRounded, TrackChangesRounded } from "@mui/icons-material";
 import GavelIcon from "@mui/icons-material/Gavel";
 import ParkIcon from "@mui/icons-material/Park";
 import PersonOffIcon from "@mui/icons-material/PersonOff";
@@ -35,7 +35,10 @@ const getWicketIcon = (event: BallEvent) => {
   return <SportsCricketIcon sx={sx} />;
 };
 
-const getRunBadge = (event: BallEvent, idx: number) => {
+/** A scoring shot whose direction the scorer can set from the history. */
+const isScoringShot = (event: BallEvent) => event.type === "run" && event.value > 0;
+
+const getRunBadge = (event: BallEvent, idx: number, onEdit?: () => void) => {
   let background = "#FFFFFF";
   let color = "#000000";
   let content: React.ReactNode;
@@ -120,10 +123,28 @@ const getRunBadge = (event: BallEvent, idx: number) => {
   if (label.length > 5) fontSize = "0.68rem";
   else if (label.length > 3) fontSize = "0.78rem";
 
+  const editable = Boolean(onEdit) && isScoringShot(event);
+  const hasShot = Boolean(event.shot);
   return (
     <Box
       key={idx}
+      {...(editable
+        ? {
+            component: "button" as const,
+            type: "button" as const,
+            onClick: onEdit,
+            "aria-label": hasShot ? `${label} run(s): change shot direction` : `${label} run(s): add shot direction`,
+            "data-ga-click": hasShot ? "history_shot_change" : "history_shot_add",
+          }
+        : {})}
       sx={{
+        position: "relative",
+        border: 0,
+        font: "inherit",
+        cursor: editable ? "pointer" : "default",
+        // Dashed ring: a scoring shot with no direction yet.
+        outline: editable && !hasShot ? "2px dashed #c79a2a" : "none",
+        outlineOffset: 1,
         width: { xs: 34, sm: 38, md: 42 },
         height: { xs: 34, sm: 38, md: 42 },
         p: 0.45,
@@ -141,6 +162,22 @@ const getRunBadge = (event: BallEvent, idx: number) => {
       }}
     >
       {content}
+      {hasShot && (
+        <Box
+          component="span"
+          aria-hidden
+          sx={{
+            position: "absolute",
+            right: -2,
+            top: -2,
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            background: "#D9B45A",
+            border: "2px solid #fff",
+          }}
+        />
+      )}
     </Box>
   );
 };
@@ -151,6 +188,7 @@ const OverAccordion = ({
   inningsRuns,
   inningsWickets,
   isLatest,
+  onEditShot,
   t,
 }: {
   over: number;
@@ -158,6 +196,7 @@ const OverAccordion = ({
   inningsRuns: number;
   inningsWickets: number;
   isLatest: boolean;
+  onEditShot?: (index: number, event: BallEvent) => void;
   t: (key: string, options?: Record<string, any>) => string;
 }) => {
   const overBowler = events.find((e) => e.bowler?.trim())?.bowler;
@@ -343,7 +382,9 @@ const OverAccordion = ({
             justifyContent: "flex-start",
           }}
         >
-          {events.map((ev, idx) => getRunBadge(ev, idx))}
+          {events.map((ev, idx) =>
+            getRunBadge(ev, idx, onEditShot ? () => onEditShot(idx, ev) : undefined),
+          )}
         </Box>
       </AccordionDetails>
     </Accordion>
@@ -356,9 +397,12 @@ export default function HistoryModal({
   teams,
   recentEventsByTeams,
   resultText,
+  onEditShot,
 }: {
   open: boolean;
   handleClose: () => void;
+  /** Scorer only: set or change a scoring shot's direction (wagon wheel). */
+  onEditShot?: (team: string, over: number, index: number, event: BallEvent) => void;
   teams: string[];
   recentEventsByTeams: {
     [team: string]: {
@@ -489,6 +533,27 @@ export default function HistoryModal({
       >
         {t("Match History")}
       </DialogTitle>
+
+      {onEditShot ? (
+        <Typography
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 0.75,
+            color: "#5b6976",
+            fontWeight: 700,
+            fontSize: "calc(13px * var(--app-font-scale, 1))",
+            mb: 1,
+            width: "100%",
+            px: { xs: 1.2, sm: 1.6 },
+            boxSizing: "border-box",
+            flexShrink: 0,
+          }}
+        >
+          <TrackChangesRounded sx={{ fontSize: 18, color: "#c79a2a" }} />
+          {t("Tap a scoring ball to set or change its shot direction. Gold dot = direction saved.")}
+        </Typography>
+      ) : null}
 
       {resultText ? (
         <Typography
@@ -622,6 +687,7 @@ export default function HistoryModal({
                 inningsRuns={row.inningsRuns}
                 inningsWickets={row.inningsWickets}
                 isLatest={row.over === arr[arr.length - 1].over}
+                onEditShot={onEditShot ? (i, ev) => onEditShot(teams[0], row.over, i, ev) : undefined}
                 t={t}
               />
             ))}
@@ -636,6 +702,7 @@ export default function HistoryModal({
                 inningsRuns={row.inningsRuns}
                 inningsWickets={row.inningsWickets}
                 isLatest={row.over === arr[arr.length - 1].over}
+                onEditShot={onEditShot ? (i, ev) => onEditShot(teams[1], row.over, i, ev) : undefined}
                 t={t}
               />
             ))}

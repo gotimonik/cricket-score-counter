@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import superOverMatch from "../../utils/__tests__/fixtures/superOverMatch.json";
 import ViewCricketScorer from "../ViewCricketScorer";
 
 // Fake live socket: records mockListeners so the test can push score updates.
@@ -95,4 +96,40 @@ test("casual game codes don't call the tournament API", async () => {
   });
   expect((global as any).fetch).not.toHaveBeenCalled();
   expect(screen.queryByText("Pune Premier League")).not.toBeInTheDocument();
+});
+
+test("a match decided by a super over shows it, split into tabs", async () => {
+  (global as any).fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      match: {
+        ...savedMatch,
+        code: "TBE3E22",
+        status: "completed",
+        team1: { name: "JAYESH ELEVEN", logoUrl: "" },
+        team2: { name: "RAHUL ELEVEN", logoUrl: "" },
+        winnerTeamName: "JAYESH ELEVEN",
+        resultText: "Match tied. JAYESH ELEVEN won the Super Over (JAYESH ELEVEN won by 7 wickets).",
+        snapshot: superOverMatch,
+      },
+    }),
+  });
+  renderAt("TBE3E22");
+  // (The result pop-up is open on top, hence `hidden: true` below.)
+  // Score bar: the super over chase; summary: the tied match and the super over.
+  await waitFor(() => expect(screen.getAllByText("18/0").length).toBeGreaterThan(0));
+  const summary = await screen.findByTestId("super-over-summary");
+  expect(within(summary).getAllByText("140/1").length).toBeGreaterThan(0);
+  expect(within(summary).getByText("13/0")).toBeInTheDocument();
+  expect(within(summary).getByText("Tied")).toBeInTheDocument();
+  expect(within(summary).getByText(/won/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Commentary", hidden: true }));
+  expect(await screen.findByText("Super Over · JAYESH ELEVEN")).toBeInTheDocument();
+  expect(screen.getByText("Super Over · RAHUL ELEVEN")).toBeInTheDocument();
+  expect(screen.queryByTestId("super-over-summary")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Scorecard", hidden: true }));
+  expect(await screen.findByRole("heading", { name: "Super Over", hidden: true })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Match", hidden: true })).toBeInTheDocument();
 });

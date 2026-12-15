@@ -1,0 +1,142 @@
+import React from "react";
+import { Box, Chip, Typography } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import Ground, { placeShot, toSvg } from "./Ground";
+import { SHOT_LEGEND, shotColor } from "./shotColors";
+import {
+  SHOT_ZONES,
+  SHOT_ZONE_LABELS,
+  summarizeShots,
+  type WagonShot,
+} from "../../utils/matchStats";
+
+type Filter = "all" | "singles" | "fours" | "sixes";
+
+const FILTERS: ReadonlyArray<{ key: Filter; label: string; test: (runs: number) => boolean }> = [
+  { key: "all", label: "All", test: () => true },
+  { key: "singles", label: "1s–3s", test: (r) => r < 4 },
+  { key: "fours", label: "4s", test: (r) => r === 4 || r === 5 },
+  { key: "sixes", label: "6s", test: (r) => r >= 6 },
+];
+
+interface WagonWheelProps {
+  shots: WagonShot[];
+  /** Show the zone-by-zone breakdown under the ground. */
+  showZones?: boolean;
+  /** Mixed batters (a team view): hide Off / Leg, which depend on the hand. */
+  mixedBatters?: boolean;
+}
+
+/** Lines from the batter to where each scoring shot went, plus zone totals. */
+const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedBatters = false }) => {
+  const { t } = useTranslation();
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const test = FILTERS.find((f) => f.key === filter)?.test ?? (() => true);
+  const visible = shots.filter((s) => test(s.runs));
+  const summary = React.useMemo(() => summarizeShots(shots, 0), [shots]);
+  const lefties = shots.filter((s) => s.lh).length;
+  const leftHanded = lefties > shots.length / 2;
+  const showSides = !mixedBatters && (lefties === 0 || lefties === shots.length);
+  const maxZoneRuns = Math.max(1, ...SHOT_ZONES.map((z) => summary.zones[z].runs));
+  const sideTotal = summary.offSideRuns + summary.legSideRuns;
+
+  return (
+    <Box>
+      <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", justifyContent: "center", mb: 1 }} data-no-swipe>
+        {FILTERS.map((f) => (
+          <Chip
+            key={f.key}
+            size="small"
+            label={t(f.label)}
+            onClick={() => setFilter(f.key)}
+            data-ga-click={`wagon_filter_${f.key}`}
+            sx={{
+              fontWeight: 800,
+              background: filter === f.key ? "#0F2E25" : "#eef2f0",
+              color: filter === f.key ? "#fff" : "#26343f",
+              "&:hover": { background: filter === f.key ? "#0F2E25" : "#e2e9e5" },
+            }}
+          />
+        ))}
+      </Box>
+      <Box sx={{ maxWidth: 340, mx: "auto" }}>
+        <Ground
+          leftHanded={leftHanded}
+          showSideLabels={showSides}
+          ariaLabel={t("Wagon wheel: {{n}} scoring shots", { n: shots.length })}
+        >
+          {visible
+            .slice()
+            .sort((a, b) => a.runs - b.runs) // boundaries drawn on top
+            .map((s, i) => {
+              const placed = placeShot(s, s.runs);
+              const end = toSvg(placed.x, placed.y);
+              return (
+                <line
+                  key={i}
+                  data-testid="wagon-shot"
+                  x1={0}
+                  y1={0}
+                  x2={end.cx}
+                  y2={end.cy}
+                  stroke={shotColor(s.runs)}
+                  strokeWidth={s.runs >= 4 ? 1.6 : 1.1}
+                  strokeLinecap="round"
+                  opacity={0.92}
+                />
+              );
+            })}
+          <circle r={2.2} fill="#0F2E25" stroke="#fff" strokeWidth={0.8} />
+        </Ground>
+      </Box>
+      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", justifyContent: "center", mt: 0.75 }}>
+        {SHOT_LEGEND.map((item) => (
+          <Box key={item.label} sx={{ display: "flex", alignItems: "center", gap: 0.5, fontSize: "calc(12px * var(--app-font-scale, 1))", color: "#40505e", fontWeight: 700 }}>
+            <Box sx={{ width: 14, height: 4, borderRadius: 2, background: item.color, boxShadow: "0 0 0 1px rgba(15,46,37,0.35)" }} />
+            {t(item.label)}
+          </Box>
+        ))}
+      </Box>
+      {showZones && summary.runs > 0 && (
+        <Box sx={{ mt: 1.25 }}>
+          {showSides && sideTotal > 0 && (
+            <Box sx={{ mb: 1 }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12.5px * var(--app-font-scale, 1))", fontWeight: 800, color: "#26343f" }}>
+                <span>{t("Off side")} {Math.round((summary.offSideRuns / sideTotal) * 100)}%</span>
+                <span>{t("Leg side")} {Math.round((summary.legSideRuns / sideTotal) * 100)}%</span>
+              </Box>
+              <Box sx={{ display: "flex", height: 8, borderRadius: 99, overflow: "hidden", mt: 0.4, gap: "2px" }}>
+                <Box sx={{ flex: summary.offSideRuns || 0.001, background: "var(--app-accent-start, #43cea2)" }} />
+                <Box sx={{ flex: summary.legSideRuns || 0.001, background: "var(--app-accent-end, #185a9d)" }} />
+              </Box>
+            </Box>
+          )}
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 2, rowGap: 0.6 }}>
+            {SHOT_ZONES.map((zone) => {
+              const z = summary.zones[zone];
+              return (
+                <Box key={zone}>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12.5px * var(--app-font-scale, 1))", color: "#26343f" }}>
+                    <Box component="span" sx={{ fontWeight: 700 }}>{t(SHOT_ZONE_LABELS[zone])}</Box>
+                    <Box component="span" sx={{ fontWeight: 800 }}>
+                      {z.runs}
+                      <Box component="span" sx={{ fontWeight: 600, opacity: 0.65 }}> ({z.shots})</Box>
+                    </Box>
+                  </Box>
+                  <Box sx={{ height: 5, borderRadius: 99, background: "#e6ecf2", mt: 0.25 }}>
+                    <Box sx={{ width: `${(z.runs / maxZoneRuns) * 100}%`, height: "100%", borderRadius: 99, background: "var(--app-accent-end, #185a9d)" }} />
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+          <Typography sx={{ mt: 0.75, fontSize: "calc(11.5px * var(--app-font-scale, 1))", color: "#5b6976", fontWeight: 600 }}>
+            {t("Runs (scoring shots) by zone. Zones are from the batter's side, so left-handers are mirrored.")}
+          </Typography>
+        </Box>
+      )}
+    </Box>
+  );
+};
+
+export default WagonWheel;

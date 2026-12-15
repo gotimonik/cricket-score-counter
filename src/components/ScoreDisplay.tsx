@@ -82,6 +82,8 @@ interface ScoreDisplayProps {
   onEditBatters?: () => void;
   /** Opens "Change bowler". */
   onEditBowler?: () => void;
+  /** Tap a batter's or the bowler's name (e.g. to open their player sheet). */
+  onPlayerClick?: (name: string, role: "batter" | "bowler") => void;
 }
 
 const sr = (runs: number, balls: number) => (balls > 0 ? ((runs * 100) / balls).toFixed(1) : "0.0");
@@ -132,6 +134,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   currentBowler,
   resultText,
   partnership,
+  onPlayerClick,
 }) => {
   const { t } = useTranslation();
   const isBallsMode = matchLengthMode === "balls";
@@ -327,8 +330,10 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                             }}
                           />
                           <Box
-                            component="span"
+                            component={onPlayerClick ? "button" : "span"}
+                            {...(onPlayerClick ? { type: "button", onClick: () => onPlayerClick(b.name, "batter") } : {})}
                             sx={{
+                              ...(onPlayerClick ? { cursor: "pointer", background: "none", border: 0, p: 0, m: 0, font: "inherit", textAlign: "left", textDecoration: "underline dotted", textUnderlineOffset: "3px", maxWidth: "100%" } : {}),
                               fontWeight: onStrike ? 900 : 700,
                               color: "var(--app-accent-text, #185a9d)",
                               fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
@@ -373,8 +378,10 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                   <tr>
                     <td>
                       <Box
-                        component="span"
+                        component={onPlayerClick ? "button" : "span"}
+                        {...(onPlayerClick && currentBowler ? { type: "button", onClick: () => onPlayerClick(currentBowler.name, "bowler") } : {})}
                         sx={{
+                          ...(onPlayerClick ? { cursor: "pointer", background: "none", border: 0, p: 0, m: 0, font: "inherit", textAlign: "left", textDecoration: "underline dotted", textUnderlineOffset: "3px", maxWidth: "100%" } : {}),
                           display: "block",
                           pl: "13px",
                           fontWeight: 800,

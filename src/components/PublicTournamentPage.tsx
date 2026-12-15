@@ -24,9 +24,12 @@ import {
   EmojiEventsRounded,
   CloseRounded,
   LockRounded,
+  InsightsRounded,
 } from "@mui/icons-material";
 import TournamentHero from "./tournament/TournamentHero";
 import VenueMapCard from "./tournament/VenueMapCard";
+import GroundInsightsCard from "./insights/GroundInsightsCard";
+import TeamInsightsDialog from "./insights/TeamInsightsDialog";
 import LiveMatchCard from "./live/LiveMatchCard";
 import AppBar from "./AppBar";
 import { HeroSkeleton, ListSkeleton, SkeletonGroup } from "./ui/Skeletons";
@@ -38,6 +41,7 @@ import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
 import { buildRoundRobinSchedule, fixtureKey } from "../utils/fixtureSchedule";
 import { buildPlayoffPlan, isPlayoffMatch, playoffLabel } from "../utils/playoffs";
+import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import ExploreService, { type PublicScorecardResponse, type PublicTournamentResponse } from "../services/ExploreService";
 import { APP_URL } from "../utils/constant";
 import { formatOvers } from "../utils/matchStats";
@@ -281,6 +285,9 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
                     </Box>
                   )}
                 </Box>
+                <Box sx={{ px: { xs: 1, sm: 0 } }}>
+                  <InningsWagonWheel batting={inn.batting} />
+                </Box>
               </Box>
               );
             })}
@@ -298,6 +305,7 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
  */
 const PublicTournamentPage: React.FC = () => {
   const { tournamentId = "" } = useParams();
+  const [insightsTeam, setInsightsTeam] = React.useState<{ id: string; name: string } | null>(null);
   const navigate = useNavigate();
   const [data, setData] = React.useState<PublicTournamentResponse | null>(null);
   const [error, setError] = React.useState("");
@@ -486,6 +494,7 @@ const PublicTournamentPage: React.FC = () => {
               )}
 
               <VenueMapCard location={t.location} mapUrl={t.mapUrl} />
+              {t.location && <GroundInsightsCard tournamentId={tournamentId} />}
 
               <Tabs
                 value={tab}
@@ -768,10 +777,19 @@ const PublicTournamentPage: React.FC = () => {
                         <Avatar src={resolveApiMediaUrl(team.logoUrl) || undefined} sx={{ width: 34, height: 34, fontWeight: 900 }}>
                           {team.name[0]}
                         </Avatar>
-                        <Box>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography sx={{ fontWeight: 900, color: ink }}>{team.name}</Typography>
                           {team.captainName && <Typography sx={{ color: muted, fontSize: 12.5, fontWeight: 600 }}>Captain: {team.captainName}</Typography>}
                         </Box>
+                        <Button
+                          size="small"
+                          startIcon={<InsightsRounded />}
+                          onClick={() => setInsightsTeam({ id: team.id, name: team.name })}
+                          data-ga-click="team_insights_open"
+                          sx={{ flex: "none", fontWeight: 900, textTransform: "none", borderRadius: 99, color: "#0F2E25", border: "1px solid #D9B45A", background: "#fffaf0", px: 1.25 }}
+                        >
+                          Insights
+                        </Button>
                       </Stack>
                       {team.players.length === 0 ? (
                         <Typography sx={{ color: muted, fontSize: 13, fontWeight: 600 }}>No squad listed.</Typography>
@@ -823,6 +841,7 @@ const PublicTournamentPage: React.FC = () => {
           }
         />
       )}
+      <TeamInsightsDialog tournamentId={tournamentId} team={insightsTeam} onClose={() => setInsightsTeam(null)} />
     </>
   );
 };

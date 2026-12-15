@@ -19,6 +19,7 @@ import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
 import AuthService from "../services/AuthService";
+import ProThemePicker from "./profile/ProThemePicker";
 import DeleteAccountSection from "./DeleteAccountSection";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 
@@ -430,6 +431,8 @@ const AccountSettingsPage: React.FC = () => {
                 </Stack>
               </Paper>
             )}
+
+            <ProThemePicker />
 
             <DeleteAccountSection
               hasPassword={hasPassword}

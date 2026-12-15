@@ -10,17 +10,19 @@ import {
   Tab,
   Tabs,
   Typography,
+  Chip,
 } from "@mui/material";
 import {
   LockRounded,
   ShowChartRounded,
   SportsCricketRounded,
+  CompareArrowsRounded,
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import { CardSkeleton, HeroSkeleton, SkeletonGroup } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
-import PlayerStatsService, { type PlayerCareerResponse } from "../services/PlayerStatsService";
+import PlayerStatsService, { type BallKind, type CareerFilters, type LengthKind, type PlayerCareerResponse } from "../services/PlayerStatsService";
 import { formatOvers, type CareerStats } from "../utils/matchStats";
 import { isPremiumFeatureUnlocked } from "../utils/premium";
 import { startAs } from "../utils/playerOnboarding";
@@ -36,6 +38,8 @@ import useUrlTab from "../hooks/useUrlTab";
 import useCenterSelectedTab from "../hooks/useCenterSelectedTab";
 import AchievementsSection from "./profile/AchievementsSection";
 import AnalysisSection from "./profile/AnalysisSection";
+import CareerWagonSection from "./profile/CareerWagonSection";
+import ProInsightsSection from "./profile/ProInsightsSection";
 import HeadToHeadSection from "./profile/HeadToHeadSection";
 import HighlightsSection from "./profile/HighlightsSection";
 import ProfileHero from "./profile/ProfileHero";
@@ -106,6 +110,57 @@ const LockedCard: React.FC<{ title: string }> = ({ title }) => (
   </Paper>
 );
 
+const BALL_LABELS: Record<BallKind, string> = { tennis: "Tennis ball", leather: "Leather ball", other: "Other ball", unknown: "Ball not set" };
+const LENGTH_LABELS: Record<LengthKind, string> = { short: "Up to 10 ov", t20: "11–20 ov", long: "21+ ov", unknown: "Length not set" };
+
+/** Ball type and match length chips: only shown when the career has a mix. */
+const CareerFilterChips: React.FC<{
+  data: PlayerCareerResponse;
+  filters: CareerFilters;
+  onChange: (f: CareerFilters) => void;
+}> = ({ data, filters, onChange }) => {
+  const available = data.filters?.available;
+  if (!available) return null;
+  const group = <K extends string>(
+    key: "ball" | "length",
+    counts: Record<K, number>,
+    labels: Record<K, string>,
+    allLabel: string,
+  ) => {
+    const kinds = (Object.keys(counts) as K[]).filter((k) => counts[k] > 0 && k !== "unknown");
+    const selected = filters[key] as K | undefined;
+    if (kinds.length < 2 && !selected) return null;
+    const chip = (value: K | undefined, label: string) => {
+      const active = selected === value;
+      return (
+        <Chip
+          key={label}
+          size="small"
+          label={label}
+          onClick={() => onChange({ ...filters, [key]: value })}
+          data-ga-click={`career_filter_${key}_${value ?? "all"}`}
+          sx={{ fontWeight: 800, bgcolor: active ? "#0F2E25" : "#f1eee4", color: active ? "#fff" : "#0F2E25", "&:hover": { bgcolor: active ? "#0F2E25" : "#e8e3d4" } }}
+        />
+      );
+    };
+    return (
+      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+        {chip(undefined, allLabel)}
+        {kinds.map((k) => chip(k, `${labels[k]} · ${counts[k]}`))}
+      </Stack>
+    );
+  };
+  const ball = group("ball", available.ball, BALL_LABELS, "All balls");
+  const length = group("length", available.length, LENGTH_LABELS, "Any length");
+  if (!ball && !length) return null;
+  return (
+    <Stack spacing={0.75}>
+      {ball}
+      {length}
+    </Stack>
+  );
+};
+
 const PlayerProfilePage: React.FC = () => {
   const { playerId = "" } = useParams();
   const navigate = useNavigate();
@@ -120,12 +175,15 @@ const PlayerProfilePage: React.FC = () => {
   const swipe = useSwipeTabs(VIEWS, view, setView);
   const viewTabsRef = useCenterSelectedTab(view);
 
+  // Tennis-ball / leather-ball and match-length filters (kept apart, like
+  // different games).
+  const [filters, setFilters] = React.useState<CareerFilters>({});
   React.useEffect(() => {
     if (!playerId) return;
     let cancelled = false;
     setLoading(true);
     setError("");
-    PlayerStatsService.getCareer(playerId)
+    PlayerStatsService.getCareer(playerId, filters)
       .then((res) => {
         if (cancelled) return;
         if (res.redirectTo && res.redirectTo !== playerId) {
@@ -139,7 +197,7 @@ const PlayerProfilePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [playerId, navigate]);
+  }, [playerId, navigate, filters]);
 
   const stats = data ? data[scope] : null;
   const insights = data?.insights?.[scope];
@@ -183,6 +241,9 @@ const PlayerProfilePage: React.FC = () => {
 
   const chartsUnlocked = isPremiumFeatureUnlocked("playerCharts");
   const careerUnlocked = isPremiumFeatureUnlocked("playerCareerProfile");
+  const wagonUnlocked = isPremiumFeatureUnlocked("playerWagonWheel");
+  const proUnlocked = isPremiumFeatureUnlocked("playerProInsights");
+  const pro = data?.proInsights?.[scope];
   const winPct = stats && stats.matches > 0 ? Math.round((stats.wins / stats.matches) * 100) : null;
   const player = data?.player;
   const isOwner = Boolean(player?.isOwner);
@@ -305,6 +366,17 @@ const PlayerProfilePage: React.FC = () => {
                 onAchievements={() => setView("achievements")}
               />
 
+              <Box sx={{ display: "flex", justifyContent: "flex-end", mt: -1 }}>
+                <Button
+                  size="small"
+                  startIcon={<CompareArrowsRounded />}
+                  onClick={() => navigate(`/players/compare?a=${encodeURIComponent(player.id)}`)}
+                  data-ga-click="player_compare"
+                  sx={{ fontWeight: 900, textTransform: "none", borderRadius: 99, color: "#0F2E25", border: "1px solid #D9B45A", background: "#fffaf0", px: 1.5 }}
+                >
+                  Compare with another player
+                </Button>
+              </Box>
               {isOwner && player.visibility === "hidden" && (
                 <Alert severity="info">
                   Your profile is hidden, so only you can see this page. Switch to Public or Link only under <b>Edit & privacy</b> to share it.
@@ -320,6 +392,8 @@ const PlayerProfilePage: React.FC = () => {
                   but they're left out of what other people see.
                 </Alert>
               )}
+
+              <CareerFilterChips data={data} filters={filters} onChange={setFilters} />
 
               <Tabs
                 value={scope}
@@ -474,7 +548,11 @@ const PlayerProfilePage: React.FC = () => {
                   />
                 </>
               ) : view === "analysis" ? (
-                insights && careerUnlocked ? <AnalysisSection a={insights.analysis} premium /> : <LockedCard title="Analysis" />
+                <>
+                  {pro && (proUnlocked ? <ProInsightsSection p={pro} premium /> : <LockedCard title="Pro insights" />)}
+                  {wagonUnlocked ? <CareerWagonSection wagon={stats?.wagon} premium /> : <LockedCard title="Wagon wheel" />}
+                  {insights && careerUnlocked ? <AnalysisSection a={insights.analysis} premium /> : <LockedCard title="Analysis" />}
+                </>
               ) : view === "h2h" ? (
                 insights && careerUnlocked ? (
                   <HeadToHeadSection opponents={insights.headToHead.opponents} teams={insights.headToHead.teams} premium />

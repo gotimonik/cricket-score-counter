@@ -7,10 +7,12 @@ import {
   SportsBaseballRounded,
   BoltRounded,
   PanToolRounded,
+  WorkspacePremiumRounded,
 } from "@mui/icons-material";
 import { ListSkeleton, SkeletonBlock, SkeletonGroup } from "../ui/Skeletons";
 import PremiumBadge from "./PremiumBadge";
 import PremiumNote from "./PremiumNote";
+import BoundaryTracker from "./BoundaryTracker";
 import PlayerStatsService, {
   type TournamentPlayerRow,
   type TournamentPlayerStatsResponse,
@@ -23,8 +25,8 @@ import useUrlTab from "../../hooks/useUrlTab";
 import { statCardBackground, statTileBackground } from "../../utils/cardSurface";
 import { premiumTableSx } from "../ui/premiumTable";
 
-type View = "batting" | "bowling" | "records";
-const STAT_VIEWS: readonly View[] = ["batting", "bowling", "records"];
+type View = "mvp" | "batting" | "bowling" | "boundaries" | "records";
+const STAT_VIEWS: readonly View[] = ["mvp", "batting", "bowling", "boundaries", "records"];
 
 const MIN_BALLS_FOR_STRIKE_RATE = 20;
 const MIN_BALLS_FOR_ECONOMY = 18;
@@ -119,7 +121,10 @@ const TournamentPlayerStatsPanel: React.FC<{
   const recordsUnlocked = isPremiumFeatureUnlocked("tournamentRecords");
   // A shared link with ?stats=records shouldn't open a locked tab.
   const view: View = urlView === "records" && !recordsUnlocked ? "batting" : urlView;
-  const viewOrder = React.useMemo<View[]>(() => (recordsUnlocked ? ["batting", "bowling", "records"] : ["batting", "bowling"]), [recordsUnlocked]);
+  const viewOrder = React.useMemo<View[]>(
+    () => (recordsUnlocked ? ["mvp", "batting", "bowling", "boundaries", "records"] : ["mvp", "batting", "bowling", "boundaries"]),
+    [recordsUnlocked],
+  );
   const swipe = useSwipeTabs(viewOrder, view, setView);
 
   const played = React.useMemo(() => (data?.players ?? []).filter((p) => p.stats.matches > 0), [data]);
@@ -142,6 +147,15 @@ const TournamentPlayerStatsPanel: React.FC<{
     [played],
   );
 
+  // MVP points (older servers don't send them: the tab and card are hidden).
+  const mvpRows = React.useMemo(
+    () =>
+      played
+        .filter((p) => p.mvp && p.mvp.matches > 0)
+        .sort((a, b) => (b.mvp?.total ?? 0) - (a.mvp?.total ?? 0) || b.stats.batting.runs - a.stats.batting.runs),
+    [played],
+  );
+
   const leaders: Leader[] = React.useMemo(() => {
     const maxBy = (rows: TournamentPlayerRow[], score: (r: TournamentPlayerRow) => number) =>
       rows.reduce<TournamentPlayerRow | undefined>((best, r) => (score(r) > 0 && (!best || score(r) > score(best)) ? r : best), undefined);
@@ -151,14 +165,18 @@ const TournamentPlayerStatsPanel: React.FC<{
     const srPool = batters.filter((r) => r.stats.batting.balls >= MIN_BALLS_FOR_STRIKE_RATE);
     const topSr = maxBy(srPool, (r) => r.stats.batting.strikeRate ?? 0);
     const topCatches = maxBy(played, (r) => r.stats.fielding.catches);
+    const topMvp = mvpRows[0];
     return [
+      ...(topMvp
+        ? [{ key: "mvp", title: "MVP", icon: <WorkspacePremiumRounded />, row: topMvp, value: `${Math.round(topMvp.mvp?.total ?? 0)} pts`, hint: `${topMvp.mvp?.matches ?? 0} matches` }]
+        : []),
       { key: "runs", title: "Most runs", icon: <SportsCricketRounded />, row: topRuns, value: topRuns ? String(topRuns.stats.batting.runs) : "–", hint: topRuns ? `SR ${dash(topRuns.stats.batting.strikeRate)}` : "" },
       { key: "wkts", title: "Most wickets", icon: <SportsBaseballRounded />, row: topWkts, value: topWkts ? String(topWkts.stats.bowling.wickets) : "–", hint: topWkts ? `Econ ${dash(topWkts.stats.bowling.economy)}` : "" },
       { key: "sixes", title: "Most sixes", icon: <EmojiEventsRounded />, row: topSixes, value: topSixes ? String(topSixes.stats.batting.sixes) : "–", hint: topSixes ? `${topSixes.stats.batting.fours} fours` : "" },
       { key: "sr", title: "Best strike rate", icon: <BoltRounded />, row: topSr, value: topSr ? dash(topSr.stats.batting.strikeRate, 1) : "–", hint: topSr ? `${topSr.stats.batting.balls} balls` : `min ${MIN_BALLS_FOR_STRIKE_RATE} balls` },
       { key: "catches", title: "Most catches", icon: <PanToolRounded />, row: topCatches, value: topCatches ? String(topCatches.stats.fielding.catches) : "–", hint: topCatches ? `${topCatches.stats.fielding.runOuts} run outs` : "" },
     ];
-  }, [batters, bowlers, played]);
+  }, [batters, bowlers, played, mvpRows]);
 
   if (loading) {
     return (
@@ -177,6 +195,17 @@ const TournamentPlayerStatsPanel: React.FC<{
     );
   }
   if (error || !data) return <Alert severity="error">{error || "Unable to load player stats."}</Alert>;
+  if (data.matchesCounted > 0 && played.length === 0 && data.boundaries && data.boundaries.fours + data.boundaries.sixes > 0) {
+    // Teams-only tournament: no player names, but the boundaries still count.
+    return (
+      <Box>
+        <Alert severity="info" sx={{ mb: 1.5 }}>
+          Player leaders and records appear for matches scored with player names.
+        </Alert>
+        <BoundaryTracker b={data.boundaries} />
+      </Box>
+    );
+  }
   if (data.matchesCounted === 0 || played.length === 0) {
     return (
       <Alert severity="info">
@@ -195,7 +224,7 @@ const TournamentPlayerStatsPanel: React.FC<{
       <Box
         sx={{
           display: { xs: "flex", sm: "grid" },
-          gridTemplateColumns: { sm: "repeat(3, minmax(0,1fr))", md: "repeat(5, minmax(0,1fr))" },
+          gridTemplateColumns: { sm: "repeat(3, minmax(0,1fr))", md: `repeat(${leaders.length}, minmax(0,1fr))` },
           gap: 1,
           mb: { xs: 1.5, sm: 2 },
           overflowX: { xs: "auto", sm: "visible" },
@@ -251,11 +280,48 @@ const TournamentPlayerStatsPanel: React.FC<{
         scrollButtons={false}
         sx={{ mb: 1, "& .MuiTab-root": { fontWeight: 800, textTransform: "none", minHeight: 40, minWidth: 0, px: { xs: 1.25, sm: 2 } } }}
       >
+        {mvpRows.length > 0 && <Tab value="mvp" label="MVP" />}
         <Tab value="batting" label="Batting" />
         <Tab value="bowling" label="Bowling" />
+        {data.boundaries && <Tab value="boundaries" label="Boundaries" />}
         {recordsUnlocked && <Tab value="records" label={<Stack direction="row" spacing={0.6} alignItems="center"><span>Records</span><PremiumBadge compact /></Stack>} />}
       </Tabs>
       {view === "records" && <PremiumNote sx={{ mb: 1.5 }} />}
+
+      {view === "mvp" && mvpRows.length > 0 && (
+        <Box sx={{ overflowX: "auto" }}>
+          <Box component="table" sx={tableSx}>
+            <thead>
+              <tr>
+                <th>Player</th><th>M</th><th>Pts</th><th>Bat</th><th>Bowl</th><th>Field</th><th>Avg</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mvpRows.map((r) => {
+                const m = r.mvp!;
+                return (
+                  <Box component="tr" key={r.playerKey} onClick={() => openPlayer(r.playerId)} sx={{ cursor: r.playerId ? "pointer" : "default" }}>
+                    <td><PlayerCell row={r} /></td>
+                    <td>{m.matches}</td>
+                    <td><ValueBar value={Math.round(m.total)} max={Math.round(mvpRows[0].mvp?.total ?? 0)} /></td>
+                    <td>{Math.round(m.batting)}</td>
+                    <td>{Math.round(m.bowling)}</td>
+                    <td>{Math.round(m.fielding)}</td>
+                    <td>{m.matches ? Math.round(m.total / m.matches) : "–"}</td>
+                  </Box>
+                );
+              })}
+            </tbody>
+          </Box>
+          <Typography sx={{ mt: 1, fontSize: 12.5, color: "#5b6976", fontWeight: 600 }}>
+            MVP points per match: 1 a run (+1 a four, +2 a six), 25 a wicket, 12 a maiden, 1 a dot ball, 8 a catch, 10 a run out, bonuses for fifties, 3-wicket hauls, strike rate and economy, +5 for a win.
+          </Typography>
+        </Box>
+      )}
+
+      {view === "boundaries" && data.boundaries && (
+        <BoundaryTracker b={data.boundaries} onOpenPlayer={openPlayer} />
+      )}
 
       {view === "batting" && (
         <Box sx={{ overflowX: "auto" }}>

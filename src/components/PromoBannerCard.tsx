@@ -389,7 +389,7 @@ const PromoBannerCard: React.FC = () => {
                     sx={{
                       borderRadius: 99,
                       px: 3,
-                      minHeight: 46,
+                      minHeight: { xs: 40, sm: 46 },
                       whiteSpace: "nowrap",
                       fontWeight: 800,
                       textTransform: "none",
@@ -424,7 +424,7 @@ const PromoBannerCard: React.FC = () => {
                     sx={{
                       borderRadius: 99,
                       px: 3,
-                      minHeight: 46,
+                      minHeight: { xs: 40, sm: 46 },
                       whiteSpace: "nowrap",
                       fontWeight: 700,
                       textTransform: "none",

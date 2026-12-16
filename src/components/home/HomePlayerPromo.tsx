@@ -34,7 +34,7 @@ const CLAIM_DESTINATION = "/me?welcome=player&tab=records";
 
 const glassButtonSx = {
   borderRadius: 99,
-  minHeight: 46,
+  minHeight: { xs: 40, sm: 46 },
   px: 2.5,
   fontWeight: 900,
   textTransform: "none",

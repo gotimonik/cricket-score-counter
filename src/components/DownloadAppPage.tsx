@@ -20,7 +20,7 @@ import { BOARD } from "../utils/brand";
 import { GlassChip, darkBoardBackground, goldButtonSx } from "./ui/Pavilion";
 
 const storeButtonBaseSx = {
-  minHeight: 54,
+  minHeight: { xs: 46, sm: 54 },
   px: 2.6,
   borderRadius: 999,
   fontWeight: 900,

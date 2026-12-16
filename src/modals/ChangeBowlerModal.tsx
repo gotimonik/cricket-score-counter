@@ -40,7 +40,7 @@ const choiceSx = (selected: boolean) => ({
   justifyContent: "flex-start",
   textTransform: "none",
   borderRadius: 2,
-  minHeight: 44,
+  minHeight: { xs: 38, sm: 44 },
   px: 1.2,
   fontWeight: 800,
   textAlign: "left",

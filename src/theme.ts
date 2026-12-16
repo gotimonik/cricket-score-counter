@@ -11,6 +11,12 @@ const ALERT_TONES = {
 type AlertTone = keyof typeof ALERT_TONES;
 const toneOf = (severity: unknown): (typeof ALERT_TONES)[AlertTone] =>
   ALERT_TONES[(severity as AlertTone) in ALERT_TONES ? (severity as AlertTone) : "info"];
+// Phones: every button, chip and toggle is a size smaller, so screens feel
+// less crowded (app-wide design rule). Touch targets stay at least ~36px.
+// Buttons that set their own height in sx use { xs: smaller, sm: original }
+// for the same reason.
+const PHONE = "@media (max-width:599.95px)";
+
 const mix = (color: string, pct: number, other = "#ffffff") => `color-mix(in srgb, ${color} ${pct}%, ${other} ${100 - pct}%)`;
 
 export const theme = createTheme({
@@ -218,6 +224,20 @@ export const theme = createTheme({
           minWidth: "auto",
           lineHeight: 1.25,
           "& .MuiButton-startIcon, & .MuiButton-endIcon": { flexShrink: 0 },
+          [PHONE]: {
+            fontSize: ownerState.size === "large" ? "0.875rem" : "0.8125rem",
+            padding:
+              ownerState.size === "large"
+                ? "7px 16px"
+                : ownerState.size === "small"
+                  ? "3px 8px"
+                  : ownerState.variant === "outlined"
+                    ? "4px 12px"
+                    : "5px 12px",
+            "& .MuiButton-startIcon > *:nth-of-type(1), & .MuiButton-endIcon > *:nth-of-type(1)": {
+              fontSize: 18,
+            },
+          },
           ...(ownerState.variant === "contained"
             ? // No hover colour: a button's own sx colour (e.g. dark text on
               // a white or gold fill) must win on hover too.
@@ -231,6 +251,37 @@ export const theme = createTheme({
                   backgroundColor: "#0000000d",
                 },
               }),
+        }),
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: ({ ownerState }) => ({
+          [PHONE]: {
+            padding: ownerState.size === "small" ? 4 : ownerState.size === "large" ? 10 : 6,
+          },
+        }),
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: ({ ownerState }) => ({
+          [PHONE]:
+            ownerState.size === "small"
+              ? { height: 22, fontSize: "0.75rem" }
+              : { height: 28, fontSize: "0.8125rem" },
+        }),
+        label: { [PHONE]: { paddingLeft: 10, paddingRight: 10 } },
+        labelSmall: { [PHONE]: { paddingLeft: 7, paddingRight: 7 } },
+      },
+    },
+    MuiFab: {
+      styleOverrides: {
+        root: ({ ownerState }) => ({
+          [PHONE]:
+            ownerState.size === "large" || !ownerState.size
+              ? { width: 48, height: 48 }
+              : {},
         }),
       },
     },
@@ -268,6 +319,7 @@ export const theme = createTheme({
           color: "#4a5a54",
           padding: "5px 14px",
           lineHeight: 1.3,
+          [PHONE]: { padding: "4px 11px", fontSize: "0.8125rem" },
           transition: "background 160ms ease, color 160ms ease, box-shadow 160ms ease",
           "&:hover": { background: "rgba(15,46,37,0.07)" },
           "&.Mui-selected, &.Mui-selected:hover": {

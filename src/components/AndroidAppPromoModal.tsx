@@ -199,7 +199,7 @@ const AndroidAppPromoModal: React.FC = () => {
         <Button
           onClick={handleClose}
           sx={{
-            minHeight: 46,
+            minHeight: { xs: 40, sm: 46 },
             borderRadius: 999,
             color: "#17436c",
             fontWeight: 800,
@@ -220,7 +220,7 @@ const AndroidAppPromoModal: React.FC = () => {
           sx={{
             position: "relative",
             overflow: "hidden",
-            minHeight: 46,
+            minHeight: { xs: 40, sm: 46 },
             borderRadius: 999,
             px: 2.2,
             color: "#fff",

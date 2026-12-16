@@ -91,8 +91,8 @@ export default function ChangeOversModal({
   };
 
   const stepButtonSx = {
-    width: 52,
-    height: 52,
+    width: { xs: 45, sm: 52 },
+    height: { xs: 45, sm: 52 },
     color: "#fff",
     background:
       "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",

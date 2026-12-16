@@ -36,7 +36,7 @@ const playerButtonSx = {
   justifyContent: "flex-start",
   textTransform: "none",
   borderRadius: 2,
-  minHeight: 46,
+  minHeight: { xs: 40, sm: 46 },
   px: 1.2,
   fontWeight: 800,
   color: "var(--app-accent-text, #185a9d)",

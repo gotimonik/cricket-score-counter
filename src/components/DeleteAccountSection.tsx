@@ -177,7 +177,7 @@ const DeleteAccountSection: React.FC<DeleteAccountSectionProps> = ({
             startIcon={<DeleteForeverRounded />}
             sx={{
               alignSelf: "flex-start",
-              minHeight: 44,
+              minHeight: { xs: 38, sm: 44 },
               borderRadius: 2,
               fontWeight: 900,
               textTransform: "none",
@@ -299,7 +299,7 @@ const DeleteAccountSection: React.FC<DeleteAccountSectionProps> = ({
             disabled={!canDelete}
             startIcon={isDeleting ? <AppSpinner size={18} color="inherit" /> : <DeleteForeverRounded />}
             sx={{
-              minHeight: 44,
+              minHeight: { xs: 38, sm: 44 },
               borderRadius: 2,
               fontWeight: 900,
               textTransform: "none",

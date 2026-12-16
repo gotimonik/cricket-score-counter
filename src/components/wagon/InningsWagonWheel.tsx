@@ -9,11 +9,17 @@ import { statCardBackground } from "../../utils/cardSurface";
  * Wagon wheel for one innings: the whole team or one batter. Renders nothing
  * when no shot directions were recorded (shot tracking is optional).
  */
+type DisplayProps = {
+  /** Inside another card (e.g. the match centre's tab): no own card or title. */
+  embedded?: boolean;
+};
+
 const InningsWagonWheel: React.FC<
+  DisplayProps & (
   | { overs: OversMap | undefined; battingTeam: string; bowlingTeam: string; ballsPerOver: number; batting?: never }
   /** Batting lines already computed (e.g. a public scorecard from the API). */
   | { batting: BattingLine[]; overs?: never; battingTeam?: never; bowlingTeam?: never; ballsPerOver?: never }
-> = ({ overs, battingTeam = "", bowlingTeam = "", ballsPerOver = 6, batting }) => {
+)> = ({ overs, battingTeam = "", bowlingTeam = "", ballsPerOver = 6, batting, embedded = false }) => {
   const { t } = useTranslation();
   const lines = React.useMemo(
     () => batting ?? computeInnings(overs ?? {}, battingTeam, bowlingTeam, ballsPerOver).batting,
@@ -28,17 +34,23 @@ const InningsWagonWheel: React.FC<
 
   return (
     <Box
-      sx={{
-        mt: 1.25,
-        border: "1.5px solid color-mix(in srgb, var(--app-accent-start, #43cea2) 35%, transparent 65%)",
-        borderRadius: 3,
-        p: { xs: 1, sm: 1.5 },
-        background: statCardBackground,
-      }}
+      sx={
+        embedded
+          ? undefined
+          : {
+              mt: 1.25,
+              border: "1.5px solid color-mix(in srgb, var(--app-accent-start, #43cea2) 35%, transparent 65%)",
+              borderRadius: 3,
+              p: { xs: 1, sm: 1.5 },
+              background: statCardBackground,
+            }
+      }
     >
-      <Typography sx={{ fontWeight: 800, fontSize: "calc(15px * var(--app-font-scale, 1))", color: "var(--app-accent-text, #185a9d)", mb: 0.75 }}>
-        {t("Wagon wheel")}
-      </Typography>
+      {!embedded && (
+        <Typography sx={{ fontWeight: 800, fontSize: "calc(15px * var(--app-font-scale, 1))", color: "var(--app-accent-text, #185a9d)", mb: 0.75 }}>
+          {t("Wagon wheel")}
+        </Typography>
+      )}
       <Box sx={{ display: "flex", gap: 0.75, overflowX: "auto", pb: 0.75, mb: 0.5 }} data-no-swipe>
         <Chip
           size="small"

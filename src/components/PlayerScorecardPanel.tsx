@@ -15,7 +15,6 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import InningsPartnerships from "./InningsPartnerships";
-import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
 import {
   getBallsPerOver,
@@ -747,12 +746,6 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
         </Box>
         </Box>
         <InningsPartnerships
-          overs={recentEventsByTeams?.[battingSide]}
-          battingTeam={battingSide}
-          bowlingTeam={bowlingSide}
-          ballsPerOver={ballsPerOver}
-        />
-        <InningsWagonWheel
           overs={recentEventsByTeams?.[battingSide]}
           battingTeam={battingSide}
           bowlingTeam={bowlingSide}

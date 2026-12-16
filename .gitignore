@@ -26,3 +26,17 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 _to_delete/
+
+# Secrets / signing keys - never commit
+android/Secret/
+android/gradle/release-key/
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+key.properties
+google-services.json
+GoogleService-Info.plist
+service-account*.json

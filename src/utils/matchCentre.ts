@@ -584,3 +584,7 @@ export const buildCommentary = (
   });
   return items;
 };
+
+/** True when any ball in these overs has a recorded shot direction. */
+export const hasShotData = (overs: Record<string | number, Array<{ shot?: unknown } | undefined> | undefined> | undefined): boolean =>
+  Object.values(overs ?? {}).some((list) => (list ?? []).some((e) => Boolean(e?.shot)));

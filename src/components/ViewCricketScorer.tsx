@@ -38,6 +38,7 @@ import TargetScoreModal from "../modals/TargetScoreModal";
 import MetaHelmet from "./MetaHelmet";
 import PlayerScorecardModal from "../modals/PlayerScorecardModal";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
+import { hasShotData } from "../utils/matchCentre";
 import InningsSnapshot from "./live/InningsSnapshot";
 import MatchCentre from "./live/MatchCentre";
 import NewPlayerPreview from "./preview/NewPlayerPreview";
@@ -55,7 +56,7 @@ import {
 } from "../utils/superOverView";
 import SuperOverSummary from "./live/SuperOverSummary";
 
-type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp";
+type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp" | "wagon";
 
 const ScorecardHeading: React.FC<{ children: React.ReactNode; gold?: boolean }> = ({ children, gold }) => (
   <Typography
@@ -455,12 +456,18 @@ const ViewCricketScorer: React.FC = () => {
   const hasCommentary = Object.values(reg.recentEventsByTeams?.[reg.teams?.[0] ?? ""] ?? {}).some(
     (list) => (list ?? []).length > 0,
   );
+  const hasWagonData =
+    Object.values(reg.recentEventsByTeams ?? {}).some((overs) => hasShotData(overs)) ||
+    phaseView.superOvers.some((phase) =>
+      Object.values(phase.recentEventsByTeams ?? {}).some((overs) => hasShotData(overs)),
+    );
   const viewerTabs: Array<{ key: ViewerTab; label: string }> = [
     { key: "live", label: winningTeam ? t("Summary") : t("Live") },
     { key: "commentary", label: t("Commentary") },
     ...(hasPlayerRoster ? [{ key: "scorecard" as const, label: t("Scorecard") }] : []),
     { key: "graphs", label: t("Graphs") },
     ...(hasPlayerRoster ? [{ key: "mvp" as const, label: t("MVP") }] : []),
+    ...(hasWagonData ? [{ key: "wagon" as const, label: t("Wagon wheel") }] : []),
   ];
   const activeTab: ViewerTab =
     hasCommentary && viewerTabs.some((tab) => tab.key === viewTab) ? viewTab : "live";
@@ -1112,7 +1119,7 @@ const ViewCricketScorer: React.FC = () => {
             </>
           )}
 
-          {(activeTab === "commentary" || activeTab === "graphs" || activeTab === "mvp") && (
+          {(activeTab === "commentary" || activeTab === "graphs" || activeTab === "mvp" || activeTab === "wagon") && (
             <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5, "& > :first-of-type": { mt: 0 } }}>
               <MatchCentre
                 key={activeTab}
@@ -1124,7 +1131,7 @@ const ViewCricketScorer: React.FC = () => {
                 ballsPerOver={regBallsPerOver}
                 playerRosterByTeam={regRoster}
                 winningTeam={phaseView.regulation ? "Tied" : winningTeam}
-                superOvers={activeTab === "commentary" ? phaseView.superOvers : undefined}
+                superOvers={activeTab === "commentary" || activeTab === "wagon" ? phaseView.superOvers : undefined}
               />
             </Box>
           )}

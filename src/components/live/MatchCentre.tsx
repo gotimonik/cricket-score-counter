@@ -5,6 +5,7 @@ import {
   buildCommentary,
   buildInningsSeries,
   buildWinSeries,
+  hasShotData,
   type CommentaryItem,
   type CommentaryTag,
   type InningsSeries,
@@ -13,6 +14,7 @@ import {
 import type { OversMap } from "../../utils/matchStats";
 import { rankMatchMvp } from "../../utils/mvpPoints";
 import MvpPanel from "./MvpPanel";
+import InningsWagonWheel from "../wagon/InningsWagonWheel";
 import { statCardBackground } from "../../utils/cardSurface";
 import { getBallsPerOver, type SuperOverPhase } from "../../types/cricket";
 import { superOverLabel } from "../../utils/superOverView";
@@ -21,6 +23,8 @@ const TEAM_COLORS = ["#c79a2a", "#1f7a5c"] as const;
 const WICKET_COLOR = "#d6334a";
 /** Overs of commentary shown at first; "Show over N" adds one more each tap. */
 const OVERS_SHOWN = 3;
+
+export type MatchCentreTab = "commentary" | "graphs" | "mvp" | "wagon";
 
 interface MatchCentreProps {
   teams: string[];
@@ -34,12 +38,12 @@ interface MatchCentreProps {
   /** Match decided: the win bar shows the result instead of a live chance. */
   winningTeam?: string;
   /** Open on this tab. */
-  defaultTab?: "commentary" | "graphs" | "mvp";
+  defaultTab?: MatchCentreTab;
   /**
    * Show just one section, without the inner tabs (the page has its own).
    * "winbar" shows only the win-probability bar (nothing when there's no chase).
    */
-  view?: "commentary" | "graphs" | "mvp" | "winbar";
+  view?: MatchCentreTab | "winbar";
   /** Super overs after a tie: their innings join the commentary. */
   superOvers?: SuperOverPhase[];
 }
@@ -48,6 +52,8 @@ interface CommentaryInnings {
   key: string;
   label: string;
   team: string;
+  /** The fielding side, for the wagon wheel's batting lines. */
+  opponent: string;
   overs: OversMap | undefined;
   inningsBalls: number;
   ballsPerOver: number;
@@ -453,7 +459,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
             flexWrap: "wrap",
           }}
         >
-          <Typography sx={{ fontWeight: 900, fontSize: 13.5 }}>
+          <Typography sx={{ fontWeight: 900, fontSize: 13.5, color: "#fff" }}>
             End of over {item.over} · {item.runs} run
             {item.runs === 1 ? "" : "s"}
             {item.wickets ? ` · ${item.wickets} wkt` : ""} ·{" "}
@@ -471,7 +477,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
         </Box>
         {(item.batters.length > 0 || item.bowler) && (
           <Typography
-            sx={{ fontSize: 12.5, fontWeight: 600, opacity: 0.85, mt: 0.4 }}
+            sx={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.88)", mt: 0.4 }}
           >
             {[
               ...item.batters,
@@ -599,9 +605,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   superOvers,
 }) => {
   const { t } = useTranslation();
-  const [tabState, setTab] = React.useState<"commentary" | "graphs" | "mvp">(
-    defaultTab,
-  );
+  const [tabState, setTab] = React.useState<MatchCentreTab>(defaultTab);
   const tab = view && view !== "winbar" ? view : tabState;
   const [graph, setGraph] = React.useState<GraphKind>("worm");
   const [inningsPick, setInningsPick] = React.useState<string | null>(null);
@@ -666,6 +670,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
         key: "m0",
         label: team1,
         team: team1,
+        opponent: team2,
         overs: overs1,
         inningsBalls: totalBalls,
         ballsPerOver,
@@ -676,6 +681,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
         key: "m1",
         label: team2,
         team: team2,
+        opponent: team1,
         overs: overs2,
         inningsBalls: totalBalls,
         ballsPerOver,
@@ -693,6 +699,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
           key: `s${i}a`,
           label: `${t(name)} · ${a}`,
           team: a,
+          opponent: b,
           overs: firstOvers,
           inningsBalls: balls,
           ballsPerOver: bpo,
@@ -705,6 +712,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
           key: `s${i}b`,
           label: `${t(name)} · ${b}`,
           team: b,
+          opponent: a,
           overs: secondOvers,
           inningsBalls: balls,
           ballsPerOver: bpo,
@@ -727,6 +735,15 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
     superOvers,
     t,
   ]);
+  // Innings with at least one tracked shot (shot tracking is optional).
+  const wagonInnings = React.useMemo(
+    () => inningsList.filter((inn) => hasShotData(inn.overs)),
+    [inningsList],
+  );
+  const [wagonPick, setWagonPick] = React.useState<string | null>(null);
+  const wagonSelected =
+    wagonInnings.find((i) => i.key === wagonPick) ??
+    wagonInnings[wagonInnings.length - 1];
   const selectedInnings =
     inningsList.find((i) => i.key === inningsPick) ??
     inningsList[inningsList.length - 1];
@@ -941,11 +958,57 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
               data-ga-click="match_centre_mvp"
             />
           )}
+          {(wagonInnings.length > 0 || tab === "wagon") && (
+            <Tab
+              value="wagon"
+              label={t("Wagon wheel")}
+              data-ga-click="match_centre_wagon"
+            />
+          )}
         </Tabs>
       )}
 
       {tab === "mvp" ? (
         <MvpPanel rows={mvpRows} decided={decided} />
+      ) : tab === "wagon" ? (
+        <Box>
+          {wagonInnings.length > 1 && (
+            <Box sx={{ display: "flex", gap: 0.75, mb: 0.75, flexWrap: "wrap" }} data-no-swipe>
+              {wagonInnings.map((inn) => {
+                const on = wagonSelected?.key === inn.key;
+                return (
+                  <Chip
+                    key={inn.key}
+                    size="small"
+                    label={inn.label}
+                    onClick={() => setWagonPick(inn.key)}
+                    sx={{
+                      fontWeight: 800,
+                      maxWidth: "100%",
+                      background: on ? "#0F2E25" : inn.key.startsWith("s") ? "#fbf3dc" : "#eef2f0",
+                      color: on ? "#fff" : "#26343f",
+                      "&:hover": { background: on ? "#0F2E25" : "#e2e9e5" },
+                    }}
+                  />
+                );
+              })}
+            </Box>
+          )}
+          {wagonSelected ? (
+            <InningsWagonWheel
+              key={wagonSelected.key}
+              embedded
+              overs={wagonSelected.overs}
+              battingTeam={wagonSelected.team}
+              bowlingTeam={wagonSelected.opponent}
+              ballsPerOver={wagonSelected.ballsPerOver}
+            />
+          ) : (
+            <Typography sx={{ color: "#5b6976", fontWeight: 600, fontSize: 14, py: 1 }}>
+              {t("No shot directions recorded yet.")}
+            </Typography>
+          )}
+        </Box>
       ) : tab === "commentary" ? (
         <Box>
           <Box

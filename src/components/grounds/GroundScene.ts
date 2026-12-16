@@ -109,6 +109,26 @@ const angularDistance = (a: number, b: number) => {
   return d > 180 ? 360 - d : d;
 };
 
+/**
+ * Vertical field of view for a viewer of this width/height.
+ *
+ * Every camera position (the views and each Rules-in-3D lesson) was framed
+ * on a wide, landscape viewer. three.js keeps the *vertical* angle fixed, so
+ * on a tall phone screen the sides were cut off: the pitch filled the screen
+ * and the creases, stumps and fielders fell outside it. Below the reference
+ * shape we widen the vertical angle instead, so the side-to-side view stays
+ * the same as on desktop (just with more sky and grass above and below).
+ */
+const BASE_FOV = 45;
+const REFERENCE_ASPECT = 1.6;
+const MAX_FOV = 80;
+function fovForAspect(aspect: number): number {
+  if (!aspect || aspect >= REFERENCE_ASPECT) return BASE_FOV;
+  const halfH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * REFERENCE_ASPECT;
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfH / aspect));
+  return Math.min(MAX_FOV, fov);
+}
+
 export class GroundScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -171,7 +191,7 @@ export class GroundScene {
     labelEl.style.overflow = "hidden";
     container.appendChild(labelEl);
 
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.5, 4000);
+    this.camera = new THREE.PerspectiveCamera(fovForAspect(width / height), width / height, 0.5, 4000);
     this.camera.position.set(0, 70, -150);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -448,6 +468,7 @@ export class GroundScene {
     const height = this.container.clientHeight;
     if (!width || !height) return;
     this.camera.aspect = width / height;
+    this.camera.fov = fovForAspect(this.camera.aspect);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
     this.labelRenderer.setSize(width, height);

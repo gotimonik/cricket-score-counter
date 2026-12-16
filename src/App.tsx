@@ -16,6 +16,7 @@ import AdBannerController from "./components/AdBannerController";
 import WebSideRailAds from "./components/WebSideRailAds";
 import { useAdSenseAnchorInset } from "./hooks/useAdSenseAnchorInset";
 import { useAdFreeRouteGuard } from "./hooks/useAdFreeRouteGuard";
+import { useKeepAdIntentsOutOfControls } from "./hooks/useKeepAdIntentsOutOfControls";
 import AppLoader from "./components/AppLoader";
 import AppUpdatePrompt from "./components/AppUpdatePrompt";
 import DeepLinkHandler from "./components/DeepLinkHandler";
@@ -291,6 +292,7 @@ const App = () => {
   }, []);
   useAdSenseAnchorInset();
   useAdFreeRouteGuard(location.pathname);
+  useKeepAdIntentsOutOfControls();
   React.useEffect(() => {
     if (typeof window !== "undefined") {
       window.__APP_SUPPRESS_INITIAL_ROUTE_FALLBACK__ = false;

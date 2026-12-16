@@ -853,8 +853,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     color: SETUP.ink,
   } as const;
   const stepButtonSx = {
-    width: 44,
-    height: 44,
+    width: { xs: 38, sm: 44 },
+    height: { xs: 38, sm: 44 },
     borderRadius: 2,
     background: "#fff",
     border: `1px solid ${SETUP.line}`,
@@ -1577,7 +1577,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                         disabled={isAnimating}
                         onClick={() => setChosenSide(side)}
                         sx={{
-                          height: 44,
+                          height: { xs: 38, sm: 44 },
                           borderRadius: 2.5,
                           textTransform: "none",
                           fontWeight: 900,
@@ -1600,7 +1600,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                   fullWidth
                   sx={{
                     mt: 1.5,
-                    height: 48,
+                    height: { xs: 41, sm: 48 },
                     borderRadius: 2.5,
                     textTransform: "none",
                     fontWeight: 900,
@@ -1649,7 +1649,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                       data-ga-click={option.ga}
                       onClick={() => handleChooseBatBall(option.choice)}
                       sx={{
-                        height: 52,
+                        height: { xs: 45, sm: 52 },
                         borderRadius: 2.5,
                         textTransform: "none",
                         fontWeight: 900,
@@ -1761,7 +1761,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               }}
               sx={{
                 "& .MuiOutlinedInput-root": {
-                  height: 44,
+                  height: { xs: 38, sm: 44 },
                   borderRadius: 2.5,
                   fontWeight: 700,
                 },
@@ -1774,7 +1774,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               startIcon={<Add />}
               sx={{
                 flexShrink: 0,
-                height: 44,
+                height: { xs: 38, sm: 44 },
                 px: 2,
                 borderRadius: 2.5,
                 fontWeight: 900,
@@ -2073,7 +2073,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               }}
               variant="outlined"
               sx={{
-                height: 48,
+                height: { xs: 41, sm: 48 },
                 borderRadius: 2.5,
                 textTransform: "none",
                 fontWeight: 800,
@@ -2096,7 +2096,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 variant="contained"
                 disableElevation
                 sx={{
-                  height: 48,
+                  height: { xs: 41, sm: 48 },
                   borderRadius: 2.5,
                   textTransform: "none",
                   fontWeight: 900,

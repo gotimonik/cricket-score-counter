@@ -52,6 +52,8 @@ const GroundPicker: React.FC<GroundPickerProps> = ({ selectedSlug, onSelect }) =
               sx={{
                 flexShrink: 0,
                 fontWeight: 800,
+                height: { xs: 28, sm: 32 },
+                fontSize: { xs: 12.5, sm: 13 },
                 color: active ? "#ffffff" : "#0F2E25",
                 background: active ? BOARD.green : "rgba(47,122,98,0.12)",
                 "&:hover": { background: active ? BOARD.green : "rgba(47,122,98,0.2)" },
@@ -86,8 +88,8 @@ const GroundPicker: React.FC<GroundPickerProps> = ({ selectedSlug, onSelect }) =
               onClick={() => onSelect(g.slug)}
               sx={{
                 flexShrink: 0,
-                width: 168,
-                p: 1.25,
+                width: { xs: 148, sm: 168 },
+                p: { xs: 1, sm: 1.25 },
                 borderRadius: 2.5,
                 textAlign: "left",
                 display: "block",
@@ -105,7 +107,7 @@ const GroundPicker: React.FC<GroundPickerProps> = ({ selectedSlug, onSelect }) =
                 {g.flag} {g.country}
               </Typography>
               <Typography
-                sx={{ fontWeight: 900, fontSize: 15, lineHeight: 1.25, color: active ? "#ffffff" : "#0F2E25", mt: 0.25 }}
+                sx={{ fontWeight: 900, fontSize: { xs: 14, sm: 15 }, lineHeight: 1.25, color: active ? "#ffffff" : "#0F2E25", mt: 0.25 }}
               >
                 {g.shortName}
               </Typography>

@@ -43,7 +43,7 @@ export const pavilionSectionSx = {
 /** Gold primary call-to-action (matches "Create Game" on Home). */
 export const goldButtonSx = {
   borderRadius: 99,
-  minHeight: 46,
+  minHeight: { xs: 40, sm: 46 },
   px: 2.75,
   fontWeight: 900,
   fontSize: "calc(15px * var(--app-font-scale, 1))",
@@ -67,7 +67,7 @@ export const goldButtonSx = {
 /** Dark board-green button for secondary actions on light cards. */
 export const boardButtonSx = {
   borderRadius: 99,
-  minHeight: 44,
+  minHeight: { xs: 38, sm: 44 },
   px: 2.5,
   fontWeight: 900,
   textTransform: "none",

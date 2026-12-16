@@ -223,7 +223,7 @@ const AccountSettingsPage: React.FC = () => {
                   variant="contained"
                   onClick={() => navigate("/", { replace: true })}
                   sx={{
-                    minHeight: 46,
+                    minHeight: { xs: 40, sm: 46 },
                     px: 3,
                     borderRadius: 2,
                     fontWeight: 900,
@@ -408,7 +408,7 @@ const AccountSettingsPage: React.FC = () => {
                     variant="contained"
                     disabled={isSubmitting || isCheckingSession}
                     sx={{
-                      minHeight: 46,
+                      minHeight: { xs: 40, sm: 46 },
                       borderRadius: 2,
                       fontWeight: 900,
                       textTransform: "none",

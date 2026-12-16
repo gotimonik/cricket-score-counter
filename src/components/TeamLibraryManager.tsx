@@ -119,7 +119,7 @@ const sectionSx = pavilionSectionSx;
 // Board-green primary (Save team, Login, ...), matching the Pavilion kit.
 const primaryButtonSx = {
   ...boardButtonSx,
-  minHeight: 46,
+  minHeight: { xs: 40, sm: 46 },
 } as const;
 
 const INK = BOARD.green;

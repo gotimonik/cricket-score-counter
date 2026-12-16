@@ -1,6 +1,12 @@
 import React from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
-import { BadgeRounded, EmojiEventsRounded, SportsCricketRounded, TravelExploreRounded } from "@mui/icons-material";
+import {
+  BadgeRounded,
+  ChevronRightRounded,
+  EmojiEventsRounded,
+  SportsCricketRounded,
+  TravelExploreRounded,
+} from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
@@ -37,6 +43,8 @@ const HomeBenefits: React.FC<HomeBenefitsProps> = ({ onCreateGame, onCreateProfi
         display: "grid",
         gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" },
         gap: { xs: 1, sm: 1.25 },
+        // Rows stretch, so every tile in a row is the same height.
+        alignItems: "stretch",
         textAlign: "left",
       }}
     >
@@ -46,12 +54,19 @@ const HomeBenefits: React.FC<HomeBenefitsProps> = ({ onCreateGame, onCreateProfi
             onClick={it.onClick}
             data-ga-click={it.ga}
             sx={{
+              // Phones and tablets: icon on top, text below with the tile's
+              // full width (side by side, the icon squeezed the text into
+              // 3-line wraps and "Tournaments" ran into the edge).
+              // Desktop (4 across): icon beside the text.
+              position: "relative",
               width: "100%",
               display: "flex",
+              flexDirection: { xs: "column", md: "row" },
               alignItems: "flex-start",
               justifyContent: "flex-start",
-              gap: 1.1,
-              p: { xs: 1.1, sm: 1.4 },
+              gap: { xs: 1, md: 1.1 },
+              p: { xs: 1.25, sm: 1.5, md: 1.4 },
+              minHeight: { xs: 112, md: 0 },
               borderRadius: 3,
               textAlign: "left",
               color: "#fff",
@@ -70,24 +85,50 @@ const HomeBenefits: React.FC<HomeBenefitsProps> = ({ onCreateGame, onCreateProfi
             <Box
               sx={{
                 flex: "none",
-                width: { xs: 32, sm: 36 },
-                height: { xs: 32, sm: 36 },
+                width: { xs: 30, sm: 34, md: 36 },
+                height: { xs: 30, sm: 34, md: 36 },
                 borderRadius: "50%",
                 display: "grid",
                 placeItems: "center",
                 color: BOARD.green,
                 background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
                 boxShadow: "0 3px 10px rgba(217,180,90,0.3)",
-                "& svg": { fontSize: { xs: 18, sm: 20 } },
+                "& svg": { fontSize: { xs: 17, sm: 19, md: 20 } },
               }}
             >
               {it.icon}
             </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 900, lineHeight: 1.2, fontSize: { xs: "calc(13.5px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" } }}>
+            <ChevronRightRounded
+              aria-hidden
+              sx={{
+                display: { xs: "block", md: "none" },
+                position: "absolute",
+                top: 12,
+                right: 10,
+                fontSize: 20,
+                color: "rgba(241,214,138,0.7)",
+              }}
+            />
+            <Box sx={{ minWidth: 0, width: "100%" }}>
+              <Typography
+                sx={{
+                  fontWeight: 900,
+                  lineHeight: 1.2,
+                  overflowWrap: "anywhere",
+                  fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
+                }}
+              >
                 {it.title}
               </Typography>
-              <Typography sx={{ mt: 0.3, fontWeight: 600, lineHeight: 1.3, color: "rgba(255,255,255,0.7)", fontSize: { xs: "calc(12px * var(--app-font-scale, 1))", sm: "calc(13px * var(--app-font-scale, 1))" } }}>
+              <Typography
+                sx={{
+                  mt: 0.4,
+                  fontWeight: 600,
+                  lineHeight: 1.35,
+                  color: "rgba(255,255,255,0.72)",
+                  fontSize: { xs: "calc(12px * var(--app-font-scale, 1))", sm: "calc(13px * var(--app-font-scale, 1))" },
+                }}
+              >
                 {it.body}
               </Typography>
             </Box>

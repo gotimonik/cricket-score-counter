@@ -1,6 +1,13 @@
 import React from "react";
 import { Box, Button, ButtonBase, Chip, Stack, Typography } from "@mui/material";
-import { ArrowBackRounded, ArrowForwardRounded, GavelRounded } from "@mui/icons-material";
+import {
+  ArrowBackRounded,
+  ArrowForwardRounded,
+  ChevronLeftRounded,
+  ChevronRightRounded,
+  ExpandMoreRounded,
+  GavelRounded,
+} from "@mui/icons-material";
 import { Link as RouterLink, Navigate, useNavigate, useParams } from "react-router-dom";
 import MetaHelmet from "./MetaHelmet";
 import ContentPageShell, { contentHeading, contentSubheading, contentText } from "./ContentPageShell";
@@ -9,7 +16,7 @@ import Ground3DViewer from "./grounds/Ground3DViewer";
 import GroundPicker from "./grounds/GroundPicker";
 import ModeTabs from "./grounds/ModeTabs";
 import { BOARD } from "../utils/brand";
-import { GROUNDS, findGround, findPreset, positionById } from "../content/grounds";
+import { DEFAULT_GROUND, DEFAULT_GROUND_SLUG, GROUNDS, findGround, findPreset, positionById } from "../content/grounds";
 import { RULE_CATEGORIES, RULE_LESSONS, findLesson, lessonPath } from "../content/rules3d";
 
 const smallText = {
@@ -18,16 +25,46 @@ const smallText = {
   lineHeight: 1.6,
 } as const;
 
+const IconStepButton: React.FC<{
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+}> = ({ label, icon, onClick, disabled, primary }) => (
+  <ButtonBase
+    aria-label={label}
+    title={label}
+    disabled={disabled}
+    onClick={onClick}
+    sx={{
+      flexShrink: 0,
+      width: 40,
+      height: 40,
+      borderRadius: "50%",
+      color: primary ? BOARD.greenDeep : "#ffffff",
+      background: primary
+        ? `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`
+        : BOARD.green,
+      border: `1.5px solid ${BOARD.gold}`,
+      "& svg": { fontSize: 24 },
+      "&.Mui-disabled": { opacity: 0.35 },
+    }}
+  >
+    {icon}
+  </ButtonBase>
+);
+
 const CricketRules3DPage: React.FC = () => {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const lesson = slug ? findLesson(slug) : RULE_LESSONS[0];
-  const [groundSlug, setGroundSlug] = React.useState(GROUNDS[0].slug);
+  const [groundSlug, setGroundSlug] = React.useState(DEFAULT_GROUND_SLUG);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   if (!lesson) return <Navigate to="/cricket-rules-3d" replace />;
 
-  const ground = findGround(groundSlug) || GROUNDS[0];
+  const ground = findGround(groundSlug) || DEFAULT_GROUND;
   const preset = findPreset(lesson.preset || "t20-powerplay");
   const index = RULE_LESSONS.indexOf(lesson);
   const prev = RULE_LESSONS[index - 1];
@@ -71,8 +108,90 @@ const CricketRules3DPage: React.FC = () => {
       >
         <ModeTabs active="rules" />
 
-        {/* -------------------------------------------- rule picker */}
-        <Box sx={{ mb: 1.5 }}>
+        {/* -------------------------------------------- rule picker (phones) */}
+        {/* Six rows of side-scrolling chips don't fit a phone: names were cut
+            off and most rules were hidden off-screen. Phones get one compact
+            row instead: previous / a list of every rule / next, right above
+            the 3D view so the rule and the animation stay on screen together. */}
+        <Box
+          sx={{
+            display: { xs: "flex", sm: "none" },
+            alignItems: "center",
+            gap: 0.75,
+            mb: 1,
+          }}
+        >
+          <IconStepButton
+            label="Previous rule"
+            disabled={!prev}
+            onClick={() => prev && openLesson(prev.slug)}
+            icon={<ChevronLeftRounded />}
+          />
+          <Box sx={{ position: "relative", flex: 1, minWidth: 0 }}>
+            <Box
+              component="select"
+              aria-label="Choose a rule"
+              value={lesson.slug}
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => openLesson(e.target.value)}
+              sx={{
+                width: "100%",
+                height: 40,
+                pl: 1.5,
+                pr: 4,
+                borderRadius: 999,
+                appearance: "none",
+                WebkitAppearance: "none",
+                border: `1.5px solid ${BOARD.gold}`,
+                background: BOARD.green,
+                color: "#ffffff",
+                fontFamily: "inherit",
+                fontWeight: 800,
+                fontSize: 14,
+                outline: "none",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                cursor: "pointer",
+                // Thin ring only: the old 2px ring + offset looked like a second border
+                // after every tap on phones.
+                "&:focus-visible": { borderColor: BOARD.goldLight, boxShadow: `0 0 0 1px ${BOARD.goldLight}` },
+                "& option, & optgroup": { color: "#0F2E25", background: "#ffffff" },
+              }}
+            >
+              {RULE_CATEGORIES.map((category) => (
+                <optgroup key={category} label={category}>
+                  {RULE_LESSONS.filter((l) => l.category === category).map((l) => (
+                    <option key={l.slug} value={l.slug}>
+                      {`${RULE_LESSONS.indexOf(l) + 1}. ${l.title}`}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Box>
+            <ExpandMoreRounded
+              aria-hidden
+              sx={{
+                position: "absolute",
+                right: 12,
+                fontSize: 22,
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: BOARD.gold,
+                pointerEvents: "none",
+              }}
+            />
+          </Box>
+          <IconStepButton
+            label="Next rule"
+            disabled={!next}
+            onClick={() => next && openLesson(next.slug)}
+            icon={<ChevronRightRounded />}
+            primary
+          />
+        </Box>
+
+        {/* -------------------------------------------- rule picker (tablet / desktop) */}
+        <Box sx={{ mb: 1.5, display: { xs: "none", sm: "block" } }}>
           {RULE_CATEGORIES.map((category) => (
             <Box key={category} sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75 }}>
               <Typography
@@ -107,6 +226,9 @@ const CricketRules3DPage: React.FC = () => {
                       onClick={() => openLesson(l.slug)}
                       sx={{
                         flexShrink: 0,
+                        // Chips default to maxWidth 100% and ellipsis, which cut
+                        // titles like "No-ball: front foot and ..." short.
+                        maxWidth: "none",
                         fontWeight: 800,
                         color: on ? BOARD.greenDeep : "#0F2E25",
                         background: on ? BOARD.gold : "rgba(255,255,255,0.9)",
@@ -183,29 +305,46 @@ const CricketRules3DPage: React.FC = () => {
               <strong>{selected.name}:</strong> {selected.description}
             </Typography>
           ) : null}
-          <Stack direction="row" spacing={1} sx={{ mt: 2 }} justifyContent="space-between">
+          <Stack direction="row" spacing={1} sx={{ mt: 2, minWidth: 0 }} justifyContent="space-between">
             <Button
               disabled={!prev}
+              aria-label="Previous rule"
               onClick={() => prev && openLesson(prev.slug)}
               startIcon={<ArrowBackRounded />}
               sx={{
                 textTransform: "none",
                 fontWeight: 800,
                 borderRadius: 999,
-                px: 2,
+                px: { xs: 1.25, sm: 2 },
+                py: { xs: 0.4, sm: 0.75 },
+                fontSize: { xs: 13, sm: 14 },
+                flexShrink: 0,
                 color: "#ffffff",
                 border: "1px solid rgba(255,255,255,0.35)",
                 "&:hover": { color: "#ffffff", background: "rgba(255,255,255,0.08)" },
                 "&.Mui-disabled": { color: "rgba(255,255,255,0.35)", borderColor: "rgba(255,255,255,0.15)" },
               }}
             >
-              Previous
+              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                Previous
+              </Box>
+              <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+                Back
+              </Box>
             </Button>
             <Button
               disabled={!next}
               onClick={() => next && openLesson(next.slug)}
               endIcon={<ArrowForwardRounded />}
+              title={next ? `Next: ${next.title}` : undefined}
               sx={{
+                // Shrink to the space left and cut a long rule name with "…"
+                // instead of running past the card on phones.
+                minWidth: 0,
+                flex: "0 1 auto",
+                py: { xs: 0.4, sm: 0.75 },
+                fontSize: { xs: 13, sm: 14 },
+                "& .MuiButton-endIcon": { flexShrink: 0 },
                 textTransform: "none",
                 fontWeight: 900,
                 borderRadius: 999,
@@ -216,7 +355,12 @@ const CricketRules3DPage: React.FC = () => {
                 "&.Mui-disabled": { color: "rgba(255,255,255,0.4)", background: "rgba(255,255,255,0.08)" },
               }}
             >
-              {next ? `Next: ${next.title}` : "Last rule"}
+              <Box
+                component="span"
+                sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {next ? `Next: ${next.title}` : "Last rule"}
+              </Box>
             </Button>
           </Stack>
         </Box>
@@ -289,7 +433,7 @@ const CricketRules3DPage: React.FC = () => {
         <Box sx={{ mt: 2 }}>
           <RelatedGuideLinks
             links={[
-              { title: "Cricket grounds in 3D", path: "/cricket-grounds", description: "22 famous grounds with every fielding position." },
+              { title: "Cricket grounds in 3D", path: "/cricket-grounds", description: `${GROUNDS.length} famous grounds with every fielding position.` },
               { title: "Cricket rules guide", path: "/cricket-rules-guide", description: "The full rules on one page, for local matches." },
               { title: "Cricket glossary", path: "/cricket-glossary", description: "150+ cricket terms defined in plain English." },
             ]}

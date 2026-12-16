@@ -29,6 +29,7 @@ import { BOARD } from "../utils/brand";
 import {
   FIELD_PRESETS,
   FIELD_RULES,
+  DEFAULT_GROUND,
   FIELDING_POSITIONS,
   FieldZone,
   GROUNDS,
@@ -65,7 +66,7 @@ const smallText = {
 const CricketGroundsPage: React.FC = () => {
   const { slug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
-  const ground = slug ? findGround(slug) : GROUNDS[0];
+  const ground = slug ? findGround(slug) : DEFAULT_GROUND;
 
   const [presetId, setPresetId] = React.useState(FIELD_PRESETS[0].id);
   const [handedness, setHandedness] = React.useState<Handedness>("right");
@@ -100,7 +101,7 @@ const CricketGroundsPage: React.FC = () => {
     ? "Cricket Grounds in 3D — Fielding Positions & Ground Rules"
     : `${ground.name} in 3D — Boundaries, Ends & Fielding Positions`;
   const description = isDefault
-    ? `Explore ${GROUNDS.length} famous cricket grounds around the world in 3D — MCG, Lord's, Eden Park, Galle, Eden Gardens and more — with fielding positions, the 30-yard circle and field restrictions explained.`
+    ? `Explore ${GROUNDS.length} famous cricket grounds around the world in 3D — Narendra Modi Stadium, Eden Gardens, the MCG, Lord's, Eden Park, Galle and more — with fielding positions, the 30-yard circle and field restrictions explained.`
     : `${ground.name}, ${ground.city}: an interactive 3D view with typical boundary sizes${ground.ends ? `, the ${ground.ends[0]} and ${ground.ends[1]}` : ""}, fielding positions and what makes the ground special.`;
 
   const outsideOk = preset.maxOutside === null || check.outside <= preset.maxOutside;
@@ -197,8 +198,8 @@ const CricketGroundsPage: React.FC = () => {
                   }}
                   sx={{
                     flexShrink: 0,
-                    px: 1.5,
-                    py: 0.9,
+                    px: { xs: 1.25, sm: 1.5 },
+                    py: { xs: 0.6, sm: 0.9 },
                     borderRadius: 2,
                     display: "block",
                     textAlign: "left",
@@ -206,10 +207,10 @@ const CricketGroundsPage: React.FC = () => {
                     border: `1.5px solid ${active ? BOARD.gold : "rgba(47,122,98,0.25)"}`,
                   }}
                 >
-                  <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: active ? "#ffffff" : "#0F2E25" }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: { xs: 12.5, sm: 13.5 }, color: active ? "#ffffff" : "#0F2E25" }}>
                     {p.name}
                   </Typography>
-                  <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: active ? BOARD.goldLight : "#4c6a60" }}>
+                  <Typography sx={{ fontSize: { xs: 10.5, sm: 11.5 }, fontWeight: 600, color: active ? BOARD.goldLight : "#4c6a60" }}>
                     {p.format}
                   </Typography>
                 </ButtonBase>
@@ -235,7 +236,10 @@ const CricketGroundsPage: React.FC = () => {
                 "& .MuiToggleButton-root": {
                   fontWeight: 800,
                   textTransform: "none",
-                  px: 1.75,
+                  px: { xs: 1.25, sm: 1.75 },
+                  py: { xs: 0.5, sm: 0.6 },
+                  fontSize: { xs: 12.5, sm: 13 },
+                  flex: { xs: 1, sm: "0 0 auto" },
                   color: "#0F2E25",
                 },
                 "& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": {
@@ -248,7 +252,10 @@ const CricketGroundsPage: React.FC = () => {
               <ToggleButton value="left">Left-handed batter</ToggleButton>
             </ToggleButtonGroup>
             {!isPositionMap ? (
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+              <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1 }}>
+                {/* gap (not spacing): Stack's spacing is a left margin on every
+                    item after the first, so a chip that wraps to a new line was
+                    pushed in from the edge. */}
                 {statusChip(
                   outsideOk,
                   preset.maxOutside === null

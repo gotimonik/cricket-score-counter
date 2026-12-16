@@ -693,7 +693,7 @@ const Home: React.FC = () => {
                 startIcon={<SportsCricketRounded />}
                 sx={{
                   flex: { sm: 1.4 },
-                  height: 56,
+                  height: { xs: 48, sm: 56 },
                   px: 3,
                   borderRadius: 999,
                   textTransform: "none",
@@ -718,7 +718,7 @@ const Home: React.FC = () => {
                 startIcon={<JoinInner />}
                 sx={{
                   flex: { sm: 1 },
-                  height: 56,
+                  height: { xs: 48, sm: 56 },
                   px: 3,
                   borderRadius: 999,
                   textTransform: "none",
@@ -748,8 +748,8 @@ const Home: React.FC = () => {
                   // would set the height and squash it below the other two.
                   flex: { xs: "none", sm: "1 1 100%" },
                   // Same size as Join Game above it.
-                  height: 56,
-                  minHeight: 56,
+                  height: { xs: 48, sm: 56 },
+                  minHeight: { xs: 48, sm: 56 },
                   px: 3,
                   borderRadius: 999,
                   textTransform: "none",
@@ -778,10 +778,10 @@ const Home: React.FC = () => {
               onCreateTournament={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
             />
           </Box>
-          {/* 3D grounds explorer + Rules in 3D, right under the hero. */}
-          <HomeGrounds3DPromo />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
+          {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
+          <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}
           {showLiveSections ? <HomePlayerPromo /> : null}
           <Box

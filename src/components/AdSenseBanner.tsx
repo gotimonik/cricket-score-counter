@@ -3,6 +3,11 @@ import { Box } from "@mui/material";
 import { Capacitor } from "@capacitor/core";
 import { useAdSensePush } from "../hooks/useAdSensePush";
 
+// Fixed banner height (px). 250 fits the most common creatives: 300x250 on
+// phones, 970x250 / 728x90 on wider screens. Keep in sync with
+// .adsense-fixed-slot in src/css/global.css.
+const AD_SLOT_HEIGHT = 250;
+
 interface AdSenseBannerProps {
   show: boolean;
   minContentLength?: number;
@@ -64,12 +69,17 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   const insRef = useRef<HTMLModElement>(null);
   useAdSensePush(insRef, shouldRender);
 
-  // Reserve space up front so the ad slot doesn't push page content around
-  // once Google's script determines the actual ad size asynchronously.
-  // 250px comfortably covers the common responsive banner heights Google
-  // serves for "auto" + full-width-responsive units (a plain 200px floor
-  // under-reserves for many of them, which is a real contributor to CLS).
-  // const reservedHeight = shouldRender ? 120 : 0;
+  // Reserve a fixed-height box for the ad from the very first paint (it is
+  // in the prerendered HTML too), so nothing below it moves when Google
+  // fills it. This used to be `minHeight: 'auto'` with a full-width
+  // "auto" format unit: the slot started at 0px and grew to whatever size
+  // Google picked (often 300px+ on phones), pushing the rest of the page
+  // down -- a big part of the site's poor CLS in Search Console.
+  // The height lives in global.css (.adsense-fixed-slot). data-ad-format
+  // and data-full-width-responsive are left off on purpose: that is
+  // Google's documented way to make a responsive unit fill an exact size
+  // instead of choosing its own height.
+  const reservedHeight = shouldRender ? AD_SLOT_HEIGHT : 0;
 
   return (
     <Box
@@ -79,7 +89,7 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
         mx: "auto",
         px: { xs: 0, sm: 2 },
         boxSizing: "border-box",
-        minHeight: 'auto',
+        height: reservedHeight,
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
@@ -89,17 +99,15 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
       {shouldRender && (
         <ins
           ref={insRef}
-          className="adsbygoogle adsense-centered"
+          className="adsbygoogle adsense-centered adsense-fixed-slot"
           style={{
             display: "block",
             width: "100%",
-            minHeight: 'auto',
+            height: AD_SLOT_HEIGHT,
             textAlign: "center",
           }}
           data-ad-client="ca-pub-6031242056409187"
           data-ad-slot="3168855636"
-          data-ad-format="auto"
-          data-full-width-responsive="true"
         />
       )}
     </Box>

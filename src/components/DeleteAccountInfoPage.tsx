@@ -56,7 +56,7 @@ const DeleteAccountInfoPage: React.FC = () => {
           startIcon={<DeleteForeverRounded />}
           sx={{
             mb: 3,
-            minHeight: 46,
+            minHeight: { xs: 40, sm: 46 },
             px: 2.5,
             borderRadius: 2,
             fontWeight: 900,

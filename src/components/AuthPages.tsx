@@ -1006,7 +1006,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                         sx={{
                           maxWidth: 360,
                           width: "100%",
-                          height: 48,
+                          height: { xs: 41, sm: 48 },
                           borderRadius: 2,
                           backgroundColor: "#000",
                           color: "#fff",
@@ -1075,7 +1075,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                         sx={{
                           maxWidth: 360,
                           width: "100%",
-                          height: 48,
+                          height: { xs: 41, sm: 48 },
                           borderRadius: 2,
                           border: "1px solid #DADCE0",
                           backgroundColor: "#fff",
@@ -1330,7 +1330,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
               variant="contained"
               disabled={isSubmitting}
               sx={{
-                minHeight: 46,
+                minHeight: { xs: 40, sm: 46 },
                 borderRadius: 2,
                 fontWeight: 900,
                 textTransform: "none",
@@ -1464,7 +1464,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                         type="button"
                         variant={isMobileOtpSent ? "outlined" : "contained"}
                         sx={{
-                          minHeight: 46,
+                          minHeight: { xs: 40, sm: 46 },
                           borderRadius: 2,
                           fontWeight: 900,
                           textTransform: "none",
@@ -1499,7 +1499,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                           variant="contained"
                           sx={{
                             flex: 1,
-                            minHeight: 46,
+                            minHeight: { xs: 40, sm: 46 },
                             borderRadius: 2,
                             fontWeight: 900,
                             textTransform: "none",

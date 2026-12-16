@@ -56,7 +56,12 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
   const onSelectRef = React.useRef(onSelect);
   const [status, setStatus] = React.useState<"loading" | "ready" | "unsupported">("loading");
   const [view, setView] = React.useState<CameraView>("broadcast");
-  const [labels, setLabels] = React.useState(true);
+  // Phones: fielder names start hidden. On a narrow screen 11+ name tags
+  // overlap into an unreadable pile; a tapped fielder still shows its name,
+  // and the "Names" button turns them all on.
+  const [labels, setLabels] = React.useState(
+    () => !(typeof window !== "undefined" && window.matchMedia?.("(max-width: 600px)").matches),
+  );
   const [fullscreen, setFullscreen] = React.useState(false);
 
   onSelectRef.current = onSelect;
@@ -165,10 +170,10 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
   };
 
   const pill = (active: boolean) => ({
-    px: 1.25,
-    py: 0.6,
+    px: { xs: 1, sm: 1.25 },
+    py: { xs: 0.4, sm: 0.6 },
     borderRadius: 999,
-    fontSize: "calc(12px * var(--app-font-scale, 1))",
+    fontSize: { xs: "calc(11px * var(--app-font-scale, 1))", sm: "calc(12px * var(--app-font-scale, 1))" },
     fontWeight: 800,
     whiteSpace: "nowrap" as const,
     color: active ? BOARD.greenDeep : "#ffffff",
@@ -185,7 +190,8 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
         inset: fullscreen ? 0 : "auto",
         zIndex: fullscreen ? 1400 : "auto",
         width: "100%",
-        height: fullscreen ? "100%" : { xs: 430, sm: 520, md: 580 },
+        height: fullscreen ? "100%" : { xs: "min(440px, 62vh)", sm: 520, md: 580 },
+        minHeight: fullscreen ? 0 : 320,
         borderRadius: fullscreen ? 0 : 3,
         overflow: "hidden",
         background: `radial-gradient(120% 90% at 50% 0%, #1d4a3c 0%, ${BOARD.green} 55%, ${BOARD.greenDeep} 100%)`,
@@ -223,11 +229,11 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
       <Box
         sx={{
           position: "absolute",
-          top: 10,
-          left: 10,
-          right: 10,
+          top: { xs: 8, sm: 10 },
+          left: { xs: 8, sm: 10 },
+          right: { xs: 8, sm: 10 },
           display: "flex",
-          gap: 0.75,
+          gap: { xs: 0.5, sm: 0.75 },
           alignItems: "center",
           overflowX: "auto",
           scrollbarWidth: "none",
@@ -237,24 +243,30 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
         }}
       >
         {VIEWS.map((v) => (
-          <ButtonBase key={v.id} onClick={() => chooseView(v.id)} sx={pill(view === v.id)}>
+          <ButtonBase key={v.id} onClick={() => chooseView(v.id)} sx={{ ...pill(view === v.id), flexShrink: 0 }}>
             {v.label}
           </ButtonBase>
         ))}
         <Box sx={{ flex: 1 }} />
         <Tooltip title={labels ? "Hide names" : "Show names"}>
-          <ButtonBase onClick={() => setLabels((on) => !on)} sx={{ ...pill(false), px: 0.9 }} aria-label="Toggle fielder names">
-            {labels ? <LabelRounded sx={{ fontSize: 18 }} /> : <LabelOffRounded sx={{ fontSize: 18 }} />}
+          <ButtonBase
+            onClick={() => setLabels((on) => !on)}
+            sx={{ ...pill(labels), px: 1, gap: 0.5, flexShrink: 0 }}
+            aria-label={labels ? "Hide fielder names" : "Show fielder names"}
+            aria-pressed={labels}
+          >
+            {labels ? <LabelRounded sx={{ fontSize: { xs: 15, sm: 17 } }} /> : <LabelOffRounded sx={{ fontSize: { xs: 15, sm: 17 } }} />}
+            Names
           </ButtonBase>
         </Tooltip>
         <Tooltip title="Reset view">
-          <ButtonBase onClick={() => chooseView("broadcast")} sx={{ ...pill(false), px: 0.9 }} aria-label="Reset view">
-            <CenterFocusStrongRounded sx={{ fontSize: 18 }} />
+          <ButtonBase onClick={() => chooseView("broadcast")} sx={{ ...pill(false), px: 0.9, flexShrink: 0 }} aria-label="Reset view">
+            <CenterFocusStrongRounded sx={{ fontSize: { xs: 16, sm: 18 } }} />
           </ButtonBase>
         </Tooltip>
         <Tooltip title={fullscreen ? "Exit full screen" : "Full screen"}>
-          <ButtonBase onClick={toggleFullscreen} sx={{ ...pill(false), px: 0.9 }} aria-label="Toggle full screen">
-            {fullscreen ? <FullscreenExitRounded sx={{ fontSize: 18 }} /> : <FullscreenRounded sx={{ fontSize: 18 }} />}
+          <ButtonBase onClick={toggleFullscreen} sx={{ ...pill(false), px: 0.9, flexShrink: 0 }} aria-label="Toggle full screen">
+            {fullscreen ? <FullscreenExitRounded sx={{ fontSize: { xs: 16, sm: 18 } }} /> : <FullscreenRounded sx={{ fontSize: { xs: 16, sm: 18 } }} />}
           </ButtonBase>
         </Tooltip>
       </Box>
@@ -277,11 +289,11 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
       >
         <Box
           sx={{
-            display: "flex",
+            display: lesson ? { xs: "none", sm: "flex" } : "flex",
             flexWrap: "wrap",
-            gap: 1,
-            px: 1.25,
-            py: 0.75,
+            gap: { xs: 0.75, sm: 1 },
+            px: { xs: 1, sm: 1.25 },
+            py: { xs: 0.5, sm: 0.75 },
             borderRadius: 2,
             background: "rgba(10,31,26,0.72)",
             backdropFilter: "blur(6px)",
@@ -305,7 +317,12 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
             background: "rgba(10,31,26,0.6)",
           }}
         >
-          Drag to rotate · pinch or scroll to zoom · tap a fielder
+          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+            Drag to rotate · pinch or scroll to zoom · tap a fielder
+          </Box>
+          <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+            Drag to turn · pinch to zoom
+          </Box>
         </Typography>
       </Box>
     </Box>

@@ -665,6 +665,16 @@ ins.adsbygoogle.adsense-centered iframe {
   max-width: 100%;
 }
 
+/* In-content banner (AdSenseBanner): a fixed 250px box reserved from the
+ * first paint, so filling the ad never shifts the page (CLS). Google sizes
+ * the creative to fit this box because the unit has no data-ad-format.
+ * !important because AdSense sets inline heights on the slot while loading. */
+ins.adsbygoogle.adsense-fixed-slot {
+  height: 250px !important;
+  max-height: 250px !important;
+  overflow: hidden;
+}
+
 /* Match setup dialog (TeamNameModal): pavilion green and chalk instead of
  * the generic dialog gradient above. */
 .MuiDialog-paper.match-setup-paper {

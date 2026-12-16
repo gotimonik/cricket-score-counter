@@ -4,19 +4,22 @@ import { GavelRounded, StadiumRounded, ThreeDRotationRounded } from "@mui/icons-
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
+import { GROUNDS } from "../../content/grounds";
 
-// Fielder dots for the little field illustration (x, y in a 200x160 box).
+// Fielder dots for the little field illustration (x, y in a 200x200 box,
+// ground centred at 100,100 with radius 88; 30-yard circle radius 44).
 const DOTS: [number, number, string][] = [
-  [100, 104, "#f1d68a"],
-  [112, 110, "#ff7a59"],
-  [62, 84, "#4fc3f7"],
-  [140, 84, "#4fc3f7"],
-  [82, 48, "#4fc3f7"],
-  [118, 48, "#4fc3f7"],
-  [150, 112, "#4fc3f7"],
-  [34, 130, "#b388ff"],
-  [168, 34, "#b388ff"],
-  [52, 116, "#4fc3f7"],
+  [100, 74, "#f1d68a"], // bowler, just behind the stumps at the far end
+  [100, 128, "#ff7a59"], // keeper
+  [72, 100, "#4fc3f7"],
+  [128, 100, "#4fc3f7"],
+  [80, 66, "#4fc3f7"],
+  [122, 136, "#4fc3f7"],
+  [136, 70, "#4fc3f7"],
+  [64, 134, "#4fc3f7"],
+  [38, 72, "#b388ff"],
+  [160, 142, "#b388ff"],
+  [150, 40, "#b388ff"],
 ];
 
 /**
@@ -48,9 +51,11 @@ const HomeGrounds3DPromo: React.FC = () => {
         border: `1px solid ${BOARD.gold}`,
         boxShadow: "0 18px 40px rgba(0,0,0,0.25)",
         animation: "homeRise 0.75s ease-out both",
+        // A flat 2D spin: the old rotateX tilt + a non-round viewBox made the
+        // ground read as a wobbling oval instead of a round field.
         "@keyframes groundSpin": {
-          "0%": { transform: "perspective(500px) rotateX(48deg) rotateZ(0deg)" },
-          "100%": { transform: "perspective(500px) rotateX(48deg) rotateZ(360deg)" },
+          "0%": { transform: "rotate(0deg)" },
+          "100%": { transform: "rotate(360deg)" },
         },
         "@keyframes dotPulse": {
           "0%, 100%": { r: 4.5 },
@@ -62,18 +67,21 @@ const HomeGrounds3DPromo: React.FC = () => {
         aria-hidden
         sx={{
           justifySelf: "center",
-          width: { xs: 170, sm: 200 },
-          height: { xs: 120, sm: 150 },
+          width: { xs: 150, sm: 176 },
+          aspectRatio: "1 / 1",
           display: "grid",
           placeItems: "center",
         }}
       >
         <Box
           component="svg"
-          viewBox="0 0 200 160"
+          viewBox="0 0 200 200"
           sx={{
             width: "100%",
             height: "100%",
+            display: "block",
+            overflow: "visible",
+            filter: "drop-shadow(0 10px 14px rgba(0,0,0,0.35))",
             animation: "groundSpin 26s linear infinite",
             "@media (prefers-reduced-motion: reduce)": { animation: "none" },
           }}
@@ -84,10 +92,10 @@ const HomeGrounds3DPromo: React.FC = () => {
               <stop offset="100%" stopColor="#2f7a3a" />
             </radialGradient>
           </defs>
-          <ellipse cx="100" cy="80" rx="96" ry="76" fill="#1c3b30" />
-          <ellipse cx="100" cy="80" rx="88" ry="69" fill="url(#home3dGrass)" stroke="#ffffff" strokeWidth="1.5" />
-          <ellipse cx="100" cy="80" rx="42" ry="40" fill="none" stroke="#ffffff" strokeWidth="1.2" strokeDasharray="2 4" />
-          <rect x="96" y="66" width="8" height="28" rx="1" fill="#d6be8e" />
+          <circle cx="100" cy="100" r="96" fill="#1c3b30" />
+          <circle cx="100" cy="100" r="88" fill="url(#home3dGrass)" stroke="#ffffff" strokeWidth="1.5" />
+          <circle cx="100" cy="100" r="44" fill="none" stroke="#ffffff" strokeWidth="1.2" strokeDasharray="2 4" />
+          <rect x="96" y="86" width="8" height="28" rx="1" fill="#d6be8e" />
           {DOTS.map(([x, y, c], i) => (
             <circle
               key={`${x}-${y}`}
@@ -135,7 +143,8 @@ const HomeGrounds3DPromo: React.FC = () => {
           }}
         >
           {t(
-            "Fly around the MCG, Lord's, Eden Park, Galle and 18 more grounds. See every fielding position, then watch LBW, no-balls, wides and run outs acted out in 3D.",
+            "Fly around Narendra Modi Stadium, Eden Gardens, the MCG, Lord's and {{n}} more grounds. See every fielding position, then watch LBW, no-balls, wides and run outs acted out in 3D.",
+            { n: GROUNDS.length - 4 },
           )}
         </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
@@ -144,7 +153,7 @@ const HomeGrounds3DPromo: React.FC = () => {
             onClick={() => navigate("/cricket-grounds")}
             startIcon={<StadiumRounded />}
             sx={{
-              height: 46,
+              height: { xs: 40, sm: 46 },
               px: 2.5,
               borderRadius: 999,
               textTransform: "none",
@@ -162,7 +171,7 @@ const HomeGrounds3DPromo: React.FC = () => {
             onClick={() => navigate("/cricket-rules-3d")}
             startIcon={<GavelRounded />}
             sx={{
-              height: 46,
+              height: { xs: 40, sm: 46 },
               px: 2.5,
               borderRadius: 999,
               textTransform: "none",

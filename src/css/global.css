@@ -494,7 +494,18 @@ html[data-app-font-size="large"] {
 }
 
 
-:where(.MuiDialog-paper) :where(.MuiTypography-root, .MuiDialogContentText-root, .MuiFormControlLabel-label) {
+/* Dialog body text colour. Set on the content area and INHERITED, not set
+ * on every Typography: a rule on the text element itself (even at zero
+ * specificity) beats a colour inherited from a parent, so any white text on
+ * a dark card inside a dialog (e.g. the Match Centre "MVP so far" card)
+ * turned dark-on-dark and disappeared. Inherited, a card's own
+ * `color: #fff` now reaches its text. */
+:where(.MuiDialog-paper) :where(.MuiDialogContent-root) {
+  color: var(--app-accent-text, #185a9d);
+}
+
+/* MUI gives these their own grey, so they still need the colour directly. */
+:where(.MuiDialog-paper) :where(.MuiDialogContentText-root) {
   color: var(--app-accent-text, #185a9d);
 }
 

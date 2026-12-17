@@ -77,11 +77,34 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   const [isContentRich, setIsContentRich] = useState(true);
 
   useLayoutEffect(() => {
-    const richEnough =
+    const isRich = () =>
       typeof document !== "undefined" &&
       !!document.body &&
       document.body.innerText.length > minContentLength;
-    setIsContentRich(richEnough && !Capacitor.isNativePlatform());
+    if (Capacitor.isNativePlatform()) {
+      setIsContentRich(false);
+      return undefined;
+    }
+    if (isRich()) {
+      setIsContentRich(true);
+      return undefined;
+    }
+    setIsContentRich(false);
+    // Pages that load their content from the API (a tournament, a player
+    // profile, a live match) are still empty at this point. Check again for
+    // a few seconds; the slot only appears once the page really has content,
+    // so a thin or private page never gets an ad.
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (isRich()) {
+        setIsContentRich(true);
+        window.clearInterval(timer);
+      } else if (tries >= 12) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
   }, [minContentLength, pathname]);
 
   const shouldRender =
@@ -101,7 +124,8 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
     if (!shouldRender || !ins) return undefined;
     const read = () => {
       const v = ins.getAttribute("data-ad-status");
-      setAdStatus(v === "filled" ? "filled" : v === "unfilled" ? "unfilled" : "pending");
+      // "unfill-optimized": Google chose not to show an ad here (same as unfilled).
+      setAdStatus(v === "filled" ? "filled" : v?.startsWith("unfill") ? "unfilled" : "pending");
     };
     read();
     if (typeof MutationObserver === "undefined") return undefined;

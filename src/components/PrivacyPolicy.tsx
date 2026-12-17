@@ -64,7 +64,7 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
-              {t("Last updated: November 25, 2026.")}
+              {t("Last updated: December 17, 2026.")}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Information Collection")}
@@ -155,12 +155,22 @@ const PrivacyPolicy: React.FC = () => {
                 "Google and its partners may use cookies or similar technologies to serve and measure ads. You can manage ad personalization through your Google ad settings and your browser cookie controls.",
               )}
             </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "In the Android and iOS apps, ads are served by Google AdMob. AdMob may also let other ad networks compete to show an ad, currently Unity Ads and Meta Audience Network. These services may use your device's advertising identifier, IP address and information about the device and how ads are viewed, to show, measure and personalize ads and to prevent fraud. You can reset or limit your advertising identifier in your phone's settings.",
+              )}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "If you are in the European Economic Area, the United Kingdom or Switzerland, we ask for your consent before personalized ads are shown, and in US states with privacy laws you can opt out of the sale or sharing of your data. You can change your choice at any time with the Privacy settings link at the bottom of the page.",
+              )}
+            </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Third-Party Services")}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "We use third-party services to run the app: hosting for our servers, a database provider, Vercel Blob for images, an email and SMS provider to send sign-in and verification codes, Google and Apple for sign-in if you choose them, Google Analytics, and Google AdSense and AdMob for ads. These services process information on our behalf or under their own privacy policies.",
+                "We use third-party services to run the app: hosting for our servers, a database provider, Vercel Blob for images, an email and SMS provider to send sign-in and verification codes, Google and Apple for sign-in if you choose them, Google Analytics, and Google AdSense and AdMob (with Unity Ads and Meta Audience Network through AdMob) for ads. These services process information on our behalf or under their own privacy policies.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
@@ -168,7 +178,7 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "A small number of Cricket Score Counter administrators can view accounts, player profiles, tournaments and matches, including the email addresses and phone numbers linked to them. They use this only to provide support, prevent spam and abuse, and enforce our Terms of Use. Administrators can suspend a player profile (hiding it from public view) or delete tournaments and matches that break the Terms. Every such action is logged.",
+                "A small number of Cricket Score Counter administrators can view accounts, player profiles, tournaments and matches, including the email addresses and phone numbers linked to them. They use this only to provide support, prevent spam and abuse, and enforce our Terms of Use. Administrators can suspend a player profile (hiding it from public view), ban an account (it can no longer sign in), hide a tournament from public view, stop a match from showing as live, or delete tournaments and matches that break the Terms. Every such action is logged.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

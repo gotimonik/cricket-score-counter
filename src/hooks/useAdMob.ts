@@ -4,7 +4,9 @@ import {
   BannerAdPosition,
   BannerAdPluginEvents,
   BannerAdSize,
+  InterstitialAdPluginEvents,
   MaxAdContentRating,
+  AdmobConsentStatus,
   type AdMobError,
 } from "@capacitor-community/admob";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
@@ -36,6 +38,114 @@ const setBannerHeightVar = (height: number) => {
   );
 };
 let lastInterstitialShownAt = 0;
+
+// ---- User consent (Google UMP) -----------------------------------------
+// The consent messages are set up in AdMob > Privacy & messaging (European
+// regulations + US states). On every launch we ask Google whether this user
+// needs to answer one, show it if so, and only then request ads. Until the
+// user has answered (or if they can't be asked), no ads are requested.
+let consentFlow: Promise<boolean> | null = null;
+let privacyOptionsRequired = false;
+const privacyListeners = new Set<(required: boolean) => void>();
+
+const setPrivacyOptionsRequired = (required: boolean) => {
+  privacyOptionsRequired = required;
+  privacyListeners.forEach((listener) => listener(required));
+};
+
+/** Asks for consent once per launch; true when ads may be requested. */
+const ensureConsent = (): Promise<boolean> => {
+  if (!consentFlow) {
+    consentFlow = (async () => {
+      try {
+        let info = await AdMob.requestConsentInfo();
+        if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) {
+          info = await AdMob.showConsentForm();
+        }
+        setPrivacyOptionsRequired(
+          // String, not the enum: this plugin version doesn't export it.
+          String(info.privacyOptionsRequirementStatus) === "REQUIRED",
+        );
+        return info.canRequestAds;
+      } catch (error) {
+        // Offline or the form failed to load: Google may still allow ads
+        // based on an earlier answer; it decides that from canRequestAds.
+        console.log("Consent check failed", error);
+        try {
+          const info = await AdMob.requestConsentInfo();
+          return info.canRequestAds;
+        } catch {
+          return false;
+        }
+      }
+    })();
+  }
+  return consentFlow;
+};
+
+/** Whether the "Privacy settings" option must be offered (EU/UK users). */
+export const isPrivacyOptionsRequired = () => privacyOptionsRequired;
+
+export const subscribePrivacyOptionsRequired = (listener: (required: boolean) => void) => {
+  privacyListeners.add(listener);
+  return () => {
+    privacyListeners.delete(listener);
+  };
+};
+
+/** Re-opens the consent choices so the user can change them. */
+export const showPrivacyOptions = async (): Promise<void> => {
+  if (!Capacitor.isNativePlatform()) return;
+  await ensureConsent();
+  await AdMob.showPrivacyOptionsForm();
+};
+
+// ---- Interstitial preloading ------------------------------------------
+// It used to be requested at the moment it should show (prepare, then show),
+// so it appeared seconds late -- or not at all when the ad was slow --
+// which wasted most opportunities and could pop up mid-tap. Now one is
+// loaded ahead of time and shown instantly; if none is ready, that moment
+// is skipped and the next one is loaded in the background.
+type InterstitialState = "idle" | "loading" | "ready";
+let interstitialState: InterstitialState = "idle";
+let interstitialLoadedAt = 0;
+let interstitialListenersAdded = false;
+let interstitialRetryTimer: ReturnType<typeof setTimeout> | null = null;
+// Google: a loaded interstitial expires after an hour. Reload before that.
+const INTERSTITIAL_MAX_AGE_MS = 50 * 60 * 1000;
+const INTERSTITIAL_RETRY_MS = 60_000;
+
+const preloadInterstitial = async (): Promise<void> => {
+  if (!ADMOB_INTERSTITIAL_AD_ID || interstitialState !== "idle") return;
+  interstitialState = "loading";
+  try {
+    await AdMob.prepareInterstitial({ adId: ADMOB_INTERSTITIAL_AD_ID });
+    interstitialState = "ready";
+    interstitialLoadedAt = Date.now();
+  } catch (error) {
+    interstitialState = "idle";
+    // No fill / offline: try again later, never in a tight loop.
+    if (!interstitialRetryTimer) {
+      interstitialRetryTimer = setTimeout(() => {
+        interstitialRetryTimer = null;
+        void preloadInterstitial();
+      }, INTERSTITIAL_RETRY_MS);
+    }
+    console.log("Interstitial not loaded", error);
+  }
+};
+
+const addInterstitialListeners = async () => {
+  if (interstitialListenersAdded) return;
+  interstitialListenersAdded = true;
+  const next = () => {
+    interstitialState = "idle";
+    void preloadInterstitial();
+  };
+  // Load the next one once this one is closed (or couldn't be shown).
+  await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, next);
+  await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, next);
+};
 
 export const useAdMob = () => {
   const initialized = useRef(false);
@@ -87,6 +197,12 @@ export const useAdMob = () => {
       }
 
       initialized.current = true;
+      // No ads (and no ad preloading) until the user has been asked.
+      if (!(await ensureConsent())) return;
+      if (ADMOB_INTERSTITIAL_AD_ID) {
+        await addInterstitialListeners();
+        void preloadInterstitial();
+      }
     } catch (error) {
       console.error("AdMob initialization failed", error);
     }
@@ -175,6 +291,7 @@ export const useAdMob = () => {
       await runBannerOperation(async () => {
         try {
           await initialize();
+          if (!(await ensureConsent())) return;
 
           // Already showing
           if (bannerVisible.current) {
@@ -187,7 +304,10 @@ export const useAdMob = () => {
 
           await AdMob.showBanner({
             adId: ADMOB_BANNER_AD_ID,
-            adSize: BannerAdSize.BANNER,
+            // Adaptive: full screen width with a height Google picks for
+            // the device. Earns more than the fixed 320x50 BANNER, which
+            // left empty space on either side on most phones.
+            adSize: BannerAdSize.ADAPTIVE_BANNER,
             position: BannerAdPosition.BOTTOM_CENTER,
           });
 
@@ -218,18 +338,25 @@ export const useAdMob = () => {
     if (!ADMOB_INTERSTITIAL_AD_ID) return;
 
     await initialize();
+    if (!(await ensureConsent())) return;
+
+    // Nothing loaded yet (or it's too old): skip this moment, load the next.
+    if (interstitialState === "ready" && now - interstitialLoadedAt > INTERSTITIAL_MAX_AGE_MS) {
+      interstitialState = "idle";
+    }
+    if (interstitialState !== "ready") {
+      void preloadInterstitial();
+      return;
+    }
 
     try {
-      await AdMob.prepareInterstitial({
-        adId: ADMOB_INTERSTITIAL_AD_ID,
-      });
-
+      interstitialState = "loading"; // the Dismissed listener loads the next one
       await AdMob.showInterstitial();
-      // Only start the cooldown once an interstitial has actually shown --
-      // a failed/absent prepare (e.g. no fill, no ad ID configured) should
-      // not block a real one from showing on the next opportunity.
+      // Only start the cooldown once an interstitial has actually shown.
       lastInterstitialShownAt = now;
     } catch (error) {
+      interstitialState = "idle";
+      void preloadInterstitial();
       console.error("Interstitial error", error);
     }
   };

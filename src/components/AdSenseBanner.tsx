@@ -101,7 +101,8 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
     if (!shouldRender || !ins) return undefined;
     const read = () => {
       const v = ins.getAttribute("data-ad-status");
-      setAdStatus(v === "filled" ? "filled" : v === "unfilled" ? "unfilled" : "pending");
+      // "unfill-optimized": Google chose not to show an ad here (same as unfilled).
+      setAdStatus(v === "filled" ? "filled" : v?.startsWith("unfill") ? "unfilled" : "pending");
     };
     read();
     if (typeof MutationObserver === "undefined") return undefined;

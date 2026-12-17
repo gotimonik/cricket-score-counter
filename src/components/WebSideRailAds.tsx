@@ -31,8 +31,10 @@ const MIN_VIEWPORT_WIDTH = CONTENT_MAX_WIDTH + 2 * (RAIL_WIDTH + GAP * 2);
 const MIN_VIEWPORT_HEIGHT = RAIL_HEIGHT + TOP_OFFSET + GAP;
 
 // Screens where users are actively scoring/working: no distractions.
+// Live-match viewers (/join-game/:code) do get rails: they watch for long
+// stretches on desktop, and rails sit in the empty gutters, never on content.
 const BLOCKED_ROUTES = ["/create-game", "/match-history"];
-const BLOCKED_PREFIXES = ["/join-game/"];
+const BLOCKED_PREFIXES: string[] = [];
 
 const hasRoomForRails = () =>
   typeof window !== "undefined" &&

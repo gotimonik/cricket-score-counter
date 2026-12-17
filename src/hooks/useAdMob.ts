@@ -4,6 +4,7 @@ import {
   BannerAdPosition,
   BannerAdPluginEvents,
   BannerAdSize,
+  InterstitialAdPluginEvents,
   MaxAdContentRating,
   type AdMobError,
 } from "@capacitor-community/admob";
@@ -36,6 +37,53 @@ const setBannerHeightVar = (height: number) => {
   );
 };
 let lastInterstitialShownAt = 0;
+
+// ---- Interstitial preloading ------------------------------------------
+// It used to be requested at the moment it should show (prepare, then show),
+// so it appeared seconds late -- or not at all when the ad was slow --
+// which wasted most opportunities and could pop up mid-tap. Now one is
+// loaded ahead of time and shown instantly; if none is ready, that moment
+// is skipped and the next one is loaded in the background.
+type InterstitialState = "idle" | "loading" | "ready";
+let interstitialState: InterstitialState = "idle";
+let interstitialLoadedAt = 0;
+let interstitialListenersAdded = false;
+let interstitialRetryTimer: ReturnType<typeof setTimeout> | null = null;
+// Google: a loaded interstitial expires after an hour. Reload before that.
+const INTERSTITIAL_MAX_AGE_MS = 50 * 60 * 1000;
+const INTERSTITIAL_RETRY_MS = 60_000;
+
+const preloadInterstitial = async (): Promise<void> => {
+  if (!ADMOB_INTERSTITIAL_AD_ID || interstitialState !== "idle") return;
+  interstitialState = "loading";
+  try {
+    await AdMob.prepareInterstitial({ adId: ADMOB_INTERSTITIAL_AD_ID });
+    interstitialState = "ready";
+    interstitialLoadedAt = Date.now();
+  } catch (error) {
+    interstitialState = "idle";
+    // No fill / offline: try again later, never in a tight loop.
+    if (!interstitialRetryTimer) {
+      interstitialRetryTimer = setTimeout(() => {
+        interstitialRetryTimer = null;
+        void preloadInterstitial();
+      }, INTERSTITIAL_RETRY_MS);
+    }
+    console.log("Interstitial not loaded", error);
+  }
+};
+
+const addInterstitialListeners = async () => {
+  if (interstitialListenersAdded) return;
+  interstitialListenersAdded = true;
+  const next = () => {
+    interstitialState = "idle";
+    void preloadInterstitial();
+  };
+  // Load the next one once this one is closed (or couldn't be shown).
+  await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, next);
+  await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, next);
+};
 
 export const useAdMob = () => {
   const initialized = useRef(false);
@@ -87,6 +135,10 @@ export const useAdMob = () => {
       }
 
       initialized.current = true;
+      if (ADMOB_INTERSTITIAL_AD_ID) {
+        await addInterstitialListeners();
+        void preloadInterstitial();
+      }
     } catch (error) {
       console.error("AdMob initialization failed", error);
     }
@@ -187,7 +239,10 @@ export const useAdMob = () => {
 
           await AdMob.showBanner({
             adId: ADMOB_BANNER_AD_ID,
-            adSize: BannerAdSize.BANNER,
+            // Adaptive: full screen width with a height Google picks for
+            // the device. Earns more than the fixed 320x50 BANNER, which
+            // left empty space on either side on most phones.
+            adSize: BannerAdSize.ADAPTIVE_BANNER,
             position: BannerAdPosition.BOTTOM_CENTER,
           });
 
@@ -219,17 +274,23 @@ export const useAdMob = () => {
 
     await initialize();
 
-    try {
-      await AdMob.prepareInterstitial({
-        adId: ADMOB_INTERSTITIAL_AD_ID,
-      });
+    // Nothing loaded yet (or it's too old): skip this moment, load the next.
+    if (interstitialState === "ready" && now - interstitialLoadedAt > INTERSTITIAL_MAX_AGE_MS) {
+      interstitialState = "idle";
+    }
+    if (interstitialState !== "ready") {
+      void preloadInterstitial();
+      return;
+    }
 
+    try {
+      interstitialState = "loading"; // the Dismissed listener loads the next one
       await AdMob.showInterstitial();
-      // Only start the cooldown once an interstitial has actually shown --
-      // a failed/absent prepare (e.g. no fill, no ad ID configured) should
-      // not block a real one from showing on the next opportunity.
+      // Only start the cooldown once an interstitial has actually shown.
       lastInterstitialShownAt = now;
     } catch (error) {
+      interstitialState = "idle";
+      void preloadInterstitial();
       console.error("Interstitial error", error);
     }
   };

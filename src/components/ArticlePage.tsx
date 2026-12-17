@@ -15,6 +15,7 @@ import {
 import { Helmet } from "react-helmet";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import MetaHelmet from "./MetaHelmet";
+import AdSenseBanner from "./AdSenseBanner";
 import ContentPageShell, {
   contentHeading,
   contentSubheading,
@@ -306,11 +307,15 @@ const ArticlePage: React.FC = () => {
         </Box>
 
         {article.sections.map((section, index) => (
-          <SectionView
-            key={sectionIds[index]}
-            section={section}
-            id={sectionIds[index]}
-          />
+          <React.Fragment key={sectionIds[index]}>
+            <SectionView section={section} id={sectionIds[index]} />
+            {/* One ad halfway through longer articles (4+ sections), between
+                two sections: in-flow with reserved height, never over text. */}
+            {article.sections.length >= 4 &&
+              index === Math.floor(article.sections.length / 2) - 1 && (
+                <AdSenseBanner show minContentLength={0} tipSlot={1} />
+              )}
+          </React.Fragment>
         ))}
 
         <Box

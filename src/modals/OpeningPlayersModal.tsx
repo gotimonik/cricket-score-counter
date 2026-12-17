@@ -135,7 +135,7 @@ const OpeningPlayersModal: React.FC<OpeningPlayersModalProps> = ({
           backdropFilter: "blur(8px)",
           maxWidth: "94vw",
           width: { xs: "94vw", md: "50vw", sm: "94vw" },
-          maxHeight: "calc(100dvh - 16px)",
+          maxHeight: { xs: "calc(100% - 16px)", sm: "calc(100% - 32px)" }, // inside the safe-area padding of .MuiDialog-container
           m: { xs: "8px", sm: 2 },
           p: { xs: 1.5, sm: 2 },
         },

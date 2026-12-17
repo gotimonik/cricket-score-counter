@@ -887,7 +887,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           boxShadow: "0 24px 60px rgba(10,31,26,0.28)",
           width: { xs: "calc(100vw - 16px)", sm: 560 },
           maxWidth: "calc(100vw - 16px)",
-          maxHeight: "calc(100dvh - 16px)",
+          maxHeight: "calc(100% - 16px)", // inside the safe-area padding of .MuiDialog-container
           boxSizing: "border-box",
           margin: "8px",
           overflowX: "hidden",

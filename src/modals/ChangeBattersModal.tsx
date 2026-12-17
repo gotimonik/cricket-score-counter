@@ -121,7 +121,7 @@ const ChangeBattersModal: React.FC<ChangeBattersModalProps> = ({
       fullWidth
       maxWidth="xs"
       disableScrollLock
-      sx={{ "& .MuiDialog-paper": { borderRadius: 4, m: { xs: "8px", sm: 2 }, maxHeight: "calc(100dvh - 16px)" } }}
+      sx={{ "& .MuiDialog-paper": { borderRadius: 4, m: { xs: "8px", sm: 2 }, maxHeight: { xs: "calc(100% - 16px)", sm: "calc(100% - 32px)" } } }}
     >
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, color: "var(--app-accent-text, #185a9d)", fontWeight: 800, pb: 1 }}>
         <SwapVertIcon />

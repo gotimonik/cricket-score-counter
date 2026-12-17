@@ -587,7 +587,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
                 backdropFilter: "blur(8px)",
                 maxWidth: "94vw",
                 width: { xs: "94vw", md: "42vw", sm: "94vw" },
-                maxHeight: "calc(100dvh - 16px)",
+                maxHeight: "calc(100% - 16px)", // inside the safe-area padding of .MuiDialog-container
                 margin: "8px",
                 p: { xs: 1.2, sm: 2 },
               },
@@ -732,7 +732,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
                 backdropFilter: "blur(8px)",
                 maxWidth: "94vw",
                 width: { xs: "94vw", md: "50vw", sm: "94vw" },
-                maxHeight: "calc(100dvh - 16px)",
+                maxHeight: "calc(100% - 16px)", // inside the safe-area padding of .MuiDialog-container
                 margin: "8px",
                 p: { xs: 1.2, sm: 2 },
               },
@@ -876,7 +876,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
                 backdropFilter: "blur(8px)",
                 maxWidth: "94vw",
                 width: { xs: "94vw", md: "50vw", sm: "94vw" },
-                maxHeight: "calc(100dvh - 16px)",
+                maxHeight: "calc(100% - 16px)", // inside the safe-area padding of .MuiDialog-container
                 margin: "8px",
                 p: { xs: 1.2, sm: 2 },
               },

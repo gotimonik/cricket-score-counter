@@ -921,16 +921,24 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
         <Tabs
           value={tab}
           onChange={(_e, v) => setTab(v)}
-          variant="fullWidth"
+          // Scrollable, not fullWidth: equal columns clipped long labels
+          // ("Commentary", "Wagon wheel") on phones. Tabs still stretch to
+          // fill the row when they fit, and scroll when they don't.
+          variant="scrollable"
+          scrollButtons={false}
           sx={{
             minHeight: 0,
             mb: 1,
             "& .MuiTab-root": {
               minHeight: 40,
+              minWidth: 0,
+              flex: "1 0 auto",
               py: 0.5,
+              px: { xs: 1, sm: 2 },
+              whiteSpace: "nowrap",
               fontWeight: 900,
               textTransform: "none",
-              fontSize: 14.5,
+              fontSize: { xs: 13.5, sm: 14.5 },
               color: "#5f6b66",
             },
             "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },

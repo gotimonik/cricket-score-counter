@@ -554,6 +554,8 @@ const ViewCricketScorer: React.FC = () => {
         ? t("Final score below. Thanks for watching!")
         : liveStatus === "ended" && liveStatusReason === "scorer_left"
           ? t("The scorer closed the match without finishing it, so the score below is the last one sent.")
+          : liveStatus === "ended" && liveStatusReason === "idle"
+            ? t("No ball has been scored for a long time, so this match is no longer shown as live. The score below is the last one sent.")
           : liveStatus === "ended"
             ? t("The scorer left or ended the match. The score below is the last one sent.")
             : seenScore

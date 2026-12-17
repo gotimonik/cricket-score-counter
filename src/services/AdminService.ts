@@ -3,18 +3,28 @@ import type { PaginationMeta } from "./TournamentService";
 
 /** Platform admin API (/api/v1/admin) -- only works for ADMIN_EMAILS accounts. */
 
-export type AdminContact = { id: string; name: string; email: string; phone: string } | null;
+export type AdminContact = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  /** Account banned by an admin (can't sign in). */
+  banned?: boolean;
+  /** Platform admin account (can't be banned). */
+  isAdmin?: boolean;
+} | null;
 
 export type AdminOverview = {
-  users: { total: number; newThisWeek: number };
+  users: { total: number; newThisWeek: number; banned?: number };
   players: { registered: number; records: number; suspended: number };
-  tournaments: { total: number; byStatus: Record<string, number>; newThisWeek: number };
+  tournaments: { total: number; byStatus: Record<string, number>; newThisWeek: number; hidden?: number };
   matches: {
     tournament: { total: number; byStatus: Record<string, number> };
     friendly: { total: number; byStatus: Record<string, number> };
     newThisWeek: number;
   };
   connectedNow: number;
+  liveNow?: number;
 };
 
 export type AdminTournament = {
@@ -28,6 +38,9 @@ export type AdminTournament = {
   logoUrl: string;
   organizerName: string;
   organizer: AdminContact;
+  visibility?: string;
+  /** Hidden from the public by an admin. */
+  hidden?: boolean;
   teamsCount: number;
   matches: Record<string, number>;
   startDate: string | null;
@@ -63,6 +76,22 @@ export type AdminMatch = {
   updatedAt: string;
 };
 
+export type AdminLiveGame = {
+  code: string;
+  kind: "tournament" | "friendly";
+  title: string;
+  score: string;
+  overs: string;
+  target: number;
+  tournamentName: string;
+  scorerOnline: boolean;
+  scorer: AdminContact;
+  startedAt: string | null;
+  lastBallAt: string | null;
+  /** Minutes since the score last changed. */
+  idleMinutes: number | null;
+};
+
 type Page<K extends string, T> = { [key in K]: T[] } & { pagination: PaginationMeta };
 
 const query = (params: Record<string, string | number | undefined>) => {
@@ -90,6 +119,22 @@ const AdminService = {
     }),
   matches: (p: { page: number; kind: "tournament" | "friendly"; q?: string; status?: string }) =>
     AuthService.request<Page<"matches", AdminMatch>>(`/admin/matches${query(p)}`, { method: "GET" }),
+  setTournamentHidden: (id: string, hidden: boolean) =>
+    AuthService.request<{ hidden: boolean; visibility: string }>(`/admin/tournaments/${encodeURIComponent(id)}/hidden`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hidden }),
+    }),
+  setUserBanned: (userId: string, banned: boolean, reason?: string) =>
+    AuthService.request<{ banned: boolean }>(`/admin/users/${encodeURIComponent(userId)}/ban`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ banned, reason }),
+    }),
+  live: () =>
+    AuthService.request<{ games: AdminLiveGame[]; autoEndAfterMinutes: number }>("/admin/live", { method: "GET" }),
+  endLive: (code: string) =>
+    AuthService.request<{ message: string }>(`/admin/live/${encodeURIComponent(code)}/end`, { method: "POST" }),
   deleteMatch: (kind: "tournament" | "friendly", id: string) =>
     AuthService.request<{ message: string }>(`/admin/matches/${kind}/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };

@@ -69,9 +69,11 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
     implementation 'com.google.android.gms:play-services-ads:24.4.0'
-    // Unity Ads through AdMob mediation (bidding). Brings in the Unity Ads
-    // SDK 4.16.4; needs play-services-ads 24.7 (the AdMob plugin uses 24.7.+).
+    // Unity Ads through AdMob mediation (bidding). The adapter does NOT bundle
+    // or depend on the Unity Ads SDK, so it must be added explicitly at the
+    // matching version. Needs play-services-ads 24.7 (the AdMob plugin uses 24.7.+).
     implementation 'com.google.ads.mediation:unity:4.16.4.0'
+    implementation 'com.unity3d.ads:unity-ads:4.16.4'
 }
 
 apply from: 'capacitor.build.gradle'

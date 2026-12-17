@@ -314,9 +314,21 @@ const ExplorePage: React.FC = () => {
               borderColor: "#D9B45A",
               background: "#fffaf0",
               "&:hover": { borderColor: "#c79a2a", background: "#fff4dc" },
+              // Never wider than the screen; long text wraps instead of
+              // running off the right edge on narrow phones.
+              maxWidth: "100%",
+              whiteSpace: "normal",
+              textAlign: "left",
+              lineHeight: 1.3,
             }}
           >
-            Leaderboards: most runs, wickets, sixes and more
+            {/* Short label on phones, the full one from tablet width up. */}
+            <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+              Leaderboards: top runs, wickets & sixes
+            </Box>
+            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+              Leaderboards: most runs, wickets, sixes and more
+            </Box>
           </Button>
 
           <Paper elevation={0} sx={{ ...sectionSx, p: 1.25, mb: 2 }}>

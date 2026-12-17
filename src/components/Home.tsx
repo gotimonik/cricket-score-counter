@@ -1219,7 +1219,7 @@ const Home: React.FC = () => {
         </Box>
       </Box>
       {/* In-content ads: same on desktop and mobile, between sections */}
-      {hasContent && <AdSenseBanner show={hasContent} />}
+      {hasContent && <AdSenseBanner show={hasContent} tipSlot={0} />}
       <Box
         sx={{
           width: "100%",
@@ -1525,7 +1525,7 @@ const Home: React.FC = () => {
           </Box>
           {hasContent && (
             <Box sx={{ mt: 3 }}>
-              <AdSenseBanner show={hasContent} />
+              <AdSenseBanner show={hasContent} tipSlot={1} />
             </Box>
           )}
           <Box
@@ -1723,7 +1723,7 @@ const Home: React.FC = () => {
           </Box>
           {hasContent && (
             <Box sx={{ mt: 3 }}>
-              <AdSenseBanner show={hasContent} />
+              <AdSenseBanner show={hasContent} tipSlot={2} />
             </Box>
           )}
           <Box
@@ -1867,7 +1867,7 @@ const Home: React.FC = () => {
       {/* Render ad after substantial home content, with space above the footer */}
       {hasContent && (
         <Box sx={{ width: "100%", px: { xs: 1.5, sm: 3 }, pb: { xs: 3, sm: 4 }, boxSizing: "border-box" }}>
-          <AdSenseBanner show={hasContent} />
+          <AdSenseBanner show={hasContent} tipSlot={3} />
         </Box>
       )}
     </>

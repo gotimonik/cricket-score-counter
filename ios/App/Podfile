@@ -28,6 +28,10 @@ end
 target 'App' do
   capacitor_pods
   # Add your Pods here
+  # Unity Ads through AdMob mediation (bidding). 4.16.4.0 works with
+  # Google-Mobile-Ads-SDK ~> 12 (what @capacitor-community/admob 7 pins);
+  # 4.16.6.1+ needs SDK 13. Update together with the AdMob plugin.
+  pod 'GoogleMobileAdsMediationUnity', '4.16.4.0'
 end
 
 APP_DEPLOYMENT_TARGET = '15.0'

@@ -6,6 +6,7 @@ import {
   BannerAdSize,
   InterstitialAdPluginEvents,
   MaxAdContentRating,
+  AdmobConsentStatus,
   type AdMobError,
 } from "@capacitor-community/admob";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
@@ -37,6 +38,67 @@ const setBannerHeightVar = (height: number) => {
   );
 };
 let lastInterstitialShownAt = 0;
+
+// ---- User consent (Google UMP) -----------------------------------------
+// The consent messages are set up in AdMob > Privacy & messaging (European
+// regulations + US states). On every launch we ask Google whether this user
+// needs to answer one, show it if so, and only then request ads. Until the
+// user has answered (or if they can't be asked), no ads are requested.
+let consentFlow: Promise<boolean> | null = null;
+let privacyOptionsRequired = false;
+const privacyListeners = new Set<(required: boolean) => void>();
+
+const setPrivacyOptionsRequired = (required: boolean) => {
+  privacyOptionsRequired = required;
+  privacyListeners.forEach((listener) => listener(required));
+};
+
+/** Asks for consent once per launch; true when ads may be requested. */
+const ensureConsent = (): Promise<boolean> => {
+  if (!consentFlow) {
+    consentFlow = (async () => {
+      try {
+        let info = await AdMob.requestConsentInfo();
+        if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) {
+          info = await AdMob.showConsentForm();
+        }
+        setPrivacyOptionsRequired(
+          // String, not the enum: this plugin version doesn't export it.
+          String(info.privacyOptionsRequirementStatus) === "REQUIRED",
+        );
+        return info.canRequestAds;
+      } catch (error) {
+        // Offline or the form failed to load: Google may still allow ads
+        // based on an earlier answer; it decides that from canRequestAds.
+        console.log("Consent check failed", error);
+        try {
+          const info = await AdMob.requestConsentInfo();
+          return info.canRequestAds;
+        } catch {
+          return false;
+        }
+      }
+    })();
+  }
+  return consentFlow;
+};
+
+/** Whether the "Privacy settings" option must be offered (EU/UK users). */
+export const isPrivacyOptionsRequired = () => privacyOptionsRequired;
+
+export const subscribePrivacyOptionsRequired = (listener: (required: boolean) => void) => {
+  privacyListeners.add(listener);
+  return () => {
+    privacyListeners.delete(listener);
+  };
+};
+
+/** Re-opens the consent choices so the user can change them. */
+export const showPrivacyOptions = async (): Promise<void> => {
+  if (!Capacitor.isNativePlatform()) return;
+  await ensureConsent();
+  await AdMob.showPrivacyOptionsForm();
+};
 
 // ---- Interstitial preloading ------------------------------------------
 // It used to be requested at the moment it should show (prepare, then show),
@@ -135,6 +197,8 @@ export const useAdMob = () => {
       }
 
       initialized.current = true;
+      // No ads (and no ad preloading) until the user has been asked.
+      if (!(await ensureConsent())) return;
       if (ADMOB_INTERSTITIAL_AD_ID) {
         await addInterstitialListeners();
         void preloadInterstitial();
@@ -227,6 +291,7 @@ export const useAdMob = () => {
       await runBannerOperation(async () => {
         try {
           await initialize();
+          if (!(await ensureConsent())) return;
 
           // Already showing
           if (bannerVisible.current) {
@@ -273,6 +338,7 @@ export const useAdMob = () => {
     if (!ADMOB_INTERSTITIAL_AD_ID) return;
 
     await initialize();
+    if (!(await ensureConsent())) return;
 
     // Nothing loaded yet (or it's too old): skip this moment, load the next.
     if (interstitialState === "ready" && now - interstitialLoadedAt > INTERSTITIAL_MAX_AGE_MS) {

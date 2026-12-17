@@ -1,6 +1,67 @@
 import React from "react";
 import { Box, Typography, Link } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import {
+  isPrivacyOptionsRequired,
+  showPrivacyOptions,
+  subscribePrivacyOptionsRequired,
+} from "../hooks/useAdMob";
+
+type TcfWindow = Window & {
+  __tcfapi?: (command: string, version: number, cb: (data: { gdprApplies?: boolean } | null, ok: boolean) => void) => void;
+  googlefc?: { callbackQueue?: Array<() => void>; showRevocationMessage?: () => void };
+};
+
+/**
+ * "Privacy settings": lets people change their ad-consent choice, which
+ * Google requires wherever consent was asked (EEA, UK, Switzerland).
+ * App: Google's UMP privacy options form. Website: the Google CMP message.
+ */
+const usePrivacySettingsLink = (isNative: boolean) => {
+  const [show, setShow] = React.useState(false);
+  React.useEffect(() => {
+    if (isNative) {
+      setShow(isPrivacyOptionsRequired());
+      return subscribePrivacyOptionsRequired(setShow);
+    }
+    const w = window as TcfWindow;
+    let cancelled = false;
+    // The CMP loads with AdSense, after hydration: check for a few seconds.
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (w.__tcfapi) {
+        window.clearInterval(timer);
+        try {
+          w.__tcfapi("getTCData", 2, (data, ok) => {
+            if (!cancelled && ok && data?.gdprApplies) setShow(true);
+          });
+        } catch {
+          // no CMP answer: leave the link hidden
+        }
+      } else if (tries >= 15) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isNative]);
+
+  const open = React.useCallback(() => {
+    if (isNative) {
+      void showPrivacyOptions().catch((error) => console.error("Privacy options failed", error));
+      return;
+    }
+    const w = window as TcfWindow;
+    w.googlefc = w.googlefc || {};
+    w.googlefc.callbackQueue = w.googlefc.callbackQueue || [];
+    w.googlefc.callbackQueue.push(() => w.googlefc?.showRevocationMessage?.());
+  }, [isNative]);
+
+  return { show, open };
+};
 
 const footerGroups: { title: string; links: { href: string; label: string }[] }[] = [
   {
@@ -65,6 +126,7 @@ const Footer: React.FC = () => {
       ((window as any).Capacitor?.isNativePlatform?.() ?? false)
     );
   }, []);
+  const privacySettings = usePrivacySettingsLink(isNativeWebView);
 
   return (
     <Box
@@ -149,6 +211,27 @@ const Footer: React.FC = () => {
                     </Link>
                   </Box>
                 ))}
+                {group.title === "Legal" && privacySettings.show && (
+                  <Box component="li" sx={{ mb: 0.5 }}>
+                    <Link
+                      component="button"
+                      type="button"
+                      underline="hover"
+                      onClick={privacySettings.open}
+                      sx={{
+                        color: "#fff",
+                        fontWeight: 500,
+                        fontSize: 14,
+                        opacity: 0.95,
+                        textAlign: "left",
+                        fontFamily: "inherit",
+                        "&:hover": { opacity: 1 },
+                      }}
+                    >
+                      {t("Privacy settings")}
+                    </Link>
+                  </Box>
+                )}
               </Box>
             </Box>
           ))}

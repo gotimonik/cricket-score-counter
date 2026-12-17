@@ -86,9 +86,23 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   // a page genuinely turns out to be too thin. The reserved space is either
   // there from the very first frame or never shown at all; it's never
   // added after the fact.
-  const [isContentRich, setIsContentRich] = useState(true);
+  //
+  // Exception: banners that measure one element (`measureSelector`, the
+  // page-bottom ad on short pages like login or a form) start hidden and
+  // only appear once that element has enough text. Their prerendered HTML
+  // has no ad box, so starting visible here made the browser's first render
+  // add a box the HTML didn't have: hydration failed (React #418/#422) and
+  // the whole page was re-drawn.
+  const [isContentRich, setIsContentRich] = useState(!measureSelector);
 
   useLayoutEffect(() => {
+    // The prerender snapshot must hold this component's FIRST render, which
+    // is what the browser renders before hydrating. Correcting the state
+    // here during prerender (the page can be short at snapshot time) put a
+    // different box in the HTML than the browser's first render: #418.
+    if (typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap") {
+      return undefined;
+    }
     const isRich = () => {
       if (typeof document === "undefined" || !document.body) return false;
       const el = measureSelector

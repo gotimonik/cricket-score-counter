@@ -26,7 +26,10 @@ import {
   BlockRounded,
   DeleteOutlineRounded,
   EmailOutlined,
+  GavelRounded,
   LockOpenRounded,
+  PowerSettingsNewRounded,
+  VisibilityOffOutlined,
   PhoneOutlined,
   SearchRounded,
   VisibilityOutlined,
@@ -37,6 +40,7 @@ import AppSpinner from "./AppSpinner";
 import AuthService, { ApiError } from "../services/AuthService";
 import AdminService, {
   type AdminContact,
+  type AdminLiveGame,
   type AdminMatch,
   type AdminOverview,
   type AdminPlayer,
@@ -45,8 +49,8 @@ import AdminService, {
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
 
-type TabId = "overview" | "tournaments" | "players" | "matches";
-const ADMIN_TABS: readonly TabId[] = ["overview", "tournaments", "players", "matches"];
+type TabId = "overview" | "live" | "tournaments" | "players" | "matches";
+const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "matches"];
 const NAVY = "#0c3558";
 const MUTED = "#526274";
 // Set explicitly: the app theme otherwise greys out text buttons.
@@ -69,6 +73,16 @@ const fmtDate = (iso?: string | null) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
 const num = (n: number | undefined) => (n ?? 0).toLocaleString();
+/** "12 min" / "3 h 5 min" / "2 d 4 h" */
+const fmtIdle = (minutes: number | null) => {
+  if (minutes === null) return "—";
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  if (h < 24) return `${h} h ${minutes % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+};
+// Past this, a match with no new ball is probably abandoned.
+const STUCK_MINUTES = 45;
 
 const useDebounced = (value: string, ms = 300) => {
   const [debounced, setDebounced] = React.useState(value);
@@ -268,6 +282,8 @@ const AdminDataPage: React.FC = () => {
     },
   );
 
+  const live = useSWR(ready && tab === "live" ? "admin-live" : null, AdminService.live, { refreshInterval: 20000 });
+
   const runConfirm = async () => {
     if (!confirm) return;
     setWorking(true);
@@ -310,6 +326,9 @@ const AdminDataPage: React.FC = () => {
         />
         <StatCard label="Matches this week" value={o.matches.newThisWeek} />
         <StatCard label="Suspended players" value={o.players.suspended} />
+        <StatCard label="Live right now" value={o.liveNow ?? 0} detail="Matches on air" />
+        <StatCard label="Banned accounts" value={o.users.banned ?? 0} />
+        <StatCard label="Hidden tournaments" value={o.tournaments.hidden ?? 0} detail="Hidden from public by admin" />
       </Box>
     );
 
@@ -322,6 +341,82 @@ const AdminDataPage: React.FC = () => {
       <Alert severity="info">{empty}</Alert>
     ) : null;
 
+  const renderLive = () => {
+    const games: AdminLiveGame[] = live.data?.games ?? [];
+    if (live.isLoading) return <Stack alignItems="center" sx={{ py: 4 }}><AppSpinner /></Stack>;
+    if (live.error) return <Alert severity="error">{(live.error as Error).message}</Alert>;
+    return (
+      <>
+        <Typography sx={{ fontSize: 13.5, color: MUTED, fontWeight: 600, mb: 1.5 }}>
+          Every match on air now, longest without a new ball first. Matches with no ball for{" "}
+          {fmtIdle(live.data?.autoEndAfterMinutes ?? null)} end automatically. Taking one off air removes it from every
+          live list; if the scorer bowls another ball it comes back.
+        </Typography>
+        {games.length === 0 ? (
+          <Alert severity="info">No matches are live right now.</Alert>
+        ) : (
+          <Stack spacing={1}>
+            {games.map((g) => {
+              const stuck = (g.idleMinutes ?? 0) >= STUCK_MINUTES;
+              return (
+                <Row
+                  key={g.code}
+                  muted={stuck}
+                  actions={
+                    <>
+                      <Button size="small" startIcon={<VisibilityOutlined />} sx={actionSx} onClick={() => navigate(`/join-game/${g.code}`)}>
+                        Watch
+                      </Button>
+                      <Button
+                        size="small"
+                        startIcon={<PowerSettingsNewRounded />}
+                        sx={dangerSx}
+                        onClick={() =>
+                          setConfirm({
+                            title: `Take ${g.title} off air?`,
+                            body: `It stops showing as live everywhere and viewers are told the match ended. Nothing is deleted. If the scorer records another ball, it goes live again.`,
+                            action: "End live",
+                            run: async () => {
+                              await AdminService.endLive(g.code);
+                              live.mutate();
+                              return `${g.title} is no longer live.`;
+                            },
+                          })
+                        }
+                      >
+                        End live
+                      </Button>
+                    </>
+                  }
+                >
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Typography sx={{ fontWeight: 900, color: NAVY }}>{g.title}</Typography>
+                    <Chip size="small" label={g.kind === "tournament" ? "Tournament" : "Friendly"} sx={{ fontWeight: 800 }} />
+                    <Chip size="small" label={g.code} sx={{ fontWeight: 800, letterSpacing: 0.5 }} />
+                    {stuck && <Chip size="small" label="Looks stuck" sx={{ fontWeight: 800, bgcolor: "rgba(224,70,60,0.12)", color: "#c0352c" }} />}
+                    {!g.scorerOnline && <Chip size="small" label="Scorer offline" sx={{ fontWeight: 800 }} />}
+                  </Stack>
+                  <Typography sx={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
+                    {[
+                      g.tournamentName,
+                      `${g.score} (${g.overs} ov)`,
+                      g.target ? `target ${g.target}` : "",
+                      `last ball ${fmtIdle(g.idleMinutes)} ago`,
+                      g.startedAt ? `on air since ${new Date(g.startedAt).toLocaleString()}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Typography>
+                  <ContactLine label="Scorer" contact={g.scorer} />
+                </Row>
+              );
+            })}
+          </Stack>
+        )}
+      </>
+    );
+  };
+
   const renderTournaments = () => (
     <>
       <Toolbar
@@ -333,6 +428,7 @@ const AdminDataPage: React.FC = () => {
           { id: "active", label: "Active" },
           { id: "draft", label: "Draft" },
           { id: "completed", label: "Completed" },
+          { id: "hidden", label: "Hidden" },
         ]}
         filter={tStatus}
         onFilter={setTStatus}
@@ -343,7 +439,30 @@ const AdminDataPage: React.FC = () => {
           {tournaments.items.map((t) => (
             <Row
               key={t.id}
+              muted={t.hidden}
               actions={
+                <>
+                <Button
+                  size="small"
+                  startIcon={t.hidden ? <VisibilityOutlined /> : <VisibilityOffOutlined />}
+                  sx={t.hidden ? actionSx : dangerSx}
+                  onClick={() =>
+                    setConfirm({
+                      title: t.hidden ? `Show “${t.name}” again?` : `Hide “${t.name}” from the public?`,
+                      body: t.hidden
+                        ? "It goes back to the visibility it had before (public, unlisted or private) and the organizer can change it again."
+                        : "It becomes private: off explore, live lists, stats and leaderboards. Only the organizer and its squad players can still open it, and the organizer can't make it public again until you lift this. Nothing is deleted.",
+                      action: t.hidden ? "Show tournament" : "Hide tournament",
+                      run: async () => {
+                        await AdminService.setTournamentHidden(t.id, !t.hidden);
+                        tournaments.refresh();
+                        return t.hidden ? `“${t.name}” is visible again.` : `“${t.name}” is hidden from the public.`;
+                      },
+                    })
+                  }
+                >
+                  {t.hidden ? "Unhide" : "Hide"}
+                </Button>
                 <Button
                   size="small"
                   startIcon={<DeleteOutlineRounded />}
@@ -363,6 +482,7 @@ const AdminDataPage: React.FC = () => {
                 >
                   Delete
                 </Button>
+                </>
               }
             >
               <Stack direction="row" spacing={1.25} alignItems="center">
@@ -377,6 +497,11 @@ const AdminDataPage: React.FC = () => {
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     <Typography sx={{ fontWeight: 900, color: NAVY }}>{t.name}</Typography>
                     <StatusChip status={t.status} />
+                    {t.hidden ? (
+                      <Chip size="small" label="Hidden by admin" sx={{ fontWeight: 800, bgcolor: "rgba(224,70,60,0.12)", color: "#c0352c" }} />
+                    ) : t.visibility && t.visibility !== "public" ? (
+                      <Chip size="small" label={t.visibility === "private" ? "Private" : "Unlisted"} sx={{ fontWeight: 800 }} />
+                    ) : null}
                   </Stack>
                   <Typography sx={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
                     {[t.location, `${t.teamsCount} teams`, `${num(t.matches.completed)} played`, t.matches.in_progress ? `${t.matches.in_progress} live` : "", `${t.oversPerMatch} overs`, `created ${fmtDate(t.createdAt)}`]
@@ -405,6 +530,7 @@ const AdminDataPage: React.FC = () => {
           { id: "registered", label: "Registered" },
           { id: "records", label: "Organizer-made" },
           { id: "suspended", label: "Suspended" },
+          { id: "banned", label: "Banned accounts" },
         ]}
         filter={pType}
         onFilter={setPType}
@@ -415,7 +541,7 @@ const AdminDataPage: React.FC = () => {
           {players.items.map((p) => (
             <Row
               key={p.id}
-              muted={p.suspended}
+              muted={p.suspended || p.account?.banned}
               actions={
                 <>
                   {p.registered && p.visibility !== "hidden" && (
@@ -444,6 +570,30 @@ const AdminDataPage: React.FC = () => {
                   >
                     {p.suspended ? "Unsuspend" : "Suspend"}
                   </Button>
+                  {p.registered && p.account && !p.account.isAdmin && (
+                    <Button
+                      size="small"
+                      startIcon={p.account.banned ? <LockOpenRounded /> : <GavelRounded />}
+                      sx={p.account.banned ? actionSx : dangerSx}
+                      onClick={() => {
+                        const account = p.account!;
+                        setConfirm({
+                          title: account.banned ? `Unban ${p.name}'s account?` : `Ban ${p.name}'s account?`,
+                          body: account.banned
+                            ? "They can sign in again and their profile goes back to how it was before."
+                            : `${account.email || account.phone || "This account"} is signed out everywhere and can't sign in or score as this account. Their profile is suspended and any match they're scoring live is taken off air. Their data is kept, and you can unban them later.`,
+                          action: account.banned ? "Unban account" : "Ban account",
+                          run: async () => {
+                            await AdminService.setUserBanned(account.id, !account.banned);
+                            players.refresh();
+                            return account.banned ? `${p.name} is unbanned.` : `${p.name}'s account is banned.`;
+                          },
+                        });
+                      }}
+                    >
+                      {p.account.banned ? "Unban" : "Ban"}
+                    </Button>
+                  )}
                 </>
               }
             >
@@ -455,6 +605,9 @@ const AdminDataPage: React.FC = () => {
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     <Typography sx={{ fontWeight: 900, color: NAVY }}>{p.name}</Typography>
                     <Typography sx={{ fontSize: 13, color: MUTED, fontWeight: 700 }}>@{p.username}</Typography>
+                    {p.account?.banned && (
+                      <Chip size="small" label="Banned" sx={{ fontWeight: 800, bgcolor: "#c0352c", color: "#fff" }} />
+                    )}
                     {p.suspended ? (
                       <Chip size="small" label="Suspended" sx={{ fontWeight: 800, bgcolor: "rgba(224,70,60,0.12)", color: "#c0352c" }} />
                     ) : p.registered ? (
@@ -596,7 +749,7 @@ const AdminDataPage: React.FC = () => {
             Platform data
           </Typography>
           <Typography sx={{ color: MUTED, fontWeight: 600, fontSize: 14, mb: 1.5 }}>
-            Every tournament, player and match on Cricket Score Counter. Admin only.
+            Every tournament, player and match on Cricket Score Counter: end stuck live matches, hide tournaments, suspend players and ban accounts. Admin only.
           </Typography>
 
           {access === "checking" ? (
@@ -615,11 +768,13 @@ const AdminDataPage: React.FC = () => {
                 sx={{ mb: 2, borderBottom: "1px solid rgba(12,53,88,0.12)", "& .MuiTab-root": { fontWeight: 900, textTransform: "none", fontSize: 15 } }}
               >
                 <Tab value="overview" label="Overview" />
+                <Tab value="live" label={`Live${o?.liveNow ? ` (${num(o.liveNow)})` : ""}`} />
                 <Tab value="tournaments" label={`Tournaments${o ? ` (${num(o.tournaments.total)})` : ""}`} />
                 <Tab value="players" label={`Players${o ? ` (${num(o.players.registered + o.players.records)})` : ""}`} />
                 <Tab value="matches" label={`Matches${o ? ` (${num(o.matches.tournament.total + o.matches.friendly.total)})` : ""}`} />
               </Tabs>
               {tab === "overview" && renderOverview()}
+              {tab === "live" && renderLive()}
               {tab === "tournaments" && renderTournaments()}
               {tab === "players" && renderPlayers()}
               {tab === "matches" && renderMatches()}

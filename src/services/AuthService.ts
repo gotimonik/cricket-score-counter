@@ -313,6 +313,12 @@ const request = async <T>(
       }
     }
 
+    // An admin banned this account: sign out here too.
+    if (response.status === 403 && (data as { code?: unknown })?.code === "account_banned") {
+      clearSession();
+      throw new ApiError(data?.message || "This account has been banned.", 403, data as Record<string, unknown>);
+    }
+
     lastData = data;
     lastStatus = response.status;
     if (response.status !== 404 && response.status !== 405) {

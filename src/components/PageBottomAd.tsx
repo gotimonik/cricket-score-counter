@@ -6,12 +6,11 @@ import AdSenseBanner from "./AdSenseBanner";
  * One in-flow banner ad at the end of every content page (Learn, guides,
  * FAQ, How It Works, Support, About, calculators...), just above the footer.
  *
- * Only real content pages are listed. Utility and legal pages (privacy,
- * terms, disclaimer, contact, delete account, site map, login, admin) are
- * left out on purpose: AdSense treats ads on low-content pages as a policy
- * risk, and they earn very little. Home has its own in-content slots, and
- * scoring screens stay ad-free. Public tournament, player and live-match
- * pages get one too (see USER_CONTENT_ROUTES).
+ * Every page gets one except the scoring screen, the stream overlay and
+ * admin (NO_AD_ROUTES). It is an in-flow box with reserved height, so it
+ * never covers anything. Pages without much text of their own (login, a
+ * form) only show it once the page has enough content, because AdSense
+ * treats ads on screens without content as a policy risk.
  */
 const CONTENT_ROUTES = [
   "/learn",
@@ -38,21 +37,43 @@ const CONTENT_ROUTES = [
  * long. Their content loads from the API, so the banner waits until the page
  * actually has text (and never shows on an empty, private or not-found one).
  */
-const USER_CONTENT_ROUTES = ["/t", "/u", "/players", "/explore", "/join-game"];
+const USER_CONTENT_ROUTES = [
+  "/t",
+  "/u",
+  "/players",
+  "/explore",
+  "/join-game",
+  "/tournaments",
+  "/match-history",
+  "/my-teams",
+  "/me",
+];
+
+/**
+ * No ad at all: the scoring screen (people are tapping the keypad), the
+ * stream overlay (drawn over someone's video), and admin tools (only the
+ * site owner sees them; clicks there would count as invalid traffic).
+ * The match-history list has its own banner under the list.
+ */
+const NO_AD_ROUTES = ["/create-game", "/overlay", "/admin"];
 
 const matches = (routes: string[], path: string) =>
   routes.some((route) => path === route || path.startsWith(`${route}/`));
 
 const normalize = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
 
-/** "content": guide pages; "user": API-loaded pages; null: no bottom ad. */
-const adKindFor = (pathname: string): "content" | "user" | null => {
+/**
+ * "content": guide pages; "user": API-loaded pages; "other": every other
+ * page (Home, legal, account, premium, login...); null: no bottom ad.
+ */
+const adKindFor = (pathname: string): "content" | "user" | "other" | null => {
   const path = normalize(pathname);
+  if (matches(NO_AD_ROUTES, path)) return null;
+  // Home has its own in-content slots; the list page has one under the list.
+  if (path === "/" || path === "/match-history") return null;
   if (matches(CONTENT_ROUTES, path)) return "content";
-  // /join-game (enter a code) is a form; only /join-game/:code is a match.
-  if (path === "/join-game" || path === "/players/compare") return null;
   if (matches(USER_CONTENT_ROUTES, path)) return "user";
-  return null;
+  return "other";
 };
 
 function PageBottomAd({ pathname }: { pathname: string }) {
@@ -63,7 +84,14 @@ function PageBottomAd({ pathname }: { pathname: string }) {
       {/* Keyed so each page view gets a fresh ad request. The route list
           already guarantees real content, so skip the text-length check
           (it can run before a lazy-loaded page has rendered its text). */}
-      <AdSenseBanner key={pathname} show minContentLength={kind === "content" ? 0 : 900} />
+      <AdSenseBanner
+        key={pathname}
+        show
+        minContentLength={kind === "content" ? 0 : kind === "user" ? 900 : 400}
+        // Short pages (login, a code form) only get the ad when the page
+        // itself, not just the header and footer, has real text on it.
+        measureSelector={kind === "content" ? undefined : "main"}
+      />
     </Box>
   );
 }

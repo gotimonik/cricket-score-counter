@@ -42,12 +42,15 @@ interface AdSenseBannerProps {
   minContentLength?: number;
   /** Position of this banner on the page (0, 1, 2...): picks a different tip. */
   tipSlot?: number;
+  /** Element whose text is counted for minContentLength (default: body). */
+  measureSelector?: string;
 }
 
 const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   show,
   minContentLength = 500,
   tipSlot = 0,
+  measureSelector,
 }) => {
   const { t } = useTranslation();
   // AdSense is for the website only. Inside the iOS/Android app the page is
@@ -86,10 +89,13 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   const [isContentRich, setIsContentRich] = useState(true);
 
   useLayoutEffect(() => {
-    const isRich = () =>
-      typeof document !== "undefined" &&
-      !!document.body &&
-      document.body.innerText.length > minContentLength;
+    const isRich = () => {
+      if (typeof document === "undefined" || !document.body) return false;
+      const el = measureSelector
+        ? document.querySelector<HTMLElement>(measureSelector)
+        : document.body;
+      return !!el && el.innerText.length > minContentLength;
+    };
     if (Capacitor.isNativePlatform()) {
       setIsContentRich(false);
       return undefined;
@@ -114,7 +120,7 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [minContentLength, pathname]);
+  }, [minContentLength, measureSelector, pathname]);
 
   const shouldRender =
     adsEnabled &&

@@ -3,6 +3,7 @@ import { Box, Divider, Paper, Typography } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
+import AdSenseBanner from "./AdSenseBanner";
 import PageTitleWithBack from "./PageTitleWithBack";
 import RelatedGuideLinks from "./RelatedGuideLinks";
 
@@ -153,6 +154,9 @@ const ScorekeepingTips: React.FC = () => {
               <li>Confirm the target before starting the chase.</li>
               <li>Share the final scorecard link with both teams.</li>
             </Box>
+
+            {/* Mid-page ad: in-flow with reserved height, never over the text. */}
+            <AdSenseBanner show minContentLength={0} tipSlot={1} />
 
             <Divider sx={{ my: 2, background: "var(--app-accent-start, #43cea2)" }} />
 

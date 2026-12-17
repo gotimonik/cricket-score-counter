@@ -3,6 +3,7 @@ import { Box, Divider, Link as MuiLink, Paper, Typography } from "@mui/material"
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
+import AdSenseBanner from "./AdSenseBanner";
 import PageTitleWithBack from "./PageTitleWithBack";
 import RelatedGuideLinks from "./RelatedGuideLinks";
 
@@ -397,6 +398,9 @@ const CricketScoringGuide: React.FC = () => {
                 ) : null}
               </Box>
             ))}
+
+            {/* Mid-page ad: in-flow with reserved height, never over the text. */}
+            <AdSenseBanner show minContentLength={0} tipSlot={1} />
 
             <Divider sx={{ my: 2, background: "var(--app-accent-start, #43cea2)" }} />
 

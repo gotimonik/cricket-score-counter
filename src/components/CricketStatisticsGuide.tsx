@@ -3,6 +3,7 @@ import { Box, Divider, Paper, Typography } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
+import AdSenseBanner from "./AdSenseBanner";
 import PageTitleWithBack from "./PageTitleWithBack";
 import RelatedGuideLinks from "./RelatedGuideLinks";
 
@@ -244,6 +245,9 @@ const CricketStatisticsGuide: React.FC = () => {
             ))}
 
             <Divider sx={{ my: 3, background: "var(--app-accent-start, #43cea2)" }} />
+
+            {/* Mid-page ad: in-flow with reserved height, never over the text. */}
+            <AdSenseBanner show minContentLength={0} tipSlot={1} />
 
             {/* Bowling */}
             <Typography

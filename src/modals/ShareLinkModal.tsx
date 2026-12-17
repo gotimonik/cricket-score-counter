@@ -69,7 +69,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ open, onClose, shareUrl
           maxWidth: 420,
           width: "100%",
           p: { xs: 2, sm: 4 },
-          maxHeight: "calc(100dvh - 24px)",
+          maxHeight: "100%", // the fixed wrapper above already keeps clear of the system bars
           overflowY: "auto",
         }}
       >

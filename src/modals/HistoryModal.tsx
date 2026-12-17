@@ -492,8 +492,10 @@ export default function HistoryModal({
           },
 
           // IMPORTANT
-          maxHeight: "calc(100dvh - 20px)",
-          height: "calc(100dvh - 20px)",
+          // Inside the safe-area padding of .MuiDialog-container (not the
+          // full screen, which runs under the status and navigation bars).
+          maxHeight: { xs: "calc(100% - 20px)", sm: "calc(100% - 40px)" },
+          height: { xs: "calc(100% - 20px)", sm: "calc(100% - 40px)" },
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",

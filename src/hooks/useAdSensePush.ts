@@ -17,10 +17,6 @@ import { useEffect, type RefObject } from "react";
  *  - push({}) fills whichever empty slot Google finds first, not this one;
  *    push({ element }) ties the request to this slot.
  */
-// A slot Google hasn't taken up this long after its request is asked again.
-const RETRY_AFTER_MS = 3000;
-const MAX_ATTEMPTS = 3;
-
 const isProcessed = (ins: HTMLElement) => Boolean(ins.getAttribute("data-adsbygoogle-status"));
 
 /** Asks AdSense for an ad in this exact <ins> (not "the next empty slot"). */
@@ -33,37 +29,62 @@ const requestAd = (ins: HTMLElement) => {
   }
 };
 
+// ---- Page-wide re-request of slots Google never picked up ----------------
+// Requests queued before adsbygoogle.js loaded (it loads after hydration)
+// were often dropped: on the home page only the first of four banners was
+// ever requested, so the lower ones kept showing the scoring tip. A retry
+// timer per component didn't help: React re-running the effect cleared it.
+// So one page-level loop checks every requested slot and asks again for any
+// that Google hasn't taken up, a few times per slot.
+const SWEEP_EVERY_MS = 2500;
+const SWEEP_FOR_MS = 30_000; // after the most recent new request
+const MAX_ATTEMPTS = 3;
+let sweepTimer: number | undefined;
+let sweepUntil = 0;
+
+const sweep = () => {
+  const w = window as unknown as { adsbygoogle?: { loaded?: boolean } };
+  // Only once Google's script is running; before that a push just queues.
+  if (w.adsbygoogle?.loaded) {
+    document.querySelectorAll<HTMLElement>("ins.adsbygoogle[data-ad-pushed]").forEach((ins) => {
+      if (isProcessed(ins) || ins.offsetWidth <= 0) return;
+      const attempts = Number(ins.dataset.adAttempts || "1");
+      if (attempts >= MAX_ATTEMPTS) return;
+      ins.dataset.adAttempts = String(attempts + 1);
+      requestAd(ins);
+    });
+  }
+  if (Date.now() < sweepUntil) {
+    sweepTimer = window.setTimeout(sweep, SWEEP_EVERY_MS);
+  } else {
+    sweepTimer = undefined;
+  }
+};
+
+const startSweep = () => {
+  sweepUntil = Date.now() + SWEEP_FOR_MS;
+  if (sweepTimer === undefined) sweepTimer = window.setTimeout(sweep, SWEEP_EVERY_MS);
+};
+
 export const useAdSensePush = (ref: RefObject<HTMLElement>, enabled: boolean) => {
   useEffect(() => {
     const ins = ref.current;
     if (!enabled || !ins) return undefined;
 
     let done = false;
-    let retryTimer: number | undefined;
-
-    // Requests pushed before adsbygoogle.js loaded (it loads after hydration)
-    // were sometimes never picked up: on the home page only the first of
-    // four banners was ever requested, so the lower ones kept showing the
-    // scoring tip. If the slot still isn't taken up, ask again for it.
-    const scheduleRetry = (attempt: number) => {
-      retryTimer = window.setTimeout(() => {
-        if (!ins.isConnected || isProcessed(ins) || ins.offsetWidth <= 0) return;
-        requestAd(ins);
-        if (attempt + 1 < MAX_ATTEMPTS) scheduleRetry(attempt + 1);
-      }, RETRY_AFTER_MS * attempt);
-    };
-
     const tryPush = () => {
       if (done) return;
       if (ins.dataset.adPushed || isProcessed(ins)) {
         done = true;
+        startSweep(); // a re-render: make sure a lost request is retried
         return;
       }
       if (ins.offsetWidth <= 0) return;
       done = true;
       ins.dataset.adPushed = "1";
+      ins.dataset.adAttempts = "1";
       requestAd(ins);
-      scheduleRetry(1);
+      startSweep();
     };
 
     tryPush();
@@ -75,9 +96,6 @@ export const useAdSensePush = (ref: RefObject<HTMLElement>, enabled: boolean) =>
       });
       observer.observe(ins);
     }
-    return () => {
-      observer?.disconnect();
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-    };
+    return () => observer?.disconnect();
   }, [ref, enabled]);
 };

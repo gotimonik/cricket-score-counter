@@ -20,13 +20,19 @@ const SCORING_TIPS = [
   "Run rate is runs per over: CRR is the current rate, RRR is what the chase needs.",
   "Byes and leg-byes count as legal balls but go to extras, not to the batter.",
   "Undo fixes the last ball instantly if you tap the wrong run or wicket.",
+  "Create a tournament to get fixtures, a points table and player stats worked out for you.",
+  "Sign in to save your matches and open them again on any device.",
+  "Use Show on stream to put a live scorecard over your match video.",
+  "Change the bowler at the start of each over so bowling figures stay accurate.",
 ] as const;
 
 // Same tip on the server and in the browser (no hydration mismatch).
-const tipFor = (path: string) => {
+// `slot` is the banner's position on the page, so banners on one page
+// show different tips (up to SCORING_TIPS.length of them).
+const tipFor = (path: string, slot = 0) => {
   let h = 0;
   for (let i = 0; i < path.length; i += 1) h = (h * 31 + path.charCodeAt(i)) >>> 0;
-  return SCORING_TIPS[h % SCORING_TIPS.length];
+  return SCORING_TIPS[(h + slot) % SCORING_TIPS.length];
 };
 
 type AdStatus = "pending" | "filled" | "unfilled";
@@ -34,11 +40,14 @@ type AdStatus = "pending" | "filled" | "unfilled";
 interface AdSenseBannerProps {
   show: boolean;
   minContentLength?: number;
+  /** Position of this banner on the page (0, 1, 2...): picks a different tip. */
+  tipSlot?: number;
 }
 
 const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   show,
   minContentLength = 500,
+  tipSlot = 0,
 }) => {
   const { t } = useTranslation();
   // AdSense is for the website only. Inside the iOS/Android app the page is
@@ -206,7 +215,7 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
               color: "#e9fff1",
             }}
           >
-            {t(tipFor(pathname))}
+            {t(tipFor(pathname, tipSlot))}
           </Typography>
         </Box>
       )}

@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Box, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Stack, Tab, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
   SportsCricketRounded,
@@ -24,6 +24,7 @@ import useSwipeTabs from "../../hooks/useSwipeTabs";
 import useUrlTab from "../../hooks/useUrlTab";
 import { statCardBackground, statTileBackground } from "../../utils/cardSurface";
 import { premiumTableSx } from "../ui/premiumTable";
+import SlideTabs from "../ui/SlideTabs";
 
 type View = "mvp" | "batting" | "bowling" | "boundaries" | "records";
 const STAT_VIEWS: readonly View[] = ["mvp", "batting", "bowling", "boundaries", "records"];
@@ -273,19 +274,18 @@ const TournamentPlayerStatsPanel: React.FC<{
         ))}
       </Box>
 
-      <Tabs
+      <SlideTabs
         value={view}
         onChange={(_, v: View) => setView(v)}
-        variant="scrollable"
-        scrollButtons={false}
-        sx={{ mb: 1, "& .MuiTab-root": { fontWeight: 800, textTransform: "none", minHeight: 40, minWidth: 0, px: { xs: 1.25, sm: 2 } } }}
+        size="sm"
+        sx={{ mb: 1.5 }}
       >
         {mvpRows.length > 0 && <Tab value="mvp" label="MVP" />}
         <Tab value="batting" label="Batting" />
         <Tab value="bowling" label="Bowling" />
         {data.boundaries && <Tab value="boundaries" label="Boundaries" />}
         {recordsUnlocked && <Tab value="records" label={<Stack direction="row" spacing={0.6} alignItems="center"><span>Records</span><PremiumBadge compact /></Stack>} />}
-      </Tabs>
+      </SlideTabs>
       {view === "records" && <PremiumNote sx={{ mb: 1.5 }} />}
 
       {view === "mvp" && mvpRows.length > 0 && (

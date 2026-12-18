@@ -168,6 +168,8 @@ export interface TeamBoardRow {
 }
 
 export interface LeaderboardsResponse {
+  /** true (HTTP 202) while the server builds this board for the first time: ask again shortly. */
+  preparing?: boolean;
   /** Team boards (absent from older servers). */
   teamBoards?: Record<TeamBoardKind, TeamBoardRow[]>;
   minTeamMatches?: number;

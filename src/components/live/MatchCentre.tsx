@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Chip, Tab, Tabs, Typography } from "@mui/material";
+import { Box, Button, Chip, Tab, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import {
   buildCommentary,
@@ -18,6 +18,7 @@ import InningsWagonWheel from "../wagon/InningsWagonWheel";
 import { statCardBackground } from "../../utils/cardSurface";
 import { getBallsPerOver, type SuperOverPhase } from "../../types/cricket";
 import { superOverLabel } from "../../utils/superOverView";
+import SlideTabs from "../ui/SlideTabs";
 
 const TEAM_COLORS = ["#c79a2a", "#1f7a5c"] as const;
 const WICKET_COLOR = "#d6334a";
@@ -918,36 +919,13 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
     >
       {!view && winBar}
       {!view && (
-        <Tabs
+        <SlideTabs
           value={tab}
           onChange={(_e, v) => setTab(v)}
-          // Scrollable, not fullWidth: equal columns clipped long labels
-          // ("Commentary", "Wagon wheel") on phones. Tabs still stretch to
-          // fill the row when they fit, and scroll when they don't.
-          variant="scrollable"
-          scrollButtons={false}
-          sx={{
-            minHeight: 0,
-            mb: 1,
-            "& .MuiTab-root": {
-              minHeight: 40,
-              minWidth: 0,
-              flex: "1 0 auto",
-              py: 0.5,
-              px: { xs: 1, sm: 2 },
-              whiteSpace: "nowrap",
-              fontWeight: 900,
-              textTransform: "none",
-              fontSize: { xs: 13.5, sm: 14.5 },
-              color: "#5f6b66",
-            },
-            "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },
-            "& .MuiTabs-indicator": {
-              height: 3,
-              borderRadius: 3,
-              background: "#D9B45A",
-            },
-          }}
+          // Tabs stretch to fill the row when they fit, and scroll when they
+          // don't (long labels like "Commentary", "Wagon wheel" on phones).
+          fill
+          sx={{ mb: 1 }}
         >
           <Tab
             value="commentary"
@@ -973,7 +951,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
               data-ga-click="match_centre_wagon"
             />
           )}
-        </Tabs>
+        </SlideTabs>
       )}
 
       {tab === "mvp" ? (

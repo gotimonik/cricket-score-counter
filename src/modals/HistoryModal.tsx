@@ -6,7 +6,6 @@ import {
   DialogTitle,
   Paper,
   Tab,
-  Tabs,
   Typography,
   Divider,
   IconButton,
@@ -23,6 +22,7 @@ import ParkIcon from "@mui/icons-material/Park";
 import PersonOffIcon from "@mui/icons-material/PersonOff";
 import SportsBaseballIcon from "@mui/icons-material/SportsBaseball";
 import SportsCricketIcon from "@mui/icons-material/SportsCricket";
+import SlideTabs from "../components/ui/SlideTabs";
 
 const getEventTotalRuns = (event: BallEvent) =>
   event.extra_type === "no-ball-extra" ? event.value + 1 : event.value;
@@ -602,67 +602,17 @@ export default function HistoryModal({
           }}
         />
 
-        <Tabs
+        <SlideTabs
           value={value}
           onChange={handleChange}
-          variant="scrollable"
-          scrollButtons="auto"
-          allowScrollButtonsMobile
-          sx={{
-            width: "100%",
-            mb: 2.2,
-            minHeight: 56,
-            flexShrink: 0,
-
-            "& .MuiTab-root": {
-              fontWeight: 700,
-              fontSize: {
-                xs: "calc(13px * var(--app-font-scale, 1))",
-                sm: "calc(16px * var(--app-font-scale, 1))",
-              },
-              color: "var(--app-accent-text, #185a9d)",
-              borderRadius: 3,
-              minHeight: 48,
-              minWidth: {
-                xs: 132,
-                sm: 170,
-              },
-              px: {
-                xs: 1.4,
-                sm: 2.4,
-              },
-              py: 1.1,
-              transition: "all 0.2s",
-              gap: 0.5,
-
-              "&.Mui-selected": {
-                background:
-                  "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-                color: "#fff !important",
-                opacity: 1,
-                boxShadow:
-                  "0 2px 8px 0 color-mix(in srgb, var(--app-accent-start, #43cea2) 52%, transparent 48%)",
-              },
-            },
-
-            "& .MuiTabs-indicator": {
-              background: "var(--app-accent-start, #43cea2)",
-              height: 4,
-              borderRadius: 2,
-            },
-
-            "& .MuiTabs-flexContainer": {
-              gap: {
-                xs: 0.8,
-                sm: 1.1,
-              },
-            },
-          }}
+          tone="accent"
+          fill
+          sx={{ width: "100%", mb: 2.2, flexShrink: 0 }}
         >
-          <Tab value={teams[0]} icon={<LooksOneRounded />} label={teams[0]} />
+          <Tab value={teams[0]} icon={<LooksOneRounded />} iconPosition="start" label={teams[0]} />
 
-          <Tab value={teams[1]} icon={<LooksTwoRounded />} label={teams[1]} />
-        </Tabs>
+          <Tab value={teams[1]} icon={<LooksTwoRounded />} iconPosition="start" label={teams[1]} />
+        </SlideTabs>
 
         {/* SCROLLABLE CONTENT */}
         <Box

@@ -14,7 +14,6 @@ import {
   Snackbar,
   Stack,
   Tab,
-  Tabs,
   Typography,
   useMediaQuery,
   useTheme,
@@ -51,6 +50,7 @@ import PlayerAvatar from "./player/PlayerAvatar";
 import { goldButtonSx as primaryButtonSx } from "./ui/Pavilion";
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
+import SlideTabs from "./ui/SlideTabs";
 
 type TabKey = "table" | "matches" | "stats" | "squads";
 const TABS: readonly TabKey[] = ["table", "matches", "stats", "squads"];
@@ -132,30 +132,12 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
         ) : (
           <>
             {data.innings.length > 1 && (
-              <Tabs
+              <SlideTabs
                 value={inningsTab}
                 onChange={(_, v: string) => setInningsTab(v)}
-                variant="fullWidth"
-                sx={{
-                  position: "sticky",
-                  top: 0,
-                  zIndex: 3,
-                  minHeight: 0,
-                  bgcolor: "#fff",
-                  borderBottom: "1px solid #e3e9ee",
-                  "& .MuiTabs-indicator": { height: 3, background: "#0F2E25" },
-                  "& .MuiTab-root": {
-                    minHeight: 0,
-                    minWidth: 0,
-                    py: 1,
-                    px: 0.75,
-                    textTransform: "none",
-                    fontWeight: 800,
-                    color: "#5f6b66",
-                    lineHeight: 1.2,
-                  },
-                  "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },
-                }}
+                fill
+                size="sm"
+                sx={{ position: "sticky", top: 0, zIndex: 3, bgcolor: "#fff", p: 0.75, borderBottom: "1px solid #e3e9ee" }}
               >
                 {data.innings.map((inn, i) => (
                   <Tab
@@ -173,7 +155,7 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
                     }
                   />
                 ))}
-              </Tabs>
+              </SlideTabs>
             )}
             <Box {...swipe.handlers} key={inningsTab} sx={{ ...swipe.enterSx, pb: 2 }}>
             {data.innings.filter((_, i) => String(i) === inningsTab || data.innings.length < 2).map((inn) => {
@@ -496,28 +478,10 @@ const PublicTournamentPage: React.FC = () => {
               <VenueMapCard location={t.location} mapUrl={t.mapUrl} />
               {t.location && <GroundInsightsCard tournamentId={tournamentId} />}
 
-              <Tabs
+              <SlideTabs
                 value={tab}
                 onChange={(_, v: TabKey) => setTab(v)}
-                variant="fullWidth"
-                sx={{
-                  minHeight: 0,
-                  bgcolor: "#fff",
-                  borderRadius: 2,
-                  border: "1px solid rgba(12,53,88,0.08)",
-                  "& .MuiTabs-indicator": { height: 3, borderRadius: 3, background: "#D9B45A" },
-                  "& .MuiTab-root": {
-                    fontWeight: 800,
-                    textTransform: "none",
-                    minWidth: 0,
-                    minHeight: { xs: 44, sm: 48 },
-                    px: 0.5,
-                    fontSize: { xs: 13.5, sm: 14.5 },
-                    whiteSpace: "nowrap",
-                    color: "#5f6b66",
-                  },
-                  "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },
-                }}
+                fill
               >
                 <Tab value="table" label="Table" />
                 <Tab
@@ -533,7 +497,7 @@ const PublicTournamentPage: React.FC = () => {
                 />
                 <Tab value="stats" label="Stats" />
                 <Tab value="squads" label="Squads" />
-              </Tabs>
+              </SlideTabs>
 
               <Box {...swipe.handlers} key={tab} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
               {tab === "table" && (

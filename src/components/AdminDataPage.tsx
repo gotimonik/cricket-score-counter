@@ -18,7 +18,6 @@ import {
   Snackbar,
   Stack,
   Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -48,6 +47,7 @@ import AdminService, {
 } from "../services/AdminService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
+import SlideTabs from "./ui/SlideTabs";
 
 type TabId = "overview" | "live" | "tournaments" | "players" | "matches";
 const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "matches"];
@@ -760,19 +760,17 @@ const AdminDataPage: React.FC = () => {
             </Alert>
           ) : (
             <>
-              <Tabs
+              <SlideTabs
                 value={tab}
                 onChange={(_e, v: TabId) => setTab(v)}
-                variant="scrollable"
-                allowScrollButtonsMobile
-                sx={{ mb: 2, borderBottom: "1px solid rgba(12,53,88,0.12)", "& .MuiTab-root": { fontWeight: 900, textTransform: "none", fontSize: 15 } }}
+                sx={{ mb: 2 }}
               >
                 <Tab value="overview" label="Overview" />
                 <Tab value="live" label={`Live${o?.liveNow ? ` (${num(o.liveNow)})` : ""}`} />
                 <Tab value="tournaments" label={`Tournaments${o ? ` (${num(o.tournaments.total)})` : ""}`} />
                 <Tab value="players" label={`Players${o ? ` (${num(o.players.registered + o.players.records)})` : ""}`} />
                 <Tab value="matches" label={`Matches${o ? ` (${num(o.matches.tournament.total + o.matches.friendly.total)})` : ""}`} />
-              </Tabs>
+              </SlideTabs>
               {tab === "overview" && renderOverview()}
               {tab === "live" && renderLive()}
               {tab === "tournaments" && renderTournaments()}

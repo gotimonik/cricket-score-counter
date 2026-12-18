@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Alert, Box, Chip, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, Tab, TextField, Typography } from "@mui/material";
 import { EmojiEventsRounded } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
@@ -10,6 +10,7 @@ import { ListRowSkeleton, SkeletonGroup } from "./ui/Skeletons";
 import { ink, muted, sectionSx } from "./profile/ProfileUi";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import ExploreService, { type LeaderboardKind, type LeaderboardsResponse, type TeamBoardKind } from "../services/ExploreService";
+import SlideTabs from "./ui/SlideTabs";
 
 const BOARDS: ReadonlyArray<{ kind: LeaderboardKind; label: string; unit: string }> = [
   { kind: "runs", label: "Most runs", unit: "Runs" },
@@ -23,6 +24,9 @@ const BOARDS: ReadonlyArray<{ kind: LeaderboardKind; label: string; unit: string
   { kind: "catches", label: "Most catches", unit: "Ct" },
 ];
 const KINDS = BOARDS.map((b) => b.kind);
+/** While the server answers `preparing`: ask again this often, this many times. */
+const LEADERBOARD_RETRY_MS = 3000;
+const LEADERBOARD_RETRIES = 8;
 const TEAM_BOARDS: ReadonlyArray<{ kind: TeamBoardKind; label: string; unit: string }> = [
   { kind: "teamWins", label: "Most wins", unit: "Wins" },
   { kind: "teamWinPct", label: "Best win %", unit: "Won" },
@@ -47,6 +51,8 @@ const LeaderboardsPage: React.FC = () => {
   const [data, setData] = React.useState<LeaderboardsResponse | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
+  const [preparing, setPreparing] = React.useState(false);
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -60,16 +66,42 @@ const LeaderboardsPage: React.FC = () => {
 
   React.useEffect(() => {
     let cancelled = false;
+    let retryTimer: number | undefined;
     setLoading(true);
+    setPreparing(false);
     setError("");
-    ExploreService.leaderboards(period, city)
-      .then((res) => !cancelled && setData(res))
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Couldn't load the leaderboards."))
-      .finally(() => !cancelled && setLoading(false));
+    // Right after a server deploy a board can take a moment to build: the
+    // server then answers `preparing` and we ask again a few times.
+    const load = (attempt: number) => {
+      ExploreService.leaderboards(period, city)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.preparing && attempt < LEADERBOARD_RETRIES) {
+            setPreparing(true);
+            retryTimer = window.setTimeout(() => load(attempt + 1), LEADERBOARD_RETRY_MS);
+            return;
+          }
+          if (res.preparing) {
+            setError("The leaderboards are still being prepared. Please try again in a minute.");
+          } else {
+            setData(res);
+          }
+          setPreparing(false);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "Couldn't load the leaderboards.");
+          setPreparing(false);
+          setLoading(false);
+        });
+    };
+    load(0);
     return () => {
       cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, [period, city]);
+  }, [period, city, reloadKey]);
 
   const board = BOARDS.find((b) => b.kind === kind)!;
   const rows = data?.boards[kind] ?? [];
@@ -134,26 +166,17 @@ const LeaderboardsPage: React.FC = () => {
                 );
               })}
             </Stack>
-            <Tabs
+            <SlideTabs
               value={forTeams ? teamKind : kind}
               onChange={(_, v: string) =>
                 setParam("board", v === "runs" || v === "teamWins" ? "" : v)
               }
-              variant="scrollable"
-              scrollButtons="auto"
-              allowScrollButtonsMobile
-              sx={{
-                mb: 1,
-                minHeight: 0,
-                "& .MuiTab-root": { fontWeight: 900, textTransform: "none", color: "#5f6b66", minHeight: 44, py: 0.5, px: 1.5, fontSize: 14 },
-                "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },
-                "& .MuiTabs-indicator": { height: 3, borderRadius: 3, background: "#D9B45A" },
-              }}
+              sx={{ mb: 1.5 }}
             >
               {(forTeams ? TEAM_BOARDS : BOARDS).map((b) => (
                 <Tab key={b.kind} value={b.kind} label={b.label} data-ga-click={`leaderboard_${b.kind}`} />
               ))}
-            </Tabs>
+            </SlideTabs>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
               <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
                 {periods.map(([value, label]) => {
@@ -194,11 +217,24 @@ const LeaderboardsPage: React.FC = () => {
 
           <Box {...swipe.handlers} key={kind} sx={{ ...swipe.enterSx, minHeight: "50vh" }}>
             {error && (
-              <Alert severity="error" sx={{ mb: 2 }}>
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" size="small" onClick={() => setReloadKey((k) => k + 1)} data-ga-click="leaderboards_retry" sx={{ fontWeight: 800 }}>
+                    Try again
+                  </Button>
+                }
+              >
                 {error}
               </Alert>
             )}
-            {loading && !data ? (
+            {preparing && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Getting the leaderboards ready. This only takes a moment.
+              </Alert>
+            )}
+            {error && !data ? null : loading && !data ? (
               <SkeletonGroup label="Loading leaderboards">
                 <Stack spacing={1}>
                   {Array.from({ length: 8 }, (_, i) => (

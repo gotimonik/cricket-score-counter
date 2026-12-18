@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import StreamOverlay from "../StreamOverlay";
 import { encodeScoreStateForWire } from "../../utils/scoreStateWire";
 import type { ScoreState } from "../../types/cricket";
@@ -517,6 +517,72 @@ describe("TV view", () => {
     push(live);
     expect(document.body.style.background).not.toMatch(/rgb\(0, 177, 64\)|#00b140/);
     expect(document.body.style.background).not.toBe("transparent");
+  });
+
+  const pickCard = (section: string, label: string) => {
+    act(() => screen.getByRole("button", { name: /Cards/ }).click());
+    const group = within(screen.getByRole("dialog", { name: "Choose what to show" })).getByRole("group", { name: section });
+    act(() => within(group).getByRole("button", { name: label }).click());
+  };
+
+  test("Cards: both squads, one team's squad, and either side's bowling", async () => {
+    mockSearch = "";
+    render(<StreamOverlay tv />);
+    push(live);
+
+    pickCard("Squads", "Both teams");
+    expect(screen.getByText("Squads")).toBeInTheDocument();
+    expect(screen.getByText("Rohit")).toBeInTheDocument();
+    expect(screen.getByText("Starc")).toBeInTheDocument();
+    // The menu closes after a pick.
+    expect(screen.queryByRole("dialog", { name: "Choose what to show" })).not.toBeInTheDocument();
+
+    pickCard("Squads", "Tigers");
+    expect(screen.getByText("Tigers · Squad")).toBeInTheDocument();
+    // Today's figures come from the ball log (Gill: 4, 6, 0).
+    expect(screen.getByText("10* (3)")).toBeInTheDocument();
+
+    pickCard("Bowling", "Lions");
+    expect(screen.getByText("Lions · Bowling")).toBeInTheDocument();
+
+    // Tigers' bowling: Lions haven't batted, so no overs yet.
+    pickCard("Bowling", "Tigers");
+    expect(screen.getByText("Tigers · Bowling")).toBeInTheDocument();
+    expect(screen.getByText("No overs bowled yet")).toBeInTheDocument();
+
+    pickCard("Mode", "Score bar only");
+    expect(screen.getByText("128/3")).toBeInTheDocument();
+  });
+
+  test("Cards: head to head of the batters at the crease", () => {
+    mockSearch = "";
+    render(<StreamOverlay tv />);
+    push(live);
+    pickCard("Compare players", "Batters at the crease");
+    expect(screen.getByText("Head to head")).toBeInTheDocument();
+    expect(screen.getByText("Strike rate")).toBeInTheDocument();
+    expect(screen.getByText("Rohit")).toBeInTheDocument();
+    expect(screen.getByText("Gill")).toBeInTheDocument();
+    // Gill's 4 and 6 from the ball log.
+    expect(screen.getByText("Runs")).toBeInTheDocument();
+    expect(screen.getByText("10")).toBeInTheDocument();
+  });
+
+  test("Auto shows a card after the score bar, then goes back", () => {
+    jest.useFakeTimers();
+    try {
+      mockSearch = "";
+      render(<StreamOverlay tv />);
+      push(live);
+      expect(screen.getByText("128/3")).toBeInTheDocument();
+      act(() => jest.advanceTimersByTime(7000 * 3));
+      expect(screen.getByText("Match summary")).toBeInTheDocument();
+      act(() => jest.advanceTimersByTime(7000 * 2));
+      expect(screen.queryByText("Match summary")).not.toBeInTheDocument();
+      expect(screen.getByText("128/3")).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("Rotate lays the stage out sideways; Live score goes back", () => {

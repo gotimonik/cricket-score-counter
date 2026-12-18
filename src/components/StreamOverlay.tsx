@@ -24,6 +24,8 @@ import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQ
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
+import TvMenu, { type TvPick } from "./streamOverlay/TvMenu";
+import { CompareCard, SquadsCard, teamLists, TeamSquadCard, type TvPlayer } from "./streamOverlay/TvCards";
 import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
@@ -436,7 +438,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   }, [gameId]);
 
   const previewTeams = (state?.teams ?? []).slice(0, 2).join("|");
-  const wantPreviews = manualScene?.kind === "player" && previews === null;
+  // TV view loads them straight away, for "Compare players".
+  const wantPreviews = (manualScene?.kind === "player" || tv) && previews === null;
   useEffect(() => {
     if (!wantPreviews || !gameId || !previewTeams) return undefined;
     let cancelled = false;
@@ -464,6 +467,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   // TV view: "Rotate" lays the stage out sideways on an upright screen.
   const [rotated, setRotated] = useState(false);
+  // TV view: what the viewer picked from "Cards" (Auto = broadcast mode).
+  const [tvPick, setTvPick] = useState<TvPick>({ kind: "auto" });
+  const [tvMenuOpen, setTvMenuOpen] = useState(false);
   const screenSize = useViewportSize();
   const viewport = tv && rotated ? { w: screenSize.h, h: screenSize.w } : screenSize;
   const fromRotate = Boolean((routeState as { fromRotate?: boolean } | null)?.fromRotate);
@@ -510,7 +516,55 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // between that card and the upcoming matches (about 20s each).
   const rotateFixtures =
     (autoScene === "pre" || autoScene === "result") && upcoming.length > 0 && statTick % 6 >= 3;
-  const scene: SceneKind | "bar" = manualScene ? manualScene.kind : rotateFixtures ? "fixtures" : autoScene;
+  // TV view. Auto: the score bar for three stat ticks (~21s), then a card
+  // for two (~14s), going round summary, batting, bowling, partnership,
+  // squads and the batters head to head. Waits while a moment is showing.
+  const tvLists = tv && shownState ? teamLists(shownState, squads) : [];
+  const tvTeams = (shownState?.teams ?? []).slice(0, 2).filter(Boolean);
+  const tvBatTeam = (shownState?.targetScore ? tvTeams[1] : tvTeams[0]) ?? "";
+  const tvBowlTeam = tvTeams.find((t) => t !== tvBatTeam) ?? "";
+  const tvHasBalls = Object.values(shownState?.recentEventsByTeams ?? {}).some((overs) =>
+    Object.values(overs ?? {}).some((events) => (events ?? []).length > 0),
+  );
+  const tvHasPlayers = tvLists.some((l) => l.players.length > 0);
+  const tvPairs: { label: string; a: TvPlayer; b: TvPlayer }[] = [];
+  if (tv && shownState && !shownState.winningTeam) {
+    const { striker = "", nonStriker = "", bowler = "" } = shownState.activePlayers ?? {};
+    if (striker && nonStriker)
+      tvPairs.push({ label: "Batters at the crease", a: { name: striker, team: tvBatTeam }, b: { name: nonStriker, team: tvBatTeam } });
+    if (striker && bowler)
+      tvPairs.push({ label: "Striker vs bowler", a: { name: striker, team: tvBatTeam }, b: { name: bowler, team: tvBowlTeam } });
+  }
+  const tvAutoList: TvPick[] = [{ kind: "summary" }];
+  if (tvHasBalls && tvBatTeam) {
+    tvAutoList.push({ kind: "batting", team: tvBatTeam }, { kind: "bowling", team: tvBowlTeam }, { kind: "partnership" });
+  }
+  if (tvHasPlayers) tvAutoList.push({ kind: "squads" });
+  if (tvPairs[0]) tvAutoList.push({ kind: "compare", a: tvPairs[0].a, b: tvPairs[0].b });
+  let tvShown: TvPick | null = null;
+  if (tv && shownState) {
+    if (tvPick.kind === "auto") {
+      const slot = statTick % (tvAutoList.length * 5);
+      if (slot % 5 >= 3 && !currentMoment) tvShown = tvAutoList[Math.floor(slot / 5)] ?? null;
+    } else if (tvPick.kind !== "bar") {
+      tvShown = tvPick;
+    }
+  }
+  const tvChosen = tvPick.kind !== "auto" && tvPick.kind !== "bar";
+  const scene: SceneKind | TvSceneKind | "bar" = manualScene
+    ? manualScene.kind
+    : tvChosen && tvShown && tvShown.kind !== "auto" && tvShown.kind !== "bar"
+      ? tvShown.kind
+      : rotateFixtures
+        ? "fixtures"
+        : autoScene !== "bar"
+          ? autoScene
+          : tvShown && tvShown.kind !== "auto" && tvShown.kind !== "bar"
+            ? tvShown.kind
+            : "bar";
+  // The TV card on screen, when the TV view (not the scorer or an automatic
+  // card) chose it.
+  const tvCard = !manualScene && tvShown && scene === tvShown.kind ? tvShown : null;
   const showingCard = Boolean(shownState) && scene !== "bar";
   const designW = stacked ? STACKED_W : showingCard ? CARD_W : WIDE_W;
   // Everything inside is laid out in fixed design pixels and then scaled as
@@ -519,7 +573,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // Wide: 1:1 on a 1920px source. Stacked: fills ~92% of a portrait width.
   const fit = (viewport.w * 0.96) / designW;
   const base = stacked ? (viewport.w * 0.92) / designW : viewport.w / 1920;
-  const scale = Math.min(base * opts.scale, fit);
+  // TV view: cards are the main thing on screen, so they get as big as the
+  // width and the height below the stage's buttons allow; a tall card
+  // (squads, head to head) still fits the height. The bar keeps its size.
+  const tvRoom = Math.max(viewport.h - TV_TOP - 2 * Math.round(Math.min(viewport.w, viewport.h) * 0.025), 100);
+  const scale = tv
+    ? showingCard
+      ? Math.min(fit, tvRoom / Math.max(barH, 1), 1.6)
+      : Math.min(base * opts.scale, fit, tvRoom / Math.max(barH, 1))
+    : Math.min(base * opts.scale, fit);
 
   const dark = !opts.light;
   const ink = dark ? "#ffffff" : "#0c2a1f";
@@ -566,8 +628,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const placedTop = Math.min(placedBarTop, maxEdge);
   const placedBottom = Math.min(viewport.h - (placedBarTop + barOnlyH * scale), maxEdge);
 
-  const tvTeams = shownState?.teams ?? [];
-  const tvTitle = tvTeams[0] && tvTeams[1] ? `${tvTeams[0]} vs ${tvTeams[1]}` : `Match ${gameId}`;
+  const titleTeams = shownState?.teams ?? [];
+  const tvTitle = titleTeams[0] && titleTeams[1] ? `${titleTeams[0]} vs ${titleTeams[1]}` : `Match ${gameId}`;
   const frame = (children: React.ReactNode) => {
     const bar = barFrame(children);
     if (!tv) return bar;
@@ -585,8 +647,23 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           onClose={closeTv}
           onRotate={() => setRotated((r) => !r)}
           onFullscreen={toggleFullscreen}
+          quiet={showingCard}
+          compact={viewport.w < 520}
+          cardsOpen={tvMenuOpen}
+          onCards={() => setTvMenuOpen((o) => !o)}
         />
         {bar}
+        <TvMenu
+          open={tvMenuOpen}
+          pick={tvPick}
+          teams={tvTeams}
+          lists={tvLists}
+          pairs={tvPairs}
+          hasBalls={tvHasBalls}
+          rotated={rotated}
+          onPick={setTvPick}
+          onClose={() => setTvMenuOpen(false)}
+        />
       </>
     );
     if (!rotated) return stage;
@@ -626,8 +703,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
               position: "fixed",
               left: 0,
               right: 0,
-              // TV view: clear of the phone's home indicator.
-              [opts.top ? "top" : "bottom"]: tv && !rotated ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))` : tv ? Math.max(margin, 14) : margin,
+              // TV view: a card sits in the middle of the room below the
+              // buttons; the bar stays clear of the phone's home indicator.
+              [opts.top ? "top" : "bottom"]:
+                tv && showingCard
+                  ? Math.max((viewport.h - TV_TOP - barH * scale) / 2, Math.max(margin, 14))
+                  : tv && !rotated
+                    ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))`
+                    : tv
+                      ? Math.max(margin, 14)
+                      : margin,
               display: "flex",
               justifyContent: "center",
               pointerEvents: "none",
@@ -1185,6 +1270,37 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     boxShadow: `inset 0 3px 0 ${gold}, 0 10px 32px rgba(0,0,0,0.4)`,
   };
 
+  if (showingCard && tvCard && shownState && (tvCard.kind === "squads" || tvCard.kind === "squad" || tvCard.kind === "compare")) {
+    const colors = { ink, sub, strip, line, accent };
+    const previewOf = (p: TvPlayer) => previews?.[`${p.team.trim().toLowerCase()}|${p.name.trim().toLowerCase()}`];
+    const photoOf = (p: TvPlayer) => {
+      const path = previewOf(p)?.avatarUrl ?? "";
+      return path ? (path.startsWith("http") ? path : `${API_ROOT_URL}${path}`) : undefined;
+    };
+    const key =
+      tvCard.kind === "compare" ? `compare-${tvCard.a.name}-${tvCard.b.name}` : tvCard.kind === "squad" ? `squad-${tvCard.team}` : "squads";
+    return frame(
+      <div key={key} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+        {tvCard.kind === "squads" && (
+          <SquadsCard state={shownState} squads={squads} stacked={stacked} tournamentName={tournamentName} colors={colors} />
+        )}
+        {tvCard.kind === "squad" && <TeamSquadCard state={shownState} squads={squads} team={tvCard.team} stacked={stacked} colors={colors} />}
+        {tvCard.kind === "compare" && (
+          <CompareCard
+            state={shownState}
+            a={tvCard.a}
+            b={tvCard.b}
+            previewOf={previewOf}
+            photoOf={photoOf}
+            stacked={stacked}
+            tournamentName={tournamentName}
+            colors={colors}
+          />
+        )}
+      </div>,
+    );
+  }
+
   if (showingCard && scene === "player" && manualScene?.player && shownState) {
     const pick = manualScene.player;
     const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
@@ -1207,7 +1323,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   if (showingCard) {
     return frame(
-      <div key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+      <div
+        key={`${manualScene?.id ?? autoKey ?? ""}-${scene}-${tvCard && "team" in tvCard ? tvCard.team : ""}`}
+        style={{ ...card, animation: "cscCardIn 420ms ease-out" }}
+      >
         <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
         {renderCard({
           scene: scene as SceneKind,
@@ -1218,6 +1337,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           statusLine,
           upcoming,
           colors: { ink, sub, strip, line, accent },
+          // TV view: batting / bowling card of the innings the viewer picked.
+          inningsBatting:
+            tvCard?.kind === "batting"
+              ? tvCard.team
+              : tvCard?.kind === "bowling"
+                ? (shownState.teams ?? []).find((t) => t !== tvCard.team)
+                : undefined,
         })}
       </div>,
     );
@@ -1368,6 +1494,8 @@ const SAMPLE_STATE: ScoreState = {
 
 // Design widths in px, before scaling (see `scale` above).
 const WIDE_W = 1394;
+/** TV view: room the stage's buttons take at the top. */
+const TV_TOP = 64;
 const CARD_W = 1120;
 const STACKED_W = 760;
 
@@ -1415,6 +1543,8 @@ export default StreamOverlay;
 // ---- Cards ---------------------------------------------------------------
 
 type SceneKind = Exclude<OverlaySceneKind, "hide"> | "pre" | "break" | "result";
+/** Cards only the TV view shows. */
+type TvSceneKind = "squads" | "squad" | "compare";
 
 /** Automatic card for this moment of the match, if any. */
 function autoSceneKey(s: ScoreState): string | null {
@@ -1448,7 +1578,10 @@ function renderCard({
   statusLine,
   upcoming,
   colors,
+  inningsBatting,
 }: {
+  /** Batting / bowling card of the innings this team batted in (TV view). */
+  inningsBatting?: string;
   scene: SceneKind;
   state: ScoreState;
   next?: OverlayNextMatch;
@@ -1467,11 +1600,12 @@ function renderCard({
   const oversLabel = (balls: number) => `${Math.floor(balls / bpo)}.${balls % bpo}`;
   // Cards about "this innings" show the first innings during the break.
   const secondStarted = chasing && ballsBowled > 0;
-  const cardBatting = chasing && (secondStarted || state.winningTeam) ? team2 : team1;
+  const picked = inningsBatting && (inningsBatting === team1 || inningsBatting === team2) ? inningsBatting : "";
+  const cardBatting = picked || (chasing && (secondStarted || state.winningTeam) ? team2 : team1);
   const cardBowling = cardBatting === team1 ? team2 : team1;
   const first = inningsOf(state, team1, team2);
   const second = chasing ? inningsOf(state, team2, team1) : null;
-  const current = cardBatting === team1 ? first : second ?? first;
+  const current = cardBatting === team1 ? first : second ?? (picked ? inningsOf(state, team2, team1) : first);
 
   const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
   const pad = stacked ? 24 : 30;

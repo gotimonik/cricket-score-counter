@@ -27,6 +27,13 @@ type Props = {
   onClose: () => void;
   onRotate: () => void;
   onFullscreen: () => void;
+  /** A card is on screen: hide the title so it doesn't show around it. */
+  quiet?: boolean;
+  cardsOpen?: boolean;
+  /** Opens the "Show on screen" menu. */
+  onCards?: () => void;
+  /** Narrow screen (upright phone): Rotate and Full screen show icons only. */
+  compact?: boolean;
 };
 
 const iconButton: React.CSSProperties = {
@@ -44,9 +51,11 @@ const iconButton: React.CSSProperties = {
   letterSpacing: 0.3,
   cursor: "pointer",
   backdropFilter: "blur(6px)",
+  whiteSpace: "nowrap",
+  flex: "none",
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFullscreen, onClose, onRotate, onFullscreen }) => (
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFullscreen, onClose, onRotate, onFullscreen, quiet, cardsOpen, onCards, compact }) => (
   <div
     data-testid="tv-backdrop"
     style={{
@@ -92,12 +101,38 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
         <span aria-hidden style={{ fontSize: 18, lineHeight: 1 }}>‹</span> Live score
       </button>
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" data-ga-click="tv_view_rotate" aria-pressed={rotated} onClick={onRotate} style={iconButton}>
-          <span aria-hidden style={{ fontSize: 16, lineHeight: 1 }}>⟳</span> Rotate
+        {onCards && (
+          <button
+            type="button"
+            data-ga-click="tv_view_cards"
+            aria-expanded={Boolean(cardsOpen)}
+            onClick={onCards}
+            style={{ ...iconButton, ...(cardsOpen ? { background: "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)", color: "#0F2E25" } : {}) }}
+          >
+            <span aria-hidden style={{ fontSize: 15, lineHeight: 1 }}>▦</span> Cards
+          </button>
+        )}
+        <button
+          type="button"
+          data-ga-click="tv_view_rotate"
+          aria-label="Rotate"
+          aria-pressed={rotated}
+          onClick={onRotate}
+          style={compact ? { ...iconButton, width: 38, padding: 0, justifyContent: "center" } : iconButton}
+        >
+          <span aria-hidden style={{ fontSize: 16, lineHeight: 1 }}>⟳</span>
+          {!compact && " Rotate"}
         </button>
         {canFullscreen && (
-          <button type="button" data-ga-click="tv_view_fullscreen" onClick={onFullscreen} style={iconButton}>
-            <span aria-hidden style={{ fontSize: 14, lineHeight: 1 }}>⛶</span> Full screen
+          <button
+            type="button"
+            data-ga-click="tv_view_fullscreen"
+            aria-label="Full screen"
+            onClick={onFullscreen}
+            style={compact ? { ...iconButton, width: 38, padding: 0, justifyContent: "center" } : iconButton}
+          >
+            <span aria-hidden style={{ fontSize: 14, lineHeight: 1 }}>⛶</span>
+            {!compact && " Full screen"}
           </button>
         )}
       </div>
@@ -111,6 +146,8 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
         top: "14%",
         padding: "0 6%",
         textAlign: "center",
+        opacity: quiet ? 0 : 1,
+        transition: "opacity 300ms ease",
       }}
     >
       <div style={{ fontSize: "clamp(10px, 1.4vmin, 15px)", fontWeight: 900, letterSpacing: "0.32em", color: "#D9B45A" }}>

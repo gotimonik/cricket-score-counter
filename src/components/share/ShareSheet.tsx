@@ -360,6 +360,12 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
               <Button
                 data-ga-click="share_tv_view_open"
                 onClick={() => {
+                  // Web: a new tab, so the live score page stays open. The
+                  // apps can't open tabs, so they show it in the app.
+                  if (!native) {
+                    window.open(`${window.location.origin}/tv/${encodeURIComponent(tvGameId)}`, "_blank", "noopener");
+                    return;
+                  }
                   onClose();
                   navigate(`/tv/${encodeURIComponent(tvGameId)}`, { state: { from: "viewer" } });
                 }}

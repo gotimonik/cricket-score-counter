@@ -9,7 +9,6 @@ import {
   DialogTitle,
   Paper,
   Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -26,6 +25,7 @@ import {
   PlayerScorecard,
 } from "../types/cricket";
 import { statCardBackground, statPanelBackground, statTileBackground } from "../utils/cardSurface";
+import SlideTabs from "./ui/SlideTabs";
 
 interface PlayerScorecardPanelProps {
   teams: string[];
@@ -834,32 +834,12 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
       {editable && !preferencesOnly && <Divider sx={{ my: 0.6 }} />}
 
       {!preferencesOnly && (
-        <Box sx={{ borderBottom: "1px solid #d7e7fa", mb: 0.35 }}>
-          <Tabs
+        <Box sx={{ mb: 1 }}>
+          <SlideTabs
             value={selectedInning}
             onChange={(_, nextInning) => setSelectedInning(nextInning)}
-            variant="scrollable"
-            scrollButtons="auto"
-            sx={{
-              "& .MuiTab-root": {
-                textTransform: "none",
-                fontWeight: 700,
-                color: "var(--app-accent-text, #185a9d)",
-                minHeight: { xs: 40, sm: 48 },
-                borderRadius: 2,
-                mx: 0.5,
-              },
-              "& .Mui-selected": {
-                color: "#fff !important",
-                background:
-                  "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-                boxShadow:
-                  "0 2px 8px 0 color-mix(in srgb, var(--app-accent-start, #43cea2) 52%, transparent 48%)",
-              },
-              "& .MuiTabs-indicator": {
-                display: "none",
-              },
-            }}
+            tone="accent"
+            fill
           >
             <Tab
               data-ga-click="select_first_inning"
@@ -873,7 +853,7 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                 value="second"
               />
             ) : null}
-          </Tabs>
+          </SlideTabs>
         </Box>
       )}
 
@@ -1109,33 +1089,12 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
           {t("Manage Players")}
         </DialogTitle>
         <DialogContent>
-          <Box sx={{ borderBottom: "1px solid #d7e7fa", mb: 1 }}>
-            <Tabs
+          <Box sx={{ mb: 1.25 }}>
+            <SlideTabs
               value={manageTeam}
               onChange={(_, nextTeam) => setManageTeam(nextTeam)}
-              variant="scrollable"
-              scrollButtons="auto"
-              sx={{
-                "& .MuiTab-root": {
-                  textTransform: "none",
-                  fontWeight: 800,
-                  color: "var(--app-accent-text, #185a9d)",
-                  minHeight: { xs: 40, sm: 44 },
-                  borderRadius: 999,
-                  mx: 0.5,
-                  px: 2.2,
-                },
-                "& .Mui-selected": {
-                  color: "#fff !important",
-                  background:
-                    "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-                  boxShadow:
-                    "0 2px 8px 0 color-mix(in srgb, var(--app-accent-start, #43cea2) 50%, transparent 50%)",
-                },
-                "& .MuiTabs-indicator": {
-                  display: "none",
-                },
-              }}
+              tone="accent"
+              fill
             >
               {teams.map((team) => (
                 <Tab
@@ -1145,7 +1104,7 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                   data-ga-click="manage_players_tab"
                 />
               ))}
-            </Tabs>
+            </SlideTabs>
           </Box>
           {manageTeam ? renderTeamPlayerManager(manageTeam) : null}
         </DialogContent>

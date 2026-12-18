@@ -8,7 +8,6 @@ import {
   Snackbar,
   Stack,
   Tab,
-  Tabs,
   Typography,
   Chip,
 } from "@mui/material";
@@ -35,7 +34,6 @@ import { resolveApiMediaUrl as resolveShareMedia } from "../utils/mediaUrl";
 import { APP_URL as SHARE_APP_URL } from "../utils/constant";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
-import useCenterSelectedTab from "../hooks/useCenterSelectedTab";
 import AchievementsSection from "./profile/AchievementsSection";
 import AnalysisSection from "./profile/AnalysisSection";
 import CareerWagonSection from "./profile/CareerWagonSection";
@@ -53,10 +51,10 @@ import {
   resultChip,
   sectionSx,
   shortName,
-  segmentedTabsSx,
   tableSx,
   tileGridSx,
 } from "./profile/ProfileUi";
+import SlideTabs from "./ui/SlideTabs";
 
 type Scope = "overall" | "tournament" | "friendly";
 type View = "overview" | "achievements" | "analysis" | "h2h" | "matches";
@@ -173,7 +171,6 @@ const PlayerProfilePage: React.FC = () => {
   const [notice, setNotice] = React.useState("");
   const [shareOpen, setShareOpen] = React.useState(false);
   const swipe = useSwipeTabs(VIEWS, view, setView);
-  const viewTabsRef = useCenterSelectedTab(view);
 
   // Tennis-ball / leather-ball and match-length filters (kept apart, like
   // different games).
@@ -395,59 +392,29 @@ const PlayerProfilePage: React.FC = () => {
 
               <CareerFilterChips data={data} filters={filters} onChange={setFilters} />
 
-              <Tabs
+              <SlideTabs
                 value={scope}
                 onChange={(_, v: Scope) => setScope(v)}
-                variant="fullWidth"
+                fill
+                size="sm"
                 aria-label="Which matches to count"
-                sx={segmentedTabsSx}
               >
                 <Tab disableRipple value="overall" label={`All ${data.overall.matches}`} />
                 <Tab disableRipple value="tournament" label={`Tournaments ${data.tournament.matches}`} />
                 <Tab disableRipple value="friendly" label={`Friendly ${data.friendly.matches}`} />
-              </Tabs>
+              </SlideTabs>
 
-              <Tabs
-                ref={viewTabsRef}
+              <SlideTabs
                 value={view}
                 onChange={(_, v: View) => setView(v)}
-                variant="scrollable"
-                scrollButtons={false}
-                sx={{
-                  minHeight: 40,
-                  // No arrow buttons (they reserve empty space on phones): the row
-                  // scrolls by touch, and a fade on the right hints at more tabs.
-                  "& .MuiTabs-scroller": {
-                    maskImage: { xs: "linear-gradient(to right, #000 calc(100% - 28px), transparent)", sm: "none" },
-                    WebkitMaskImage: { xs: "linear-gradient(to right, #000 calc(100% - 28px), transparent)", sm: "none" },
-                  },
-                  // A real spacer: scroll containers ignore end padding.
-                  "& .MuiTabs-flexContainer::after": { content: '""', flex: { xs: "0 0 28px", sm: "0 0 0px" } },
-                  "& .MuiTabs-indicator": { display: "none" },
-                  "& .MuiTab-root": {
-                    minHeight: 34,
-                    mr: 0.75,
-                    px: 1.6,
-                    borderRadius: 99,
-                    textTransform: "none",
-                    fontWeight: 800,
-                    background: "#fff",
-                    border: "1px solid rgba(12,53,88,0.12)",
-                  },
-                  // Matches the player card: board green with gold lettering.
-                  "& .Mui-selected": {
-                    background: "linear-gradient(160deg, #1a4638 0%, #0F2E25 70%)",
-                    color: "#F1D68A !important",
-                    borderColor: "rgba(217,180,90,0.5)",
-                  },
-                }}
+                size="sm"
               >
                 <Tab value="overview" label="Overview" />
                 <Tab value="achievements" label="Achievements" />
                 <Tab value="analysis" label="Analysis" />
                 <Tab value="h2h" label="Head-to-head" />
                 <Tab value="matches" label="Matches" />
-              </Tabs>
+              </SlideTabs>
 
               <Stack spacing={2} {...swipe.handlers} key={view} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
               {stats.matches === 0 && view !== "achievements" ? (

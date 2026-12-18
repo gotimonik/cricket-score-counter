@@ -15,7 +15,6 @@ import {
   Snackbar,
   Stack,
   Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -51,7 +50,8 @@ import { startAs } from "../utils/playerOnboarding";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import PlayerStatsService, { type PlayerCareerResponse } from "../services/PlayerStatsService";
 import ProfileHero, { BOARD, boardButtonSx } from "./profile/ProfileHero";
-import { sectionSx, segmentedTabsSx } from "./profile/ProfileUi";
+import { sectionSx } from "./profile/ProfileUi";
+import SlideTabs from "./ui/SlideTabs";
 
 type TabKey = "tournaments" | "records" | "requests";
 const TAB_ORDER: readonly TabKey[] = ["tournaments", "records", "requests"];
@@ -589,12 +589,12 @@ const MePage: React.FC = () => {
                 </Alert>
               )}
 
-              <Tabs
+              <SlideTabs
                 value={tab}
                 onChange={(_, v: TabKey) => setTab(v)}
-                variant="fullWidth"
+                fill
+                size="sm"
                 aria-label="Your squads, records and requests"
-                sx={segmentedTabsSx}
               >
                 <Tab disableRipple value="tournaments" label="Tournaments" />
                 <Tab disableRipple value="records" label="Past records" />
@@ -607,7 +607,7 @@ const MePage: React.FC = () => {
                     </Badge>
                   }
                 />
-              </Tabs>
+              </SlideTabs>
 
               <Box {...swipe.handlers} key={tab} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
                 {tab === "tournaments" && <MyTournamentsTab onNotice={setNotice} />}

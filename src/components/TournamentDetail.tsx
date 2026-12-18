@@ -55,7 +55,6 @@ import {
   Snackbar,
   Stack,
   Tab,
-  Tabs,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -107,7 +106,6 @@ import QuickAddPlayers from "./player/QuickAddPlayers";
 import TournamentProgress from "./tournament/TournamentProgress";
 import TournamentShareCard from "./tournament/TournamentShareCard";
 import useSwipeTabs from "../hooks/useSwipeTabs";
-import useCenterSelectedTab from "../hooks/useCenterSelectedTab";
 import useUrlTab, { useInitialUrlHas } from "../hooks/useUrlTab";
 import LogoUploadField from "./tournament/LogoUploadField";
 import TeamLogoPicker from "./team/TeamLogoPicker";
@@ -136,6 +134,7 @@ import {
 } from "./ui/Pavilion";
 import TournamentHero, { heroGlassButtonSx, heroGlassIconButtonSx } from "./tournament/TournamentHero";
 import AwardPickerDialog, { type AwardChoice } from "./tournament/AwardPickerDialog";
+import SlideTabs from "./ui/SlideTabs";
 
 type TeamFormState = TournamentTeamInput;
 
@@ -955,7 +954,6 @@ const TournamentDetail: React.FC = () => {
   // Swipe left/right on the tournament view to switch Overview / Teams /
   // Matches / Standings on mobile. Wide tables scroll first and hand the
   // swipe over to the tabs once they reach their edge.
-  const tournamentTabsRef = useCenterSelectedTab(activeTournamentTab);
   const tournamentSwipe = useSwipeTabs(TOURNAMENT_TAB_ORDER, activeTournamentTab, setActiveTournamentTab, {
     disabled: !selectedTournament || showTournamentForm,
   });
@@ -2273,41 +2271,13 @@ const TournamentDetail: React.FC = () => {
                     elevation={0}
                     sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 } }}
                   >
-                    <Tabs
-                      ref={tournamentTabsRef}
+                    <SlideTabs
                       value={activeTournamentTab}
                       onChange={(_event, value: TournamentTab) =>
                         setActiveTournamentTab(value)
                       }
-                      variant="scrollable"
-                      scrollButtons={false}
-                      sx={{
-                        minHeight: 52,
-                        // No arrow buttons (they reserve empty space on phones);
-                        // the row scrolls by touch with a fade hinting at more.
-                        "& .MuiTabs-scroller": {
-                          maskImage: { xs: "linear-gradient(to right, #000 calc(100% - 28px), transparent)", sm: "none" },
-                          WebkitMaskImage: { xs: "linear-gradient(to right, #000 calc(100% - 28px), transparent)", sm: "none" },
-                        },
-                        // A real spacer: scroll containers ignore end padding.
-                        "& .MuiTabs-flexContainer::after": { content: '""', flex: { xs: "0 0 28px", sm: "0 0 0px" } },
-                        "& .MuiTab-root": {
-                          minHeight: 52,
-                          textTransform: "none",
-                          fontWeight: 850,
-                          color: "#5f6b66",
-                          "& .MuiSvgIcon-root": { color: "#8d9b95" },
-                        },
-                        "& .Mui-selected": {
-                          color: "#0F2E25 !important",
-                          "& .MuiSvgIcon-root": { color: "#D9B45A" },
-                        },
-                        "& .MuiTabs-indicator": {
-                          background: "#D9B45A",
-                          height: 3,
-                          borderRadius: 3,
-                        },
-                      }}
+                      fill
+                      sx={{ m: { xs: 1, sm: 1.25 } }}
                     >
                       <Tab
                         value="overview"
@@ -2333,7 +2303,7 @@ const TournamentDetail: React.FC = () => {
                         iconPosition="start"
                         label="Standings"
                       />
-                    </Tabs>
+                    </SlideTabs>
                   </Paper>
                 )}
 

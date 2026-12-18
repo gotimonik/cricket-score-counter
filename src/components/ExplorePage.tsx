@@ -10,7 +10,6 @@ import {
   Paper,
   Stack,
   Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -30,6 +29,7 @@ import LiveMatchCard, { livePulseDotSx as pulseDotSx } from "./live/LiveMatchCar
 import { keepLiveMatchOrder } from "../utils/liveMatchOrder";
 import { FadeIn, ListRowSkeleton, LiveMatchCardSkeleton, SkeletonGroup } from "./ui/Skeletons";
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
+import SlideTabs from "./ui/SlideTabs";
 
 type Kind = "players" | "tournaments" | "live";
 type StatusFilter = "" | TournamentWhen;
@@ -332,28 +332,13 @@ const ExplorePage: React.FC = () => {
           </Button>
 
           <Paper elevation={0} sx={{ ...sectionSx, p: 1.25, mb: 2 }}>
-            <Tabs
+            <SlideTabs
               value={kind}
               onChange={(_, v: Kind) => switchKind(v)}
-              variant="fullWidth"
-              sx={{
-                mb: 1,
-                minHeight: 0,
-                "& .MuiTab-root": {
-                  fontWeight: 900,
-                  textTransform: "none",
-                  color: "#5f6b66",
-                  minHeight: { xs: 44, sm: 52 },
-                  minWidth: 0,
-                  py: 0.5,
-                  px: { xs: 0.5, sm: 2 },
-                  fontSize: { xs: 13.5, sm: 14.5 },
-                  whiteSpace: "nowrap",
-                },
-                "& .MuiTab-iconWrapper": { display: { xs: "none", sm: "inline-flex" } },
-                "& .MuiTab-root.Mui-selected": { color: "#0F2E25" },
-                "& .MuiTabs-indicator": { height: 3, borderRadius: 3, background: "#D9B45A" },
-              }}
+              fill
+              sx={{ mb: 1.5 }}
+              // Icons only where there's room.
+              tabsSx={{ "& .MuiTab-iconWrapper": { display: { xs: "none", sm: "inline-flex" } } }}
             >
               <Tab value="players" icon={<PersonSearchRounded />} iconPosition="start" label="Players" />
               <Tab value="tournaments" icon={<EmojiEventsRounded />} iconPosition="start" label="Tournaments" />
@@ -371,7 +356,7 @@ const ExplorePage: React.FC = () => {
                   </Box>
                 }
               />
-            </Tabs>
+            </SlideTabs>
             <TextField
               fullWidth
               size="small"

@@ -2,7 +2,7 @@
 
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Snackbar, Tab, Tabs, Typography } from "@mui/material";
+import { Box, Button, Snackbar, Tab, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
   HomeRounded,
@@ -55,6 +55,7 @@ import {
   type ScoreStateWithContext,
 } from "../utils/superOverView";
 import SuperOverSummary from "./live/SuperOverSummary";
+import SlideTabs from "./ui/SlideTabs";
 
 type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp" | "wagon";
 
@@ -1036,39 +1037,20 @@ const ViewCricketScorer: React.FC = () => {
                 width: "100%",
                 maxWidth: 940,
                 mb: 1.25,
-                borderRadius: 3,
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(241,214,138,0.3)",
                 scrollMarginTop: 120,
               }}
             >
-              <Tabs
+              <SlideTabs
                 value={activeTab}
                 onChange={(_e, v: ViewerTab) => setViewTab(v)}
-                variant="scrollable"
-                scrollButtons={false}
+                tone="board"
+                fill
                 aria-label={t("Match sections")}
-                sx={{
-                  minHeight: 0,
-                  "& .MuiTabs-flexContainer": { justifyContent: { sm: "center" } },
-                  "& .MuiTab-root": {
-                    minHeight: 44,
-                    minWidth: 0,
-                    flex: { xs: "1 0 auto", sm: "0 0 auto" },
-                    px: { xs: 0.75, sm: 2.25 },
-                    fontWeight: 900,
-                    textTransform: "none",
-                    fontSize: { xs: "calc(12.5px * var(--app-font-scale, 1))", sm: "calc(14.5px * var(--app-font-scale, 1))" },
-                    color: "rgba(255,255,255,0.72)",
-                  },
-                  "& .MuiTab-root.Mui-selected": { color: "#fff" },
-                  "& .MuiTabs-indicator": { height: 3, borderRadius: 3, background: BOARD.goldLight },
-                }}
               >
                 {viewerTabs.map((tab) => (
                   <Tab key={tab.key} value={tab.key} label={tab.label} data-ga-click={`viewer_tab_${tab.key}`} />
                 ))}
-              </Tabs>
+              </SlideTabs>
             </Box>
           )}
 

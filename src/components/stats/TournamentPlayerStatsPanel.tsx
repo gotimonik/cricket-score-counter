@@ -26,8 +26,8 @@ import { statCardBackground, statTileBackground } from "../../utils/cardSurface"
 import { premiumTableSx } from "../ui/premiumTable";
 import SlideTabs from "../ui/SlideTabs";
 
-type View = "mvp" | "batting" | "bowling" | "boundaries" | "records";
-const STAT_VIEWS: readonly View[] = ["mvp", "batting", "bowling", "boundaries", "records"];
+type View = "points" | "mvp" | "batting" | "bowling" | "boundaries" | "records";
+const STAT_VIEWS: readonly View[] = ["points", "mvp", "batting", "bowling", "boundaries", "records"];
 
 const MIN_BALLS_FOR_STRIKE_RATE = 20;
 const MIN_BALLS_FOR_ECONOMY = 18;
@@ -90,13 +90,16 @@ const TournamentPlayerStatsPanel: React.FC<{
   refreshKey?: string | number;
   /** "public" reads the login-free endpoint used by the shared tournament page. */
   source?: "organizer" | "public";
-}> = ({ tournamentId, refreshKey, source = "organizer" }) => {
+  /** The points table: shown as the first tab ("Point Table") and opened by default. */
+  pointsTable?: React.ReactNode;
+}> = ({ tournamentId, refreshKey, source = "organizer", pointsTable }) => {
   const navigate = useNavigate();
   const [data, setData] = React.useState<TournamentPlayerStatsResponse | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   // "stats" in the URL (the page itself uses "tab") so Back keeps Batting/Bowling/Records.
-  const [urlView, setView] = useUrlTab<View>("stats", STAT_VIEWS, "batting");
+  const hasPoints = pointsTable != null;
+  const [urlView, setView] = useUrlTab<View>("stats", STAT_VIEWS, hasPoints ? "points" : "batting");
 
   React.useEffect(() => {
     let cancelled = false;
@@ -121,10 +124,15 @@ const TournamentPlayerStatsPanel: React.FC<{
   const advanced = isPremiumFeatureUnlocked("tournamentAdvancedStats");
   const recordsUnlocked = isPremiumFeatureUnlocked("tournamentRecords");
   // A shared link with ?stats=records shouldn't open a locked tab.
-  const view: View = urlView === "records" && !recordsUnlocked ? "batting" : urlView;
+  const view: View =
+    (urlView === "records" && !recordsUnlocked) || (urlView === "points" && !hasPoints) ? "batting" : urlView;
   const viewOrder = React.useMemo<View[]>(
-    () => (recordsUnlocked ? ["mvp", "batting", "bowling", "boundaries", "records"] : ["mvp", "batting", "bowling", "boundaries"]),
-    [recordsUnlocked],
+    () => [
+      ...(hasPoints ? (["points"] as View[]) : []),
+      ...(["mvp", "batting", "bowling", "boundaries"] as View[]),
+      ...(recordsUnlocked ? (["records"] as View[]) : []),
+    ],
+    [hasPoints, recordsUnlocked],
   );
   const swipe = useSwipeTabs(viewOrder, view, setView);
 
@@ -179,8 +187,10 @@ const TournamentPlayerStatsPanel: React.FC<{
     ];
   }, [batters, bowlers, played, mvpRows]);
 
+  // Player stats not ready (loading, failed or no player-scored match yet).
+  let fallback: React.ReactNode = null;
   if (loading) {
-    return (
+    fallback = (
       <SkeletonGroup label="Loading player stats">
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(5, minmax(0, 1fr))" }, gap: 1.25, mb: 2 }}>
           {Array.from({ length: 5 }, (_, i) => (
@@ -194,11 +204,11 @@ const TournamentPlayerStatsPanel: React.FC<{
         <ListSkeleton rows={4} />
       </SkeletonGroup>
     );
-  }
-  if (error || !data) return <Alert severity="error">{error || "Unable to load player stats."}</Alert>;
-  if (data.matchesCounted > 0 && played.length === 0 && data.boundaries && data.boundaries.fours + data.boundaries.sixes > 0) {
+  } else if (error || !data) {
+    fallback = <Alert severity="error">{error || "Unable to load player stats."}</Alert>;
+  } else if (data.matchesCounted > 0 && played.length === 0 && data.boundaries && data.boundaries.fours + data.boundaries.sixes > 0) {
     // Teams-only tournament: no player names, but the boundaries still count.
-    return (
+    fallback = (
       <Box>
         <Alert severity="info" sx={{ mb: 1.5 }}>
           Player leaders and records appear for matches scored with player names.
@@ -206,14 +216,24 @@ const TournamentPlayerStatsPanel: React.FC<{
         <BoundaryTracker b={data.boundaries} />
       </Box>
     );
-  }
-  if (data.matchesCounted === 0 || played.length === 0) {
-    return (
+  } else if (data.matchesCounted === 0 || played.length === 0) {
+    fallback = (
       <Alert severity="info">
         Leaders and records appear after the first completed match scored with player names.
       </Alert>
     );
   }
+  if (fallback) {
+    // The points table doesn't wait for player stats.
+    if (!hasPoints) return <>{fallback}</>;
+    return (
+      <Box>
+        {pointsTable}
+        <Box sx={{ mt: 2 }}>{fallback}</Box>
+      </Box>
+    );
+  }
+  if (!data) return null;
 
   const maxRuns = batters[0]?.stats.batting.runs ?? 0;
   const maxWkts = bowlers[0]?.stats.bowling.wickets ?? 0;
@@ -280,6 +300,7 @@ const TournamentPlayerStatsPanel: React.FC<{
         size="sm"
         sx={{ mb: 1.5 }}
       >
+        {hasPoints && <Tab value="points" label="Point Table" />}
         {mvpRows.length > 0 && <Tab value="mvp" label="MVP" />}
         <Tab value="batting" label="Batting" />
         <Tab value="bowling" label="Bowling" />
@@ -287,6 +308,8 @@ const TournamentPlayerStatsPanel: React.FC<{
         {recordsUnlocked && <Tab value="records" label={<Stack direction="row" spacing={0.6} alignItems="center"><span>Records</span><PremiumBadge compact /></Stack>} />}
       </SlideTabs>
       {view === "records" && <PremiumNote sx={{ mb: 1.5 }} />}
+
+      {view === "points" && hasPoints && <Box>{pointsTable}</Box>}
 
       {view === "mvp" && mvpRows.length > 0 && (
         <Box sx={{ overflowX: "auto" }}>

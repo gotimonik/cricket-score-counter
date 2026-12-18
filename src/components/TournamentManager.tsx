@@ -752,18 +752,27 @@ const TournamentManager: React.FC = () => {
                       <Stack spacing={2}>
                         <Box>
                           <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>How will teams be added?</Typography>
-                          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 1 }}>
+                          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(3, minmax(0, 1fr))" }, gap: 1 }}>
                             {([
                               { value: "with_players", title: "Teams with players", badge: "Recommended", body: "Add squads (or pick saved teams). Unlocks player stats, leaders and records, and players get notified." },
+                              { value: "players_first", title: "Start with players", badge: "Make teams later", body: "Add everyone who's playing first, then pick them into teams. Same player stats as teams with players." },
                               { value: "teams_only", title: "Teams only", badge: "Fastest", body: "Just team names and captains. Scores and points table only, no player stats." },
                             ] as const).map((option) => {
-                              const selected = (tournamentForm.squadMode ?? "teams_only") === option.value;
+                              const current =
+                                tournamentForm.teamSetup === "players" ? "players_first" : tournamentForm.squadMode ?? "teams_only";
+                              const selected = current === option.value;
                               return (
                                 <Box
                                   key={option.value}
                                   component="button"
                                   type="button"
-                                  onClick={() => updateTournamentField("squadMode", option.value as TournamentSquadMode)}
+                                  onClick={() =>
+                                    setTournamentForm((prev) => ({
+                                      ...prev,
+                                      squadMode: option.value === "teams_only" ? "teams_only" : "with_players",
+                                      teamSetup: option.value === "players_first" ? "players" : "teams",
+                                    }))
+                                  }
                                   sx={{
                                     all: "unset",
                                     cursor: "pointer",

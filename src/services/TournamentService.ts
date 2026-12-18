@@ -342,6 +342,7 @@ const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
       match.status === "in_progress" || match.status === "completed"
         ? match.status
         : "scheduled",
+    fixtureId: asString(match.fixtureId),
     winnerTeamId: asString(match.winnerTeamId ?? match.winner_team_id),
     winnerTeamName: asString(match.winnerTeamName ?? match.winner_team_name),
     resultText: asString(match.resultText ?? match.result_text),
@@ -430,6 +431,25 @@ const normalizeTournament = (
       tournament.squad_mode === "with_players"
         ? "with_players"
         : "teams_only",
+    teamSetup: tournament.teamSetup === "players" ? "players" : "teams",
+    playerPool: (Array.isArray(tournament.playerPool) ? tournament.playerPool : []).map((value) => {
+      const p = asRecord(value);
+      return {
+        id: asString(p.id, createId("pool-player")),
+        playerId: asString(p.playerId) || undefined,
+        username: asString(p.username) || undefined,
+        name: asString(p.name),
+        role: asString(p.role) || undefined,
+        contactNumber: asString(p.contactNumber) || undefined,
+      };
+    }),
+    scheduleMode: tournament.scheduleMode === "custom" ? "custom" : "auto",
+    fixtures: (Array.isArray(tournament.fixtures) ? tournament.fixtures : [])
+      .map((value) => {
+        const f = asRecord(value);
+        return { id: asString(f.id), team1Id: asString(f.team1Id), team2Id: asString(f.team2Id) };
+      })
+      .filter((f) => f.id && f.team1Id && f.team2Id),
     visibility:
       tournament.visibility === "public" || tournament.visibility === "unlisted"
         ? tournament.visibility
@@ -588,6 +608,32 @@ export const TournamentService = {
         method: "PATCH",
         body: JSON.stringify(input),
       },
+    );
+    return extractTournament(data);
+  },
+
+  /** "Start with players": saves the whole player list. */
+  updatePlayerPool: async (
+    id: string,
+    players: Array<{ playerId?: string; username?: string; name: string; role?: string; contactNumber?: string }>,
+  ) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(id)}/player-pool`,
+      { method: "PUT", body: JSON.stringify({ players }) },
+    );
+    return extractTournament(data);
+  },
+
+  /** Saves the league schedule in playing order (new fixtures have no id). */
+  updateFixtures: async (
+    id: string,
+    fixtures: Array<{ id?: string; team1Id: string; team2Id: string }>,
+  ) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(id)}/fixtures`,
+      { method: "PUT", body: JSON.stringify({ fixtures }) },
     );
     return extractTournament(data);
   },

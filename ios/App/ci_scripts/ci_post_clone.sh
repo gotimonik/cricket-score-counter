@@ -40,9 +40,23 @@ done
 echo "==> [2/5] Node.js"
 node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
 if ! command -v node >/dev/null 2>&1 || [ "$(node_major)" -lt 18 ]; then
-  brew install node@20 || fail "could not install Node.js with Homebrew"
-  export PATH="$(brew --prefix node@20)/bin:$PATH"
+  # Homebrew disables Node versions once they reach end of life (node@20 was
+  # disabled on 2026-10-28 and broke this build), so try the current LTS
+  # lines first (node@22 matches local development) and fall back to the
+  # plain "node" formula.
+  installed=""
+  for formula in node@22 node@24 node; do
+    echo "Trying Homebrew formula ${formula}"
+    if brew install "${formula}"; then
+      installed="${formula}"
+      break
+    fi
+  done
+  [ -n "${installed}" ] || fail "could not install Node.js with Homebrew (tried node@22, node@24, node)"
+  # Versioned formulas are keg-only: put them on PATH explicitly.
+  export PATH="$(brew --prefix "${installed}")/bin:$PATH"
 fi
+[ "$(node_major)" -ge 18 ] || fail "Node.js 18 or newer is needed, found $(node -v 2>/dev/null || echo none)"
 echo "node $(node -v), npm $(npm -v)"
 
 echo "==> [3/5] CocoaPods"

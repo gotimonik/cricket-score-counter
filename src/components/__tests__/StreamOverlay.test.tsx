@@ -22,11 +22,14 @@ jest.mock("../../services/WebSocketService", () => ({
 var mockSearch = "";
 // eslint-disable-next-line no-var
 var mockGameId = "abc123";
+// eslint-disable-next-line no-var
+var mockNavigate = jest.fn();
 jest.mock(
   "react-router-dom",
   () => ({
     useParams: () => ({ gameId: mockGameId }),
     useLocation: () => ({ pathname: "/overlay/abc123", search: mockSearch, state: null }),
+    useNavigate: () => mockNavigate,
   }),
   { virtual: true },
 );
@@ -116,6 +119,20 @@ test("players=0 hides batters and bowler; bg=green paints a chroma background", 
   push(live);
   expect(screen.queryByText("Starc")).not.toBeInTheDocument();
   expect(document.body.style.background).toMatch(/rgb\(0, 177, 64\)|#00b140/);
+});
+
+test("bg accepts any hex colour for showing the score without a video", () => {
+  mockSearch = "?key=test-key&bg=1e3a5f";
+  render(<StreamOverlay />);
+  push(live);
+  expect(document.body.style.background).toMatch(/rgb\(30, 58, 95\)|#1e3a5f/);
+});
+
+test("an unknown bg stays transparent", () => {
+  mockSearch = "?key=test-key&bg=url(evil)";
+  render(<StreamOverlay />);
+  push(live);
+  expect(document.body.style.background).toBe("transparent");
 });
 
 test("bar keeps a fixed design width whatever the names and scores are", () => {
@@ -477,5 +494,39 @@ describe("upcoming matches (tournament)", () => {
     render(<StreamOverlay />);
     push(live);
     expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/fixtures"));
+  });
+});
+
+describe("TV view", () => {
+  test("needs no key, shows the bar on the branded stage with the match title", () => {
+    mockSearch = "";
+    mockKeyValid = false;
+    render(<StreamOverlay tv />);
+    push(live);
+    expect(screen.queryByText(/isn't valid/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("stream-overlay")).toBeInTheDocument();
+    expect(screen.getByTestId("tv-backdrop")).toBeInTheDocument();
+    expect(screen.getByText("Tigers vs Lions")).toBeInTheDocument();
+    expect(screen.getByText("LIVE")).toBeInTheDocument();
+    expect(document.body.style.background).not.toBe("transparent");
+  });
+
+  test("ignores ?bg and placement options so it can't be made transparent", () => {
+    mockSearch = "?bg=green&x=10&y=10";
+    render(<StreamOverlay tv />);
+    push(live);
+    expect(document.body.style.background).not.toMatch(/rgb\(0, 177, 64\)|#00b140/);
+    expect(document.body.style.background).not.toBe("transparent");
+  });
+
+  test("Rotate lays the stage out sideways; Live score goes back", () => {
+    mockSearch = "";
+    render(<StreamOverlay tv />);
+    push(live);
+    expect(screen.queryByTestId("tv-rotated")).not.toBeInTheDocument();
+    act(() => screen.getByText(/Rotate/).click());
+    expect(screen.getByTestId("tv-rotated")).toBeInTheDocument();
+    act(() => screen.getByLabelText("Back to live score").click());
+    expect(mockNavigate).toHaveBeenCalledWith("/join-game/ABC123", { replace: true });
   });
 });

@@ -2,6 +2,7 @@ const AUTH_TOKEN_KEY = "cricket-auth-token";
 const AUTH_REFRESH_TOKEN_KEY = "cricket-auth-refresh-token";
 const AUTH_USER_KEY = "cricket-auth-user";
 const AUTH_SESSION_EVENT = "auth-session-changed";
+const AUTH_STORAGE_KEYS = [AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_USER_KEY];
 
 /** The word the user must type to confirm permanent account deletion. */
 export const DELETE_ACCOUNT_CONFIRMATION = "DELETE";
@@ -591,12 +592,19 @@ export const AuthService = {
 
   subscribe: (listener: () => void) => {
     if (typeof window === "undefined") return () => {};
+    // "storage" fires for every localStorage write made by another window of
+    // this site, including same-site iframes (the stream overlay preview saves
+    // the score on every ball). Only sign-in changes matter here; a null key
+    // means the whole storage was cleared.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || AUTH_STORAGE_KEYS.includes(event.key)) listener();
+    };
     window.addEventListener(AUTH_SESSION_EVENT, listener);
-    window.addEventListener("storage", listener);
+    window.addEventListener("storage", onStorage);
 
     return () => {
       window.removeEventListener(AUTH_SESSION_EVENT, listener);
-      window.removeEventListener("storage", listener);
+      window.removeEventListener("storage", onStorage);
     };
   },
 };

@@ -38,3 +38,37 @@ export type OverlayScenePayload = {
   next?: OverlayNextMatch;
   player?: OverlayPlayerPick;
 };
+
+/**
+ * ?bg= for the overlay page. Transparent by default (drawn over the video);
+ * a named colour or any hex colour paints a solid background, for apps that
+ * can't do transparency (chroma key) or for showing the score on its own
+ * (a TV, a projector, a screen share) without a video behind it.
+ */
+export const OVERLAY_BACKGROUNDS: { name: string; label: string; color: string }[] = [
+  { name: "green", label: "Green screen", color: "#00b140" },
+  { name: "blue", label: "Blue screen", color: "#0047bb" },
+  { name: "black", label: "Black", color: "#000000" },
+  { name: "pitch", label: "Pitch green", color: "#0f2e25" },
+  { name: "navy", label: "Navy", color: "#0c2340" },
+  { name: "white", label: "White", color: "#ffffff" },
+];
+
+/** URL value (name, "1e3a5f", "#1e3a5f" or "fff") → CSS colour, or "transparent". */
+export const parseOverlayBg = (value: string | null | undefined): string => {
+  const raw = (value ?? "").trim().toLowerCase();
+  if (!raw) return "transparent";
+  const named = OVERLAY_BACKGROUNDS.find((b) => b.name === raw);
+  if (named) return named.color;
+  const hex = raw.replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/.test(hex)) return `#${hex}`;
+  if (/^[0-9a-f]{3}$/.test(hex)) return `#${hex.split("").map((c) => c + c).join("")}`;
+  return "transparent";
+};
+
+/** CSS colour → the shortest ?bg= value ("" for transparent). */
+export const overlayBgParam = (color: string): string => {
+  const c = parseOverlayBg(color);
+  if (c === "transparent") return "";
+  return OVERLAY_BACKGROUNDS.find((b) => b.color === c)?.name ?? c.slice(1);
+};

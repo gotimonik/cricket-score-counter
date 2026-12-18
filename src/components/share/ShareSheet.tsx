@@ -21,7 +21,10 @@ import {
   LinkRounded,
   LiveTvRounded,
   OpenWithRounded,
+  TvRounded,
 } from "@mui/icons-material";
+import { useNavigate } from "react-router-dom";
+import { APP_URL } from "../../utils/constant";
 import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
@@ -53,6 +56,11 @@ export interface ShareSheetProps {
    * the match or the tournament organizer; desktop browsers only.
    */
   streamOverlayGameId?: string;
+  /**
+   * Match code: offers the public TV view (/tv/<code>), the broadcast look
+   * full screen, for anyone watching (any match, no sign-in).
+   */
+  tvGameId?: string;
 }
 
 const optionSx = {
@@ -81,7 +89,10 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId }) => {
+  const navigate = useNavigate();
+  const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
+  const [tvCopied, setTvCopied] = React.useState(false);
   // Live-stream overlay tools: every device (desktop, phone and tablet
   // browsers, and the apps). Phone streaming apps take the same link.
   const overlayEnabled = Boolean(streamOverlayGameId);
@@ -130,6 +141,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     if (!open) {
       setCopied(false);
       setOverlayCopied(false);
+      setTvCopied(false);
       setOverlayHelpOpen(false);
       setMessage("");
       setBusy("");
@@ -160,11 +172,20 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     else setMessage(t("Copy the link below to share it."));
   };
 
-  const loadOverlayLink = React.useCallback(async () => {
-    if (!streamOverlayGameId) return;
-    setOverlayLink({ status: "loading" });
-    setOverlayLink(await requestOverlayLink(streamOverlayGameId));
-  }, [streamOverlayGameId]);
+  const loadOverlayLink = React.useCallback(
+    async (background = false) => {
+      if (!streamOverlayGameId) return;
+      // A background re-check (sign-in changed) keeps a ready link on screen
+      // until the answer arrives, so the placement editor, which needs the
+      // link, doesn't close and reopen.
+      if (!background) setOverlayLink({ status: "loading" });
+      const result = await requestOverlayLink(streamOverlayGameId);
+      setOverlayLink((current) =>
+        current?.status === "ready" && result.status === "ready" && current.url === result.url ? current : result,
+      );
+    },
+    [streamOverlayGameId],
+  );
 
   // Fetch the private overlay link when the sheet opens, and again after the
   // user signs in (e.g. in another tab), so the link just appears.
@@ -175,7 +196,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     const unsubscribe = AuthService.subscribe(() => {
       window.clearTimeout(timer);
       // Give the scorer's app a moment to tell the server who signed in.
-      timer = window.setTimeout(loadOverlayLink, 900);
+      timer = window.setTimeout(() => loadOverlayLink(true), 900);
     });
     return () => {
       unsubscribe();
@@ -314,6 +335,61 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
           </Button>
         </Box>
 
+        {tvGameId && (
+          <Box
+            sx={{
+              mt: 1.5,
+              p: 1.5,
+              borderRadius: 2.5,
+              background: "#fff",
+              border: "1px solid rgba(12,53,88,0.12)",
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+              <OptionIcon bg="linear-gradient(135deg, #1f5443 0%, #0F2E25 100%)">
+                <TvRounded sx={{ color: "#F1D68A" }} />
+              </OptionIcon>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("TV view")}</Typography>
+                <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>
+                  {t("The live score in broadcast style, full screen. Great on a TV, a projector or a phone turned sideways.")}
+                </Typography>
+              </Box>
+            </Box>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+              <Button
+                data-ga-click="share_tv_view_open"
+                onClick={() => {
+                  onClose();
+                  navigate(`/tv/${encodeURIComponent(tvGameId)}`, { state: { from: "viewer" } });
+                }}
+                size="small"
+                variant="contained"
+                disableElevation
+                startIcon={<TvRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, px: 1.5, textTransform: "none" }}
+              >
+                {t("Open TV view")}
+              </Button>
+              <Button
+                data-ga-click="share_tv_view_copy"
+                onClick={async () => {
+                  const ok = await copyText(tvUrl);
+                  setTvCopied(ok);
+                  if (ok) window.setTimeout(() => setTvCopied(false), 1800);
+                  else setMessage(t("Copy the link below to share it."));
+                }}
+                size="small"
+                variant="outlined"
+                startIcon={tvCopied ? <CheckRounded /> : <ContentCopyRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, px: 1.5, textTransform: "none" }}
+              >
+                {tvCopied ? t("Copied") : t("Copy TV link")}
+              </Button>
+            </Box>
+          </Box>
+        )}
+
         {overlayEnabled && (
           <Box
             sx={{
@@ -367,7 +443,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                     )}
                     <Button
                       data-ga-click="stream_overlay_retry"
-                      onClick={loadOverlayLink}
+                      onClick={() => loadOverlayLink()}
                       size="small"
                       sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
                     >

@@ -334,8 +334,8 @@ const App = () => {
     if (Capacitor.isNativePlatform()) {
       return;
     }
-    // Stream overlay: drawn on top of someone's live video. No ads there.
-    if (window.location.pathname.startsWith("/overlay/")) {
+    // Stream overlay (drawn on top of someone's live video) and TV view: no ads.
+    if (window.location.pathname.startsWith("/overlay/") || window.location.pathname.startsWith("/tv/")) {
       return;
     }
     if (document.getElementById("adsbygoogle-loader")) {
@@ -478,11 +478,16 @@ const App = () => {
   // Stream overlay: a transparent scorebug that OBS/Streamlabs layers over
   // the camera video, so none of the app shell (background, ads, modals,
   // footer) may render around it.
-  if (pathname.startsWith("/overlay/")) {
+  // TV view (/tv/:code) is the same broadcast look on its own full-screen
+  // stage, for anyone watching: no app shell and no ads either.
+  if (pathname.startsWith("/overlay/") || pathname.startsWith("/tv/")) {
     return (
       <Suspense fallback={null}>
+        {/* Removes the apps' AdMob banner on these routes. */}
+        <AdBannerController />
         <Routes>
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
+          <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
         </Routes>
       </Suspense>
     );

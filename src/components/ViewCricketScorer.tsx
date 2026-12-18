@@ -6,6 +6,7 @@ import { Box, Button, Snackbar, Tab, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
   HomeRounded,
+  LiveTvRounded,
   ReplayRounded,
   SensorsRounded,
   WifiOffRounded,
@@ -188,6 +189,28 @@ const ViewCricketScorer: React.FC = () => {
   const [liveStatusReason, setLiveStatusReason] = useState("");
   const [resetNotice, setResetNotice] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const shareOpenRef = useRef(shareOpen);
+  shareOpenRef.current = shareOpen;
+
+  // TV view: the stream overlay's broadcast look, full screen, for anyone.
+  const openTvView = (fromRotate = false) => {
+    if (!gameId) return;
+    navigate(`/tv/${encodeURIComponent(gameId)}`, { state: fromRotate ? { fromRotate: true } : { from: "viewer" } });
+  };
+  const openTvViewRef = useRef(openTvView);
+  openTvViewRef.current = openTvView;
+  // Turning a phone sideways opens TV view (web and Android; the iPhone app
+  // is portrait-only and uses the button). Only on the turn itself, so a
+  // page opened in landscape stays as it is.
+  useEffect(() => {
+    if (!gameId || typeof window.matchMedia !== "function") return undefined;
+    const phoneLandscape = window.matchMedia("(orientation: landscape) and (max-height: 500px)");
+    const onChange = () => {
+      if (phoneLandscape.matches && !shareOpenRef.current) openTvViewRef.current(true);
+    };
+    phoneLandscape.addEventListener?.("change", onChange);
+    return () => phoneLandscape.removeEventListener?.("change", onChange);
+  }, [gameId]);
   const lastStateRef = useRef<ScoreState | null>(null);
   useEffect(() => {
     setLiveStatus(null);
@@ -738,6 +761,7 @@ const ViewCricketScorer: React.FC = () => {
           onClose={() => setShareOpen(false)}
           title="Share live score"
           url={`${APP_URL}/join-game/${gameId}`}
+          tvGameId={gameId}
           // Live-stream overlay only for matches scored with players.
           streamOverlayGameId={
             Object.values(playerRosterByTeam ?? {}).some((names) => Array.isArray(names) && names.length > 0)
@@ -976,6 +1000,30 @@ const ViewCricketScorer: React.FC = () => {
             px: { xs: 1.5, sm: 2 },
           }}
         >
+          {gameId && (
+            <Box sx={{ width: "100%", maxWidth: 940, display: "flex", justifyContent: "center", mb: sectionGap }}>
+              <Button
+                data-ga-click="viewer_tv_view"
+                onClick={() => openTvView()}
+                startIcon={<LiveTvRounded />}
+                sx={{
+                  borderRadius: 99,
+                  px: 2,
+                  py: 0.75,
+                  textTransform: "none",
+                  fontWeight: 900,
+                  fontSize: "calc(14px * var(--app-font-scale, 1))",
+                  color: `${BOARD.goldLight} !important`,
+                  background: `linear-gradient(135deg, #1f5443 0%, ${BOARD.green} 100%)`,
+                  border: `1px solid ${BOARD.gold}`,
+                  boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
+                  "&:hover": { background: `linear-gradient(135deg, #24604d 0%, ${BOARD.green} 100%)` },
+                }}
+              >
+                {t("Watch in TV view")}
+              </Button>
+            </Box>
+          )}
           {winningResultText ? (
             <Box
               className="app-view-result-banner-wrap"

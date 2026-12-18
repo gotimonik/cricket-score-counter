@@ -1,7 +1,8 @@
 import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
 import { API_ROOT_URL } from "../services/AuthService";
 import WebSocketService from "../services/WebSocketService";
 import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
@@ -22,9 +23,11 @@ import { computeInnings, type InningsStats, type OversMap } from "../utils/match
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
+import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
 import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
+  parseOverlayBg,
   type OverlayNextMatch,
   type OverlayOptions,
   type OverlayPlayerPick,
@@ -48,8 +51,10 @@ import {
  *                          share sheet); kept inside the frame edges
  *   ?theme=dark|light      bar colours (default dark)
  *   ?scale=0.6..2          make the whole bar bigger or smaller (default 1)
- *   ?bg=green|blue|black   solid background for apps that can't do
- *                          transparency (use the app's chroma key on it)
+ *   ?bg=green|blue|black|pitch|navy|white or a hex colour (?bg=1e3a5f)
+ *                          solid background: for apps that can't do
+ *                          transparency (use the app's chroma key on it),
+ *                          or to show the score on its own without a video
  *   ?layout=wide|stacked   force a layout (default: wide for landscape
  *                          sources, stacked for portrait / square ones)
  *   ?players=0             hide batters / bowler, show the score only
@@ -62,6 +67,15 @@ import {
  *                          WICKET, milestones, out / new batter / bowler)
  *   ?cards=0               no automatic cards (match starting / innings
  *                          break / result); the scorer's cards still show
+ *
+ * TV view (/tv/:gameId, the `tv` prop): the same broadcast look for anyone
+ * watching, on a big screen or a phone. No key: the score is public on the
+ * live score page anyway. It always sits on a branded stage (never
+ * transparent, never a flat colour) with the match title, a way back to the
+ * live score, an on-screen rotate (the iPhone app is portrait-only) and
+ * full screen on the web. URL options other than ?players=0 / ?balls=0 are
+ * ignored. Opened by turning a phone sideways on the live score page, it
+ * goes back when the phone is turned upright again.
  *
  * Cards: besides the score bar the overlay shows bigger cards, like a TV
  * graphic. Automatic ones come from the score itself (before the first
@@ -85,12 +99,6 @@ type PublicLiveMatch = {
 };
 
 type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
-
-const CHROMA: Record<string, string> = {
-  green: "#00b140",
-  blue: "#0047bb",
-  black: "#000000",
-};
 
 const isTournamentCode = (id: string) => /^T[A-Z0-9]{6}$/.test(id);
 
@@ -118,10 +126,11 @@ const ballTone = (e: BallEvent) => {
 const formatOvers = (balls: number, ballsPerOver: number) =>
   `${Math.floor(balls / ballsPerOver)}.${balls % ballsPerOver}`;
 
-const StreamOverlay: React.FC = () => {
+const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const { gameId: rawGameId = "" } = useParams();
   const gameId = normalizeGameId(rawGameId);
-  const { search } = useLocation();
+  const { search, state: routeState } = useLocation();
+  const navigate = useNavigate();
   const urlOpts = useMemo<OverlayOptions>(() => {
     const q = new URLSearchParams(search);
     const scale = Math.min(2, Math.max(0.6, Number(q.get("scale")) || 1));
@@ -132,7 +141,7 @@ const StreamOverlay: React.FC = () => {
       top: q.get("pos") === "top",
       light: q.get("theme") === "light",
       scale,
-      bg: CHROMA[q.get("bg") ?? ""] ?? "transparent",
+      bg: parseOverlayBg(q.get("bg")),
       players: q.get("players") !== "0",
       layout: (["wide", "stacked"].includes(q.get("layout") ?? "")
         ? q.get("layout")
@@ -140,8 +149,12 @@ const StreamOverlay: React.FC = () => {
       balls: q.get("balls") !== "0",
       cards: q.get("cards") !== "0",
       anim: q.get("anim") !== "0",
+      // TV view: fixed placement on the branded stage, a little bigger.
+      ...(tv
+        ? { x: null, y: null, preview: false, top: false, light: false, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true }
+        : {}),
     };
-  }, [search]);
+  }, [search, tv]);
 
   // Editor preview (share sheet → "Adjust position & size"): the editor shows
   // this page in an iframe and sends new settings as the user drags, so the
@@ -204,8 +217,12 @@ const StreamOverlay: React.FC = () => {
   // Private link check. Shown optimistically while checking (and if the
   // check can't reach the server); a missing or wrong key hides the score.
   const overlayKey = useMemo(() => new URLSearchParams(search).get("key") ?? "", [search]);
-  const [keyValid, setKeyValid] = useState<boolean | null>(overlayKey ? null : false);
+  const [keyValid, setKeyValid] = useState<boolean | null>(tv ? true : overlayKey ? null : false);
   useEffect(() => {
+    if (tv) {
+      setKeyValid(true);
+      return undefined;
+    }
     if (!gameId || !overlayKey) {
       setKeyValid(false);
       return undefined;
@@ -229,7 +246,7 @@ const StreamOverlay: React.FC = () => {
       cancelled = true;
       window.clearTimeout(retry);
     };
-  }, [gameId, overlayKey]);
+  }, [gameId, overlayKey, tv]);
 
   // Card pushed by the scorer, until it expires.
   const [manualScene, setManualScene] = useState<{
@@ -445,7 +462,32 @@ const StreamOverlay: React.FC = () => {
     };
   }, [wantPreviews, gameId, previewTeams]);
 
-  const viewport = useViewportSize();
+  // TV view: "Rotate" lays the stage out sideways on an upright screen.
+  const [rotated, setRotated] = useState(false);
+  const screenSize = useViewportSize();
+  const viewport = tv && rotated ? { w: screenSize.h, h: screenSize.w } : screenSize;
+  const fromRotate = Boolean((routeState as { fromRotate?: boolean } | null)?.fromRotate);
+  const fromViewer = Boolean((routeState as { from?: string } | null)?.from === "viewer");
+  const closeTv = () => {
+    if (fromViewer || fromRotate) navigate(-1);
+    else navigate(`/join-game/${encodeURIComponent(gameId)}`, { replace: true });
+  };
+  const closeTvRef = useRef(closeTv);
+  closeTvRef.current = closeTv;
+  // Opened by turning the phone sideways: turning it upright goes back.
+  useEffect(() => {
+    if (!tv || !fromRotate || typeof window.matchMedia !== "function") return undefined;
+    const portrait = window.matchMedia("(orientation: portrait)");
+    const onChange = () => portrait.matches && closeTvRef.current();
+    portrait.addEventListener?.("change", onChange);
+    return () => portrait.removeEventListener?.("change", onChange);
+  }, [tv, fromRotate]);
+  const canFullscreen =
+    tv && !Capacitor.isNativePlatform() && typeof document !== "undefined" && Boolean(document.fullscreenEnabled);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
   // Natural (unscaled) height of the bar, for keeping a dragged bar in frame.
   // Measured with a ResizeObserver (offsetHeight ignores the scale
   // transform), so it updates whenever the bar or a card changes height.
@@ -524,7 +566,52 @@ const StreamOverlay: React.FC = () => {
   const placedTop = Math.min(placedBarTop, maxEdge);
   const placedBottom = Math.min(viewport.h - (placedBarTop + barOnlyH * scale), maxEdge);
 
-  const frame = (children: React.ReactNode) => (
+  const tvTeams = shownState?.teams ?? [];
+  const tvTitle = tvTeams[0] && tvTeams[1] ? `${tvTeams[0]} vs ${tvTeams[1]}` : `Match ${gameId}`;
+  const frame = (children: React.ReactNode) => {
+    const bar = barFrame(children);
+    if (!tv) return bar;
+    const stage = (
+      <>
+        <Helmet>
+          <title>{`${tvTitle} · TV view`}</title>
+        </Helmet>
+        <TvBackdrop
+          title={tvTitle}
+          subtitle={tournamentName}
+          state={!shownState ? "waiting" : shownState.winningTeam ? "result" : "live"}
+          rotated={rotated}
+          canFullscreen={canFullscreen}
+          onClose={closeTv}
+          onRotate={() => setRotated((r) => !r)}
+          onFullscreen={toggleFullscreen}
+        />
+        {bar}
+      </>
+    );
+    if (!rotated) return stage;
+    // A transformed box is the containing block for the fixed-position
+    // stage and bar inside it, so they lay out in the swapped size.
+    return (
+      <div
+        data-testid="tv-rotated"
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          width: screenSize.h,
+          height: screenSize.w,
+          transform: `translateX(${screenSize.w}px) rotate(90deg)`,
+          transformOrigin: "top left",
+          overflow: "hidden",
+        }}
+      >
+        {stage}
+      </div>
+    );
+  };
+
+  const barFrame = (children: React.ReactNode) => (
     <div
       data-testid="stream-overlay-frame"
       style={
@@ -539,7 +626,8 @@ const StreamOverlay: React.FC = () => {
               position: "fixed",
               left: 0,
               right: 0,
-              [opts.top ? "top" : "bottom"]: margin,
+              // TV view: clear of the phone's home indicator.
+              [opts.top ? "top" : "bottom"]: tv && !rotated ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))` : tv ? Math.max(margin, 14) : margin,
               display: "flex",
               justifyContent: "center",
               pointerEvents: "none",
@@ -547,7 +635,7 @@ const StreamOverlay: React.FC = () => {
       }
     >
       <Helmet>
-        <title>Live score overlay</title>
+        {!tv && <title>Live score overlay</title>}
         <meta name="robots" content="noindex,nofollow" />
         <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
       </Helmet>

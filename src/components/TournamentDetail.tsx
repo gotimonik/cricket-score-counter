@@ -1874,6 +1874,7 @@ const TournamentDetail: React.FC = () => {
         url={sharedMatch?.url ?? ""}
         // Live-stream overlay only for tournaments played with players.
         streamOverlayGameId={selectedTournamentUsesPlayers ? sharedMatch?.code : undefined}
+        tvGameId={sharedMatch?.code}
         title={sharedMatch?.title || "Share match"}
         text="Watch the live score"
       />

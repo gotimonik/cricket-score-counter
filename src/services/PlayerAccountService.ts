@@ -13,6 +13,20 @@ export interface PublicPlayer {
   avatarUrl: string;
 }
 
+/** A player from the organizer's own squads (GET /players/mine). */
+export interface MyRosterPlayer {
+  name: string;
+  /** Usual role, never Captain / Vice Captain. */
+  role: string;
+  /** Linked profile id, "" for a plain name. */
+  playerId: string;
+  player: PublicPlayer | null;
+  /** Tournaments they've been in for this organizer. */
+  tournaments: number;
+  lastTeam: string;
+  lastUsedAt: string | null;
+}
+
 export interface MyPlayer extends PublicPlayer {
   visibility: "public" | "unlisted" | "hidden";
   claimedAt: string | null;
@@ -119,6 +133,8 @@ export const PlayerAccountService = {
   searchUnclaimed: (q: string) =>
     AuthService.request<{ players: ClaimSearchResult[] }>(`/players/search?unclaimed=1&q=${encodeURIComponent(q)}`, { method: "GET" }),
   recent: () => AuthService.request<{ players: PublicPlayer[] }>("/players/recent", { method: "GET" }),
+  /** Everyone the organizer has put in a squad (tournaments, player lists, saved teams). */
+  mine: () => AuthService.request<{ players: MyRosterPlayer[] }>("/players/mine", { method: "GET" }),
 
   claim: (playerId: string, message?: string) =>
     AuthService.request<{ claim: ClaimRequest }>(`/players/${encodeURIComponent(playerId)}/claim`, { method: "POST", ...json({ message }) }),

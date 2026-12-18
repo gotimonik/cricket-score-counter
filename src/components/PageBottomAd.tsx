@@ -51,11 +51,11 @@ const USER_CONTENT_ROUTES = [
 
 /**
  * No ad at all: the scoring screen (people are tapping the keypad), the
- * stream overlay (drawn over someone's video), and admin tools (only the
+ * stream overlay (drawn over someone's video), the TV view, and admin tools (only the
  * site owner sees them; clicks there would count as invalid traffic).
  * The match-history list has its own banner under the list.
  */
-const NO_AD_ROUTES = ["/create-game", "/overlay", "/admin"];
+const NO_AD_ROUTES = ["/create-game", "/overlay", "/tv", "/admin"];
 
 const matches = (routes: string[], path: string) =>
   routes.some((route) => path === route || path.startsWith(`${route}/`));

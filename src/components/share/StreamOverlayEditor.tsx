@@ -12,12 +12,15 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
-import { CheckRounded, CloseRounded, ContentCopyRounded, OpenWithRounded } from "@mui/icons-material";
+import { CheckRounded, CloseRounded, ColorizeRounded, ContentCopyRounded, OpenWithRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../utils/share";
 import {
+  OVERLAY_BACKGROUNDS,
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
+  overlayBgParam,
+  parseOverlayBg,
   type OverlayOptions,
 } from "../../utils/streamOverlay";
 
@@ -47,7 +50,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean; anim?: boolean },
+  s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean; anim?: boolean; bg?: string },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -61,6 +64,8 @@ export const buildOverlayUrl = (
   if (!s.players) url.searchParams.set("players", "0");
   if (!s.balls) url.searchParams.set("balls", "0");
   if (s.anim === false) url.searchParams.set("anim", "0");
+  const bg = overlayBgParam(s.bg ?? "");
+  if (bg) url.searchParams.set("bg", bg);
   return url.toString();
 };
 
@@ -82,6 +87,9 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   const [players, setPlayers] = React.useState(true);
   const [balls, setBalls] = React.useState(true);
   const [anim, setAnim] = React.useState(true);
+  // CSS colour, or "transparent" (drawn over the stream's video).
+  const [bg, setBg] = React.useState("transparent");
+  const [customBg, setCustomBg] = React.useState("#1e3a5f");
   const [copied, setCopied] = React.useState(false);
   const [copyFailed, setCopyFailed] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
@@ -100,8 +108,8 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   }, [overlayUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, light, players, balls, anim, top: false, layout: "auto" }),
-    [x, y, scale, light, players, balls, anim],
+    () => ({ x, y, scale, light, players, balls, anim, bg, top: false, layout: "auto" }),
+    [x, y, scale, light, players, balls, anim, bg],
   );
 
   const send = React.useCallback(() => {
@@ -140,7 +148,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, light, players, balls, anim });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, light, players, balls, anim, bg });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -150,6 +158,21 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   };
 
   const toggleSx = { textTransform: "none", fontWeight: 800, px: 1.5 } as const;
+  const isPreset = bg === "transparent" || OVERLAY_BACKGROUNDS.some((b) => b.color === bg);
+  const swatchSx = (selected: boolean) =>
+    ({
+      width: 32,
+      height: 32,
+      p: 0,
+      flex: "none",
+      borderRadius: "50%",
+      cursor: "pointer",
+      border: "1px solid rgba(12,53,88,0.25)",
+      outline: selected ? "2.5px solid #185a9d" : "none",
+      outlineOffset: 2,
+      display: "grid",
+      placeItems: "center",
+    }) as const;
 
   return (
     <Dialog
@@ -283,6 +306,71 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
           </Box>
         </Box>
 
+        <Box sx={{ mt: 1.5 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>
+            {t("Background")}
+            <Box component="span" sx={{ fontWeight: 600, color: "#6b7785", ml: 0.75 }}>
+              {bg === "transparent"
+                ? t("· None, the score sits on your video")
+                : t("· Solid colour, the score shows on its own without a video")}
+            </Box>
+          </Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mt: 0.75 }}>
+            <Box
+              component="button"
+              type="button"
+              title={t("None (transparent)")}
+              aria-label={t("None (transparent)")}
+              aria-pressed={bg === "transparent"}
+              data-ga-click="overlay_editor_bg_none"
+              onClick={() => setBg("transparent")}
+              sx={{
+                ...swatchSx(bg === "transparent"),
+                background: "repeating-conic-gradient(#d6dde4 0% 25%, #fff 0% 50%) 50% / 12px 12px",
+              }}
+            />
+            {OVERLAY_BACKGROUNDS.map((b) => (
+              <Box
+                key={b.name}
+                component="button"
+                type="button"
+                title={t(b.label)}
+                aria-label={t(b.label)}
+                aria-pressed={bg === b.color}
+                data-ga-click={`overlay_editor_bg_${b.name}`}
+                onClick={() => setBg(b.color)}
+                sx={{ ...swatchSx(bg === b.color), background: b.color }}
+              />
+            ))}
+            <Box
+              component="label"
+              title={t("Custom colour")}
+              sx={{
+                ...swatchSx(!isPreset),
+                position: "relative",
+                overflow: "hidden",
+                background: isPreset
+                  ? "conic-gradient(#e53935, #fbc02d, #43a047, #1e88e5, #8e24aa, #e53935)"
+                  : bg,
+              }}
+            >
+              <ColorizeRounded sx={{ fontSize: 16, color: "#fff", filter: "drop-shadow(0 0 2px rgba(0,0,0,0.6))" }} />
+              <input
+                type="color"
+                aria-label={t("Custom colour")}
+                data-ga-click="overlay_editor_bg_custom"
+                value={isPreset ? customBg : bg}
+                onChange={(e) => {
+                  const c = parseOverlayBg(e.target.value);
+                  setCustomBg(c);
+                  setBg(c);
+                }}
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: 0, padding: 0 }}
+              />
+            </Box>
+          </Box>
+        </Box>
+
         <Box
           sx={{
             mt: 2,
@@ -317,7 +405,9 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
         <Typography sx={{ mt: 1, textAlign: "center", fontWeight: 600, fontSize: 12.5, color: "#6b7785 !important" }}>
           {copyFailed
             ? t("Couldn't copy. Long-press the link above to copy it.")
-            : t("Paste this link as a Browser source. The bar keeps this spot and size on any screen.")}
+            : bg === "transparent"
+              ? t("Paste this link as a Browser source. The bar keeps this spot and size on any screen.")
+              : t("Open this link on any screen to show the score on its own, or paste it as a Browser source.")}
         </Typography>
       </DialogContent>
     </Dialog>

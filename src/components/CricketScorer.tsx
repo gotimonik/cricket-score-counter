@@ -240,6 +240,7 @@ const AppBarSection: React.FC<{
       title="Share live score"
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
+      tvGameId={gameId || undefined}
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}

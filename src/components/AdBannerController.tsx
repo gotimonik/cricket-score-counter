@@ -14,7 +14,9 @@ function AdBannerController() {
     const updateBanner = async () => {
       if (cancelled) return;
 
-      if (hideBannerRoutes.includes(location.pathname)) {
+      // Stream overlay and TV view: full-screen broadcast graphics, no banner.
+      const fullScreen = location.pathname.startsWith("/overlay/") || location.pathname.startsWith("/tv/");
+      if (fullScreen || hideBannerRoutes.includes(location.pathname)) {
         await removeBanner();
       } else {
         await showBanner(0);

@@ -741,10 +741,29 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
     () => inningsList.filter((inn) => hasShotData(inn.overs)),
     [inningsList],
   );
+  // Group the wagon wheels: both innings of the match together, then each
+  // super over's pair, so the chase shows next to the first innings.
+  const wagonGroups = React.useMemo(() => {
+    const groups: Array<{ key: string; label: string; innings: CommentaryInnings[] }> = [];
+    wagonInnings.forEach((inn) => {
+      const key = inn.key.startsWith("m") ? "m" : inn.key.slice(0, -1);
+      let group = groups.find((g) => g.key === key);
+      if (!group) {
+        group = {
+          key,
+          label: key === "m" ? t("Match") : inn.label.split(" · ")[0],
+          innings: [],
+        };
+        groups.push(group);
+      }
+      group.innings.push(inn);
+    });
+    return groups;
+  }, [wagonInnings, t]);
   const [wagonPick, setWagonPick] = React.useState<string | null>(null);
-  const wagonSelected =
-    wagonInnings.find((i) => i.key === wagonPick) ??
-    wagonInnings[wagonInnings.length - 1];
+  const wagonGroup =
+    wagonGroups.find((g) => g.key === wagonPick) ??
+    wagonGroups[wagonGroups.length - 1];
   const selectedInnings =
     inningsList.find((i) => i.key === inningsPick) ??
     inningsList[inningsList.length - 1];
@@ -958,20 +977,20 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
         <MvpPanel rows={mvpRows} decided={decided} />
       ) : tab === "wagon" ? (
         <Box>
-          {wagonInnings.length > 1 && (
+          {wagonGroups.length > 1 && (
             <Box sx={{ display: "flex", gap: 0.75, mb: 0.75, flexWrap: "wrap" }} data-no-swipe>
-              {wagonInnings.map((inn) => {
-                const on = wagonSelected?.key === inn.key;
+              {wagonGroups.map((g) => {
+                const on = wagonGroup?.key === g.key;
                 return (
                   <Chip
-                    key={inn.key}
+                    key={g.key}
                     size="small"
-                    label={inn.label}
-                    onClick={() => setWagonPick(inn.key)}
+                    label={g.label}
+                    onClick={() => setWagonPick(g.key)}
                     sx={{
                       fontWeight: 800,
                       maxWidth: "100%",
-                      background: on ? "#0F2E25" : inn.key.startsWith("s") ? "#fbf3dc" : "#eef2f0",
+                      background: on ? "#0F2E25" : g.key.startsWith("s") ? "#fbf3dc" : "#eef2f0",
                       color: on ? "#fff" : "#26343f",
                       "&:hover": { background: on ? "#0F2E25" : "#e2e9e5" },
                     }}
@@ -980,15 +999,41 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
               })}
             </Box>
           )}
-          {wagonSelected ? (
-            <InningsWagonWheel
-              key={wagonSelected.key}
-              embedded
-              overs={wagonSelected.overs}
-              battingTeam={wagonSelected.team}
-              bowlingTeam={wagonSelected.opponent}
-              ballsPerOver={wagonSelected.ballsPerOver}
-            />
+          {wagonGroup ? (
+            <Box
+              sx={{
+                display: "grid",
+                gap: 1.5,
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  md: wagonGroup.innings.length > 1 ? "1fr 1fr" : "1fr",
+                },
+              }}
+            >
+              {wagonGroup.innings.map((inn) => (
+                <Box key={inn.key} sx={{ minWidth: 0 }}>
+                  {wagonGroup.innings.length > 1 && (
+                    <Typography
+                      sx={{
+                        fontWeight: 800,
+                        fontSize: "calc(14px * var(--app-font-scale, 1))",
+                        color: "var(--app-accent-text, #185a9d)",
+                        mb: 0.5,
+                      }}
+                    >
+                      {inn.team}
+                    </Typography>
+                  )}
+                  <InningsWagonWheel
+                    embedded
+                    overs={inn.overs}
+                    battingTeam={inn.team}
+                    bowlingTeam={inn.opponent}
+                    ballsPerOver={inn.ballsPerOver}
+                  />
+                </Box>
+              ))}
+            </Box>
           ) : (
             <Typography sx={{ color: "#5b6976", fontWeight: 600, fontSize: 14, py: 1 }}>
               {t("No shot directions recorded yet.")}

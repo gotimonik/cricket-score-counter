@@ -80,3 +80,88 @@ export function buildRoundRobinSchedule<T extends ScheduleTeam>(
 
   return fixtures;
 }
+
+/** A tournament's saved schedule (from the API); missing means "auto". */
+export type SavedSchedule = {
+  scheduleMode?: "auto" | "custom";
+  fixtures?: ReadonlyArray<{ id: string; team1Id: string; team2Id: string }>;
+};
+
+export type TournamentFixtureSlot<T extends ScheduleTeam> = ScheduledFixture<T> & {
+  /** The saved fixture's id (custom schedule only). */
+  fixtureId?: string;
+  /** fixtureKey of the two teams, also for saved fixtures. */
+  pairKey: string;
+};
+
+/**
+ * The league fixtures in playing order: the organizer's saved list for a
+ * custom schedule, otherwise the automatic round-robin. Saved fixtures whose
+ * team has been removed are left out.
+ */
+export function buildTournamentSchedule<T extends ScheduleTeam>(
+  teams: readonly T[],
+  schedule?: SavedSchedule | null,
+): TournamentFixtureSlot<T>[] {
+  if (schedule?.scheduleMode !== "custom") {
+    return buildRoundRobinSchedule(teams).map((f) => ({ ...f, pairKey: f.key }));
+  }
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  const list: TournamentFixtureSlot<T>[] = [];
+  for (const saved of schedule.fixtures ?? []) {
+    const team1 = byId.get(saved.team1Id);
+    const team2 = byId.get(saved.team2Id);
+    if (!team1 || !team2) continue;
+    const number = list.length + 1;
+    list.push({
+      key: `fx_${saved.id}`,
+      fixtureId: saved.id,
+      pairKey: fixtureKey(team1.id, team2.id),
+      number,
+      // Saved fixtures aren't grouped into rounds.
+      round: 0,
+      team1,
+      team2,
+    });
+  }
+  return list;
+}
+
+type MatchLike = { id: string; team1Id: string; team2Id: string; fixtureId?: string };
+
+/**
+ * Pairs each fixture with the league match that played it: first by the
+ * saved fixture id, then (older matches, the automatic schedule, or a match
+ * started without one) the earliest unused match between the same two teams.
+ * Pass matches oldest first. Returns fixture key -> match.
+ */
+export function matchFixtures<M extends MatchLike>(
+  fixtures: ReadonlyArray<{ key: string; fixtureId?: string; pairKey: string }>,
+  matches: readonly M[],
+): Map<string, M> {
+  const result = new Map<string, M>();
+  const used = new Set<string>();
+  const fixtureIds = new Set(fixtures.flatMap((f) => (f.fixtureId ? [f.fixtureId] : [])));
+  for (const fixture of fixtures) {
+    if (!fixture.fixtureId) continue;
+    const match = matches.find((m) => m.fixtureId === fixture.fixtureId && !used.has(m.id));
+    if (match) {
+      result.set(fixture.key, match);
+      used.add(match.id);
+    }
+  }
+  for (const fixture of fixtures) {
+    if (result.has(fixture.key)) continue;
+    const match = matches.find(
+      (m) =>
+        !used.has(m.id) &&
+        !(m.fixtureId && fixtureIds.has(m.fixtureId)) &&
+        fixtureKey(m.team1Id, m.team2Id) === fixture.pairKey,
+    );
+    if (match) {
+      result.set(fixture.key, match);
+      used.add(match.id);
+    }
+  }
+  return result;
+}

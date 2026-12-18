@@ -46,7 +46,13 @@ export interface PublicAward {
 }
 
 export interface PublicTournamentResponse {
-  tournament: PublicTournamentSummary & { isOrganizer: boolean; manOfTheTournament?: PublicAward | null };
+  tournament: PublicTournamentSummary & {
+    isOrganizer: boolean;
+    manOfTheTournament?: PublicAward | null;
+    /** Missing from older servers: the automatic round-robin. */
+    scheduleMode?: "auto" | "custom";
+    fixtures?: Array<{ id: string; team1Id: string; team2Id: string }>;
+  };
   pointsTable: Array<{
     rank: number;
     teamId: string;
@@ -71,6 +77,7 @@ export interface PublicTournamentResponse {
     id: string;
     team1Id: string;
     team2Id: string;
+    fixtureId?: string;
     team1Name: string;
     team2Name: string;
     status: "scheduled" | "in_progress" | "completed";

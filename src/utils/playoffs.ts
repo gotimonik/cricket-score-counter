@@ -1,4 +1,4 @@
-import { buildRoundRobinSchedule, fixtureKey } from "./fixtureSchedule";
+import { buildTournamentSchedule, matchFixtures, type SavedSchedule } from "./fixtureSchedule";
 
 /**
  * Semi-finals and final, decided from the league points table.
@@ -24,6 +24,7 @@ export type PlayoffMatchLike = {
   stage?: string;
   playoffSlot?: string;
   winnerTeamId?: string;
+  fixtureId?: string;
 };
 
 export type PlayoffTeamLike = { id: string; name: string };
@@ -50,18 +51,19 @@ export const isPlayoffMatch = (m: { stage?: string }) =>
 export const playoffLabel = (slot?: string) =>
   slot === "SF1" ? "Semi-final 1" : slot === "SF2" ? "Semi-final 2" : slot === "F" ? "Final" : "";
 
-/** Every league fixture between registered teams has a completed league match. */
+/** Every league fixture (saved or automatic) has a completed league match. */
 export const isLeagueComplete = (
   teams: readonly PlayoffTeamLike[],
   matches: readonly PlayoffMatchLike[],
+  schedule?: SavedSchedule | null,
 ) => {
   if (teams.length < 2) return false;
-  const done = new Set(
-    matches
-      .filter((m) => !isPlayoffMatch(m) && m.status === "completed")
-      .map((m) => fixtureKey(m.team1Id, m.team2Id)),
-  );
-  return buildRoundRobinSchedule(teams).every((f) => done.has(f.key));
+  const fixtures = buildTournamentSchedule(teams, schedule);
+  // An empty saved schedule isn't a finished league.
+  if (fixtures.length === 0) return false;
+  const completed = matches.filter((m) => !isPlayoffMatch(m) && m.status === "completed");
+  const played = matchFixtures(fixtures, completed);
+  return fixtures.every((f) => played.has(f.key));
 };
 
 export function buildPlayoffPlan<T extends PlayoffTeamLike, M extends PlayoffMatchLike>(
@@ -69,10 +71,11 @@ export function buildPlayoffPlan<T extends PlayoffTeamLike, M extends PlayoffMat
   /** Team ids in points-table order (1st first). */
   standings: readonly string[],
   matches: readonly M[],
+  schedule?: SavedSchedule | null,
 ): PlayoffSlotPlan<T, M>[] {
   if (teams.length < 3) return [];
   const byId = new Map(teams.map((t) => [t.id, t]));
-  const leagueDone = isLeagueComplete(teams, matches);
+  const leagueDone = isLeagueComplete(teams, matches, schedule);
   const seed = (rank: number) => (leagueDone ? byId.get(standings[rank - 1] ?? "") : undefined);
   const slotMatch = (slot: PlayoffSlotId) => {
     const inSlot = matches.filter((m) => m.playoffSlot === slot);

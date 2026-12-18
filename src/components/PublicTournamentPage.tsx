@@ -38,7 +38,7 @@ import ShareSheet from "./share/ShareSheet";
 import { tournamentStoryCard } from "../utils/shareCards";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
-import { buildRoundRobinSchedule, fixtureKey } from "../utils/fixtureSchedule";
+import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
 import { buildPlayoffPlan, isPlayoffMatch, playoffLabel } from "../utils/playoffs";
 import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import ExploreService, { type PublicScorecardResponse, type PublicTournamentResponse } from "../services/ExploreService";
@@ -309,20 +309,20 @@ const PublicTournamentPage: React.FC = () => {
   const completed = (data?.matches ?? []).filter((m) => m.status === "completed");
   const live = (data?.matches ?? []).filter((m) => m.status === "in_progress");
 
-  // Same round-robin order the organiser sees, so "Match 3" means the same
-  // game for everyone. Fixtures that have started or finished drop out of the
-  // upcoming list; each one's number is carried onto its result card.
+  // Same fixture order the organiser sees (their saved schedule, or the
+  // automatic round-robin), so "Match 3" means the same game for everyone.
+  // Fixtures that have started or finished drop out of the upcoming list;
+  // each one's number is carried onto its result card.
   const { upcomingFixtures, fixtureNumberByMatchId } = React.useMemo(() => {
-    const schedule = buildRoundRobinSchedule(data?.teams ?? []);
+    const schedule = buildTournamentSchedule(data?.teams ?? [], data?.tournament);
     const matches = [...(data?.matches ?? [])].filter((m) => !isPlayoffMatch(m)).sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
     );
+    const played = matchFixtures(schedule, matches);
     const numberByMatchId = new Map<string, number>();
     const upcoming: Array<(typeof schedule)[number] & { scheduledDate?: string }> = [];
     for (const fixture of schedule) {
-      const match = matches.find(
-        (m) => fixtureKey(m.team1Id, m.team2Id) === fixture.key && !numberByMatchId.has(m.id),
-      );
+      const match = played.get(fixture.key);
       if (match) numberByMatchId.set(match.id, fixture.number);
       if (!match || match.status === "scheduled") {
         upcoming.push({ ...fixture, scheduledDate: match?.date });
@@ -340,6 +340,7 @@ const PublicTournamentPage: React.FC = () => {
             data.teams,
             data.pointsTable.map((row) => row.teamId),
             data.matches.map((m) => ({ ...m, stage: m.stage ?? "league", playoffSlot: m.playoffSlot ?? "" })),
+            data.tournament,
           )
         : [],
     [data],
@@ -585,7 +586,7 @@ const PublicTournamentPage: React.FC = () => {
                               {f.team2.name}
                             </Typography>
                             <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12 }}>
-                              Match {f.number} · Round {f.round}
+                              Match {f.number}{f.round ? ` · Round ${f.round}` : ""}
                               {f.scheduledDate ? ` · ${formatDate(f.scheduledDate)}` : ""}
                             </Typography>
                           </Box>

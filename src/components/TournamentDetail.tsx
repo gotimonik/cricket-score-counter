@@ -109,7 +109,7 @@ import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab, { useInitialUrlHas } from "../hooks/useUrlTab";
 import LogoUploadField from "./tournament/LogoUploadField";
 import TeamLogoPicker from "./team/TeamLogoPicker";
-import { buildRoundRobinSchedule } from "../utils/fixtureSchedule";
+import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
 import {
   buildPlayoffPlan,
   isLeagueComplete,
@@ -118,6 +118,8 @@ import {
   type PlayoffSlotId,
 } from "../utils/playoffs";
 import PlayoffsPanel from "./tournament/PlayoffsPanel";
+import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
+import FixtureBuilder from "./tournament/FixtureBuilder";
 import VenueMapCard from "./tournament/VenueMapCard";
 import LocationAutocomplete from "./tournament/LocationAutocomplete";
 import { isGoogleMapsUrl, mapsSearchUrl } from "../utils/maps";
@@ -149,6 +151,8 @@ type PlayableFixture = {
   round?: number;
   /** Set for semi-finals and the final. */
   playoffSlot?: PlayoffSlotId;
+  /** The saved fixture (custom schedule). */
+  fixtureId?: string;
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -367,9 +371,6 @@ const getTournamentStatus = (tournament: TournamentRecord) => {
   return "Live window";
 };
 
-const getFixtureKey = (team1Id: string, team2Id: string) =>
-  [team1Id, team2Id].sort().join("__");
-
 const getEventTotalRuns = (event: BallEvent) =>
   event.extra_type === "no-ball-extra" ? event.value + 1 : event.value;
 
@@ -544,6 +545,13 @@ const TournamentDetail: React.FC = () => {
   );
   const selectedTournamentUsesPlayers =
     selectedTournament?.squadMode === "with_players";
+  // "Start with players": teams are picked from the tournament's player list
+  // (PlayerPoolPanel) instead of the Register team form.
+  const playersFirst = selectedTournament?.teamSetup === "players";
+  const showPoolMessage = React.useCallback((message: { success?: string; error?: string }) => {
+    setError(message.error ?? "");
+    setSuccess(message.success ?? "");
+  }, []);
   const savedTeamStatusById = React.useMemo(() => {
     const status = new Map<string, boolean>();
     const selectedTeamNameKeys = new Set(
@@ -648,13 +656,16 @@ const TournamentDetail: React.FC = () => {
       (match) => !isPlayoffMatch(match),
     );
 
-    // Round-robin order (same as the public page) so teams alternate instead
-    // of the first-registered team playing all its games back to back.
-    for (const { key, team1, team2, number, round } of buildRoundRobinSchedule(selectedTeams)) {
-      const match = matches.find(
-        (candidate) =>
-          getFixtureKey(candidate.team1Id, candidate.team2Id) === key,
-      );
+    // The saved schedule, or for older tournaments the round-robin (same
+    // order as the public page, so teams alternate instead of the
+    // first-registered team playing all its games back to back).
+    const schedule = buildTournamentSchedule(selectedTeams, selectedTournament);
+    const played = matchFixtures(
+      schedule,
+      [...matches].sort((a, b) => (a.startedAt || a.createdAt).localeCompare(b.startedAt || b.createdAt)),
+    );
+    for (const { key, team1, team2, number, round, fixtureId } of schedule) {
+      const match = played.get(key);
       if (match?.status === "completed") continue;
       fixtures.push({
         key,
@@ -664,6 +675,7 @@ const TournamentDetail: React.FC = () => {
         matchId: match?.id,
         number,
         round,
+        fixtureId,
       });
     }
 
@@ -713,7 +725,7 @@ const TournamentDetail: React.FC = () => {
     [selectedTournament],
   );
   const leagueComplete = React.useMemo(
-    () => isLeagueComplete(selectedTeams, selectedTournament?.matches ?? []),
+    () => isLeagueComplete(selectedTeams, selectedTournament?.matches ?? [], selectedTournament),
     [selectedTeams, selectedTournament],
   );
   const playoffPlan = React.useMemo(
@@ -723,6 +735,7 @@ const TournamentDetail: React.FC = () => {
             selectedTeams,
             pointsTable.map((row) => row.teamId),
             selectedTournament.matches ?? [],
+            selectedTournament,
           )
         : [],
     [pointsTable, selectedTeams, selectedTournament],
@@ -1528,6 +1541,7 @@ const TournamentDetail: React.FC = () => {
           tossDecision,
           battingFirstTeamId: battingFirst.id,
           playoffSlot: fixtureToStart.playoffSlot,
+          fixtureId: fixtureToStart.fixtureId,
         });
         tournamentMatchId = started.id;
         liveCode = started.liveCode ?? "";
@@ -1586,6 +1600,246 @@ const TournamentDetail: React.FC = () => {
     });
     return uniquePlayerIds.size;
   }, [selectedTeams]);
+
+  // The points table body: the first tab of the stats panel ("Point Table"),
+  // or its own section when the tournament has no player stats.
+  const pointsTableContent = (
+    <>
+      {pointsTable.length === 0 ? (
+        <Alert severity="info">
+          Register teams to build the points table.
+        </Alert>
+      ) : (
+        <>
+          <Stack
+            direction="row"
+            spacing={0.6}
+            alignItems="center"
+            sx={{ mb: 1, color: "#8a94a6" }}
+          >
+            <InfoRounded sx={{ fontSize: 16 }} />
+            <Typography sx={{ fontSize: 12.5, fontWeight: 650 }}>
+              Hover a column heading for its full name. Sorted by
+              points, then net run rate, then wins.
+            </Typography>
+          </Stack>
+          <Stack
+            spacing={1}
+            sx={{ display: { xs: "flex", sm: "none" } }}
+          >
+            {pointsTable.map((row, rowIndex) => (
+              <Box
+                key={row.teamId}
+                sx={{
+                  p: 1.2,
+                  borderRadius: 1.5,
+                  border: "1px solid rgba(15,46,37,0.12)",
+                  background: "#fff",
+                }}
+              >
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  spacing={1}
+                >
+                  <Stack
+                    direction="row"
+                    spacing={0.8}
+                    alignItems="center"
+                    sx={{ minWidth: 0 }}
+                  >
+                    <Chip
+                      size="small"
+                      label={rowIndex + 1}
+                      sx={{
+                        height: 20,
+                        minWidth: 20,
+                        fontSize: 11,
+                        fontWeight: 900,
+                        bgcolor: "rgba(27,84,67,0.1)",
+                        color: "#1b5443",
+                      }}
+                    />
+                    <Typography
+                      sx={{
+                        color: "#0F2E25",
+                        fontWeight: 900,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {row.teamName}
+                    </Typography>
+                  </Stack>
+                  <Chip
+                    size="small"
+                    label={`${row.points} pts`}
+                    sx={{
+                      flexShrink: 0,
+                      fontWeight: 900,
+                      bgcolor: "rgba(11,127,97,0.12)",
+                      color: "#0b7f61",
+                    }}
+                  />
+                </Stack>
+                <Stack
+                  direction="row"
+                  spacing={1.4}
+                  flexWrap="wrap"
+                  useFlexGap
+                  sx={{ mt: 0.8 }}
+                >
+                  {[
+                    ["P", row.played],
+                    ["W", row.won],
+                    ["L", row.lost],
+                    ["T", row.tied],
+                    ["NRR", row.netRunRate.toFixed(3)],
+                  ].map(([label, value]) => (
+                    <Box key={label} sx={{ minWidth: 34 }}>
+                      <Typography
+                        sx={{
+                          fontSize: 10.5,
+                          color: "#8a94a6",
+                          fontWeight: 800,
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        {label}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          color: "#0F2E25",
+                          fontWeight: 850,
+                          fontSize: 13.5,
+                        }}
+                      >
+                        {value}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </Box>
+            ))}
+          </Stack>
+          <Box
+            sx={{
+              overflowX: "auto",
+              display: { xs: "none", sm: "block" },
+            }}
+          >
+            <Box
+              sx={{
+                minWidth: 760,
+                display: "grid",
+                gridTemplateColumns:
+                  "minmax(180px, 1.6fr) repeat(8, minmax(72px, 0.7fr))",
+                alignItems: "stretch",
+                // Premium table look (see components/ui/premiumTable.ts).
+                borderRadius: "14px",
+                overflow: "hidden",
+                border: "1px solid rgba(15,46,37,0.12)",
+                boxShadow: "0 1px 2px rgba(6,24,18,0.04), 0 8px 22px rgba(6,24,18,0.06)",
+                background: "#fff",
+              }}
+            >
+              {[
+                "Team",
+                "P",
+                "W",
+                "L",
+                "T",
+                "Pts",
+                "RF",
+                "RA",
+                "NRR",
+              ].map((label) => (
+                <Tooltip
+                  key={label}
+                  title={POINTS_TABLE_HEADER_LABELS[label] ?? ""}
+                >
+                  <Typography
+                    sx={{
+                      p: 1.1,
+                      color: "#F1D68A",
+                      background: "linear-gradient(160deg, #1d4b3b 0%, #0F2E25 70%, #0A1F1A 100%)",
+                      borderBottom: "2px solid #D9B45A",
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      letterSpacing: 1,
+                      textTransform: "uppercase",
+                      cursor: POINTS_TABLE_HEADER_LABELS[label]
+                        ? "help"
+                        : "default",
+                    }}
+                  >
+                    {label}
+                  </Typography>
+                </Tooltip>
+              ))}
+              {pointsTable.map((row, rowIndex) => (
+                <React.Fragment key={row.teamId}>
+                  {[
+                    row.teamName,
+                    row.played,
+                    row.won,
+                    row.lost,
+                    row.tied,
+                    row.points,
+                    row.runsFor,
+                    row.runsAgainst,
+                    row.netRunRate.toFixed(3),
+                  ].map((value, index) => (
+                    <Typography
+                      key={`${row.teamId}-${index}`}
+                      sx={{
+                        p: 1.1,
+                        color: index === 0 ? "#0F2E25" : "#24332d",
+                        background: rowIndex % 2 ? "#f6faf8" : "#ffffff",
+                        borderBottom: rowIndex === pointsTable.length - 1 ? "none" : "1px solid rgba(15,46,37,0.08)",
+                        fontWeight: index === 0 ? 900 : index === 5 ? 900 : 600,
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {value}
+                    </Typography>
+                  ))}
+                </React.Fragment>
+              ))}
+            </Box>
+          </Box>
+        </>
+      )}
+    </>
+  );
+  const pointsTableTab = (
+    <Box>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        justifyContent="space-between"
+        alignItems={{ xs: "stretch", sm: "center" }}
+        spacing={1}
+        sx={{ mb: 1.5 }}
+      >
+        <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 13.5 }}>
+          Synced from backend tournament results after each completed match.
+        </Typography>
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={syncingStats ? <AppSpinner size={16} color="inherit" /> : <SyncRounded />}
+          disabled={syncingStats}
+          onClick={handleSyncStatistics}
+          sx={{ ...softButtonSx, flex: "none" }}
+        >
+          Sync stats
+        </Button>
+      </Stack>
+      {pointsTableContent}
+    </Box>
+  );
 
   return (
     <>
@@ -2509,6 +2763,19 @@ const TournamentDetail: React.FC = () => {
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
+                  playersFirst && (
+                    <PlayerPoolPanel
+                      tournament={selectedTournament}
+                      teams={selectedTeams}
+                      onTournamentSaved={setTournament}
+                      onTeamsChanged={refreshTournament}
+                      onMessage={showPoolMessage}
+                    />
+                  )}
+
+                {activeTournamentTab === "teams" &&
+                  selectedTournament &&
+                  !playersFirst &&
                   !showTeamForm && (
                     <Paper elevation={0} sx={sectionSx}>
                       <Stack
@@ -2565,6 +2832,7 @@ const TournamentDetail: React.FC = () => {
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
+                  !playersFirst &&
                   showTeamForm && (
                     <Paper
                       component="form"
@@ -2973,6 +3241,19 @@ const TournamentDetail: React.FC = () => {
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
             selectedTournament && (
+              <Box sx={{ mt: 2 }}>
+                <FixtureBuilder
+                  tournament={selectedTournament}
+                  teams={selectedTeams}
+                  onSaved={setTournament}
+                  onMessage={showPoolMessage}
+                />
+              </Box>
+            )}
+
+          {activeTournamentTab === "matches" &&
+            isLoggedIn &&
+            selectedTournament && (
               <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
@@ -3006,9 +3287,12 @@ const TournamentDetail: React.FC = () => {
                   <Stack spacing={1}>
                     {hasOnlyCustomFixtures && (
                       <Alert severity="info">
-                        {playoffPlan.length > 0
-                          ? "League stage complete. The playoffs are below."
-                          : "All predefined fixtures are completed. Pick a custom fixture to schedule another match."}
+                        {selectedTournament.scheduleMode === "custom" &&
+                        selectedTournament.fixtures.length === 0
+                          ? "No fixtures in the schedule yet. Add them in Schedule above (or tap Auto schedule), or start a one-off match below."
+                          : playoffPlan.length > 0 && leagueComplete
+                            ? "League stage complete. The playoffs are below."
+                            : "All scheduled fixtures are completed. Add more in Schedule above, or start a one-off match below."}
                       </Alert>
                     )}
                     {[...playableFixtures]
@@ -3055,7 +3339,7 @@ const TournamentDetail: React.FC = () => {
                                 {fixture.team1.name} <Box component="span" sx={{ color: "#8d9b95", fontWeight: 700 }}>vs</Box> {fixture.team2.name}
                               </Typography>
                               <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: live ? "#c0352c" : "#6b7a74" }}>
-                                {fixture.number ? `Match ${fixture.number} · Round ${fixture.round} · ` : ""}
+                                {fixture.number ? `Match ${fixture.number}${fixture.round ? ` · Round ${fixture.round}` : ""} · ` : ""}
                                 {live ? "● Live – in progress" : isUpNext ? "Up next" : "Not played yet"}
                               </Typography>
                             </Box>
@@ -3187,7 +3471,7 @@ const TournamentDetail: React.FC = () => {
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
                   <EmojiEventsRounded sx={{ color: "#D9B45A" }} />
                   <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25" }}>
-                    Leaders & records
+                    Points table & stats
                   </Typography>
                 </Stack>
                 <Typography sx={{ color: "#55665f", fontWeight: 600, mb: 2 }}>
@@ -3196,6 +3480,7 @@ const TournamentDetail: React.FC = () => {
                 </Typography>
                 <TournamentPlayerStatsPanel
                   tournamentId={selectedTournament.id}
+                  pointsTable={pointsTableTab}
                   refreshKey={
                     (selectedTournament.matches ?? []).filter(
                       (match) => match.status === "completed",
@@ -3467,13 +3752,8 @@ const TournamentDetail: React.FC = () => {
           {activeTournamentTab === "standings" &&
             isLoggedIn &&
             selectedTournament &&
-            selectedTournamentUsesPlayers && (
-              <Divider sx={{ my: 1, borderColor: "rgba(27,84,67,0.16)" }} />
-            )}
-
-          {activeTournamentTab === "standings" &&
-            isLoggedIn &&
-            selectedTournament && (
+            // With player stats the points table is their first tab instead.
+            !selectedTournamentUsesPlayers && (
               <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
                 <Stack
                   direction={{ xs: "column", md: "row" }}
@@ -3535,213 +3815,7 @@ const TournamentDetail: React.FC = () => {
 
                 <Collapse in={showPointsTable}>
                   <Box sx={{ pt: 2 }}>
-                    {pointsTable.length === 0 ? (
-                      <Alert severity="info">
-                        Register teams to build the points table.
-                      </Alert>
-                    ) : (
-                      <>
-                        <Stack
-                          direction="row"
-                          spacing={0.6}
-                          alignItems="center"
-                          sx={{ mb: 1, color: "#8a94a6" }}
-                        >
-                          <InfoRounded sx={{ fontSize: 16 }} />
-                          <Typography sx={{ fontSize: 12.5, fontWeight: 650 }}>
-                            Hover a column heading for its full name. Sorted by
-                            points, then net run rate, then wins.
-                          </Typography>
-                        </Stack>
-                        <Stack
-                          spacing={1}
-                          sx={{ display: { xs: "flex", sm: "none" } }}
-                        >
-                          {pointsTable.map((row, rowIndex) => (
-                            <Box
-                              key={row.teamId}
-                              sx={{
-                                p: 1.2,
-                                borderRadius: 1.5,
-                                border: "1px solid rgba(15,46,37,0.12)",
-                                background: "#fff",
-                              }}
-                            >
-                              <Stack
-                                direction="row"
-                                justifyContent="space-between"
-                                alignItems="center"
-                                spacing={1}
-                              >
-                                <Stack
-                                  direction="row"
-                                  spacing={0.8}
-                                  alignItems="center"
-                                  sx={{ minWidth: 0 }}
-                                >
-                                  <Chip
-                                    size="small"
-                                    label={rowIndex + 1}
-                                    sx={{
-                                      height: 20,
-                                      minWidth: 20,
-                                      fontSize: 11,
-                                      fontWeight: 900,
-                                      bgcolor: "rgba(27,84,67,0.1)",
-                                      color: "#1b5443",
-                                    }}
-                                  />
-                                  <Typography
-                                    sx={{
-                                      color: "#0F2E25",
-                                      fontWeight: 900,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
-                                    }}
-                                  >
-                                    {row.teamName}
-                                  </Typography>
-                                </Stack>
-                                <Chip
-                                  size="small"
-                                  label={`${row.points} pts`}
-                                  sx={{
-                                    flexShrink: 0,
-                                    fontWeight: 900,
-                                    bgcolor: "rgba(11,127,97,0.12)",
-                                    color: "#0b7f61",
-                                  }}
-                                />
-                              </Stack>
-                              <Stack
-                                direction="row"
-                                spacing={1.4}
-                                flexWrap="wrap"
-                                useFlexGap
-                                sx={{ mt: 0.8 }}
-                              >
-                                {[
-                                  ["P", row.played],
-                                  ["W", row.won],
-                                  ["L", row.lost],
-                                  ["T", row.tied],
-                                  ["NRR", row.netRunRate.toFixed(3)],
-                                ].map(([label, value]) => (
-                                  <Box key={label} sx={{ minWidth: 34 }}>
-                                    <Typography
-                                      sx={{
-                                        fontSize: 10.5,
-                                        color: "#8a94a6",
-                                        fontWeight: 800,
-                                        lineHeight: 1.3,
-                                      }}
-                                    >
-                                      {label}
-                                    </Typography>
-                                    <Typography
-                                      sx={{
-                                        color: "#0F2E25",
-                                        fontWeight: 850,
-                                        fontSize: 13.5,
-                                      }}
-                                    >
-                                      {value}
-                                    </Typography>
-                                  </Box>
-                                ))}
-                              </Stack>
-                            </Box>
-                          ))}
-                        </Stack>
-                        <Box
-                          sx={{
-                            overflowX: "auto",
-                            display: { xs: "none", sm: "block" },
-                          }}
-                        >
-                          <Box
-                            sx={{
-                              minWidth: 760,
-                              display: "grid",
-                              gridTemplateColumns:
-                                "minmax(180px, 1.6fr) repeat(8, minmax(72px, 0.7fr))",
-                              alignItems: "stretch",
-                              // Premium table look (see components/ui/premiumTable.ts).
-                              borderRadius: "14px",
-                              overflow: "hidden",
-                              border: "1px solid rgba(15,46,37,0.12)",
-                              boxShadow: "0 1px 2px rgba(6,24,18,0.04), 0 8px 22px rgba(6,24,18,0.06)",
-                              background: "#fff",
-                            }}
-                          >
-                            {[
-                              "Team",
-                              "P",
-                              "W",
-                              "L",
-                              "T",
-                              "Pts",
-                              "RF",
-                              "RA",
-                              "NRR",
-                            ].map((label) => (
-                              <Tooltip
-                                key={label}
-                                title={POINTS_TABLE_HEADER_LABELS[label] ?? ""}
-                              >
-                                <Typography
-                                  sx={{
-                                    p: 1.1,
-                                    color: "#F1D68A",
-                                    background: "linear-gradient(160deg, #1d4b3b 0%, #0F2E25 70%, #0A1F1A 100%)",
-                                    borderBottom: "2px solid #D9B45A",
-                                    fontSize: 11.5,
-                                    fontWeight: 800,
-                                    letterSpacing: 1,
-                                    textTransform: "uppercase",
-                                    cursor: POINTS_TABLE_HEADER_LABELS[label]
-                                      ? "help"
-                                      : "default",
-                                  }}
-                                >
-                                  {label}
-                                </Typography>
-                              </Tooltip>
-                            ))}
-                            {pointsTable.map((row, rowIndex) => (
-                              <React.Fragment key={row.teamId}>
-                                {[
-                                  row.teamName,
-                                  row.played,
-                                  row.won,
-                                  row.lost,
-                                  row.tied,
-                                  row.points,
-                                  row.runsFor,
-                                  row.runsAgainst,
-                                  row.netRunRate.toFixed(3),
-                                ].map((value, index) => (
-                                  <Typography
-                                    key={`${row.teamId}-${index}`}
-                                    sx={{
-                                      p: 1.1,
-                                      color: index === 0 ? "#0F2E25" : "#24332d",
-                                      background: rowIndex % 2 ? "#f6faf8" : "#ffffff",
-                                      borderBottom: rowIndex === pointsTable.length - 1 ? "none" : "1px solid rgba(15,46,37,0.08)",
-                                      fontWeight: index === 0 ? 900 : index === 5 ? 900 : 600,
-                                      fontVariantNumeric: "tabular-nums",
-                                    }}
-                                  >
-                                    {value}
-                                  </Typography>
-                                ))}
-                              </React.Fragment>
-                            ))}
-                          </Box>
-                        </Box>
-                      </>
-                    )}
+                    {pointsTableContent}
                   </Box>
                 </Collapse>
               </Paper>

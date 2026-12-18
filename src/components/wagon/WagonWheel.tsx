@@ -7,8 +7,30 @@ import {
   SHOT_ZONES,
   SHOT_ZONE_LABELS,
   summarizeShots,
+  type ShotZone,
   type WagonShot,
 } from "../../utils/matchStats";
+
+/** A point on the ground (svg units) at `deg` from straight, as the shots are drawn. */
+const groundPoint = (deg: number, r: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: -Math.sin(a) * r || 0, y: Math.cos(a) * r || 0 };
+};
+
+/** The 45° sector (0 = straight, clockwise towards a right-hander's off side) a drawn shot falls in. */
+const sectorOf = (s: { x: number; y: number }) => {
+  let deg = (Math.atan2(s.x, s.y) * 180) / Math.PI;
+  if (deg < 0) deg += 360;
+  return Math.floor(deg / 45) % 8;
+};
+
+const sectorPath = (i: number) => {
+  const a = groundPoint(i * 45, 100);
+  const b = groundPoint((i + 1) * 45, 100);
+  return `M0 0 L${a.x.toFixed(2)} ${a.y.toFixed(2)} A100 100 0 0 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)} Z`;
+};
+
+const zoneTextStyle: React.CSSProperties = { pointerEvents: "none", fontWeight: 800 };
 
 type Filter = "all" | "singles" | "fours" | "sixes";
 
@@ -31,6 +53,7 @@ interface WagonWheelProps {
 const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedBatters = false }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = React.useState<Filter>("all");
+  const [zonesOn, setZonesOn] = React.useState(true);
   const test = FILTERS.find((f) => f.key === filter)?.test ?? (() => true);
   const visible = shots.filter((s) => test(s.runs));
   const summary = React.useMemo(() => summarizeShots(shots, 0), [shots]);
@@ -39,6 +62,21 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
   const showSides = !mixedBatters && (lefties === 0 || lefties === shots.length);
   const maxZoneRuns = Math.max(1, ...SHOT_ZONES.map((z) => summary.zones[z].runs));
   const sideTotal = summary.offSideRuns + summary.legSideRuns;
+  // Zones drawn on the ground follow the lines as drawn (the filter included).
+  // Names only when every batter has the same hand: for a mix of hands the
+  // same patch of grass is a different zone for each, so show just runs.
+  const oneHand = lefties === 0 || lefties === shots.length;
+  const sectors = React.useMemo(() => {
+    const list = Array.from({ length: 8 }, () => ({ runs: 0, shots: 0 }));
+    visible.forEach((s) => {
+      const i = sectorOf(s);
+      list[i].runs += s.runs;
+      list[i].shots += 1;
+    });
+    return list;
+  }, [visible]);
+  const maxSectorRuns = Math.max(1, ...sectors.map((z) => z.runs));
+  const sectorZone = (i: number): ShotZone => SHOT_ZONES[leftHanded ? 7 - i : i];
 
   return (
     <Box>
@@ -58,6 +96,19 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
             }}
           />
         ))}
+        <Chip
+          size="small"
+          label={t("Zones")}
+          onClick={() => setZonesOn((v) => !v)}
+          variant={zonesOn ? "filled" : "outlined"}
+          data-ga-click="wagon_zones_toggle"
+          sx={{
+            fontWeight: 800,
+            background: zonesOn ? "var(--app-accent-end, #185a9d)" : "transparent",
+            color: zonesOn ? "#fff" : "#26343f",
+            "&:hover": { background: zonesOn ? "var(--app-accent-end, #185a9d)" : "#e2e9e5" },
+          }}
+        />
       </Box>
       <Box sx={{ maxWidth: 340, mx: "auto" }}>
         <Ground
@@ -65,6 +116,34 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
           showSideLabels={showSides}
           ariaLabel={t("Wagon wheel: {{n}} scoring shots", { n: shots.length })}
         >
+          {zonesOn && (
+            <g data-testid="wagon-zones">
+              {sectors.map((z, i) => (
+                <path
+                  key={`f${i}`}
+                  d={sectorPath(i)}
+                  fill="#fff"
+                  opacity={z.runs > 0 ? 0.04 + (z.runs / maxSectorRuns) * 0.2 : 0}
+                />
+              ))}
+              {sectors.map((_, i) => {
+                const end = groundPoint(i * 45, 100);
+                return (
+                  <line
+                    key={`l${i}`}
+                    x1={0}
+                    y1={0}
+                    x2={end.x}
+                    y2={end.y}
+                    stroke="#fff"
+                    strokeWidth={0.6}
+                    strokeDasharray="2 2.5"
+                    opacity={0.45}
+                  />
+                );
+              })}
+            </g>
+          )}
           {visible
             .slice()
             .sort((a, b) => a.runs - b.runs) // boundaries drawn on top
@@ -87,6 +166,34 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
               );
             })}
           <circle r={2.2} fill="#0F2E25" stroke="#fff" strokeWidth={0.8} />
+          {zonesOn &&
+            sectors.map((z, i) => {
+              const mid = i * 45 + 22.5;
+              const runsAt = groundPoint(mid, oneHand ? 64 : 72);
+              const nameAt = groundPoint(mid, 79);
+              return (
+                <g key={`t${i}`} data-testid="wagon-zone-label">
+                  {oneHand && (
+                    <text
+                      x={nameAt.x}
+                      y={nameAt.y + 2.5}
+                      textAnchor="middle"
+                      style={{ ...zoneTextStyle, fontSize: 6.5, fill: "rgba(255,255,255,0.85)" }}
+                    >
+                      {t(SHOT_ZONE_LABELS[sectorZone(i)])}
+                    </text>
+                  )}
+                  <text
+                    x={runsAt.x}
+                    y={runsAt.y + 3.5}
+                    textAnchor="middle"
+                    style={{ ...zoneTextStyle, fontSize: 10, fill: "#fff", paintOrder: "stroke", stroke: "rgba(15,46,37,0.75)", strokeWidth: 2.2 }}
+                  >
+                    {z.runs}
+                  </text>
+                </g>
+              );
+            })}
         </Ground>
       </Box>
       <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", justifyContent: "center", mt: 0.75 }}>

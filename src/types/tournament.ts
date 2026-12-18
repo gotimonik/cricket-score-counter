@@ -7,6 +7,18 @@ export type TournamentFormat = "league" | "knockout";
 export type TournamentStatus = "draft" | "active" | "completed";
 
 export type TournamentSquadMode = "teams_only" | "with_players";
+/** teams: add teams one by one · players: add one player list, then pick it into teams. */
+export type TournamentTeamSetup = "teams" | "players";
+/** auto: the automatic round-robin (older tournaments) · custom: the saved fixture list. */
+export type TournamentScheduleMode = "auto" | "custom";
+
+/** A saved league fixture (custom schedule), in playing order. */
+export interface TournamentFixture {
+  id: string;
+  team1Id: string;
+  team2Id: string;
+}
+
 /** public: listed on Explore · unlisted: anyone with the link · private: organizer + squad players. */
 export type TournamentVisibility = "public" | "unlisted" | "private";
 
@@ -89,6 +101,11 @@ export interface TournamentRecord {
   format: TournamentFormat;
   status: TournamentStatus;
   squadMode: TournamentSquadMode;
+  teamSetup: TournamentTeamSetup;
+  /** "Start with players": the list teams are picked from. */
+  playerPool: TournamentPlayer[];
+  scheduleMode: TournamentScheduleMode;
+  fixtures: TournamentFixture[];
   visibility: TournamentVisibility;
   manOfTheTournament?: PlayerAward | null;
   teamsCount?: number;
@@ -119,6 +136,8 @@ export interface TournamentInput {
   format: TournamentFormat;
   status?: TournamentStatus;
   squadMode?: TournamentSquadMode;
+  /** Only when creating. */
+  teamSetup?: TournamentTeamSetup;
   visibility?: TournamentVisibility;
 }
 
@@ -187,6 +206,8 @@ export interface TournamentMatch {
   team1Name: string;
   team2Name: string;
   status: TournamentMatchStatus;
+  /** The saved fixture it plays (custom schedule). */
+  fixtureId?: string;
   winnerTeamId?: string;
   winnerTeamName?: string;
   resultText?: string;
@@ -211,6 +232,8 @@ export interface TournamentMatchInput {
   battingFirstTeamId?: string;
   /** Set when starting a semi-final or the final. */
   playoffSlot?: PlayoffSlot;
+  /** Set when starting a saved fixture (custom schedule). */
+  fixtureId?: string;
 }
 
 export interface TournamentMatchCompletionInput {

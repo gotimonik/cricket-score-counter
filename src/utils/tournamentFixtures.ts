@@ -1,9 +1,9 @@
-import { buildRoundRobinSchedule, fixtureKey } from "./fixtureSchedule";
+import { buildTournamentSchedule, matchFixtures, type SavedSchedule } from "./fixtureSchedule";
 import { buildPlayoffPlan, isPlayoffMatch } from "./playoffs";
 
 /** GET /api/v1/live/:code/fixtures?key=… (stream overlay). */
 export type LiveFixturesResponse = {
-  tournament: { name: string; logoUrl: string; format: string };
+  tournament: { name: string; logoUrl: string; format: string } & SavedSchedule;
   currentMatchId: string;
   teams: Array<{ id: string; name: string; logoUrl: string }>;
   /** Team ids in points-table order. */
@@ -12,6 +12,7 @@ export type LiveFixturesResponse = {
     id: string;
     team1Id: string;
     team2Id: string;
+    fixtureId?: string;
     team1Name: string;
     team2Name: string;
     status: string;
@@ -46,10 +47,10 @@ export function upcomingMatches(data: LiveFixturesResponse | null): UpcomingMatc
   const league = data.matches
     .filter((m) => !isPlayoffMatch(m))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const used = new Set<string>();
-  for (const fixture of buildRoundRobinSchedule(data.teams)) {
-    const match = league.find((m) => fixtureKey(m.team1Id, m.team2Id) === fixture.key && !used.has(m.id));
-    if (match) used.add(match.id);
+  const schedule = buildTournamentSchedule(data.teams, data.tournament);
+  const played = matchFixtures(schedule, league);
+  for (const fixture of schedule) {
+    const match = played.get(fixture.key);
     if (!match || match.status === "scheduled") {
       result.push({
         key: `L${fixture.number}`,
@@ -65,6 +66,7 @@ export function upcomingMatches(data: LiveFixturesResponse | null): UpcomingMatc
       data.teams,
       data.standings,
       data.matches.map((m) => ({ ...m, stage: m.stage || "league", playoffSlot: m.playoffSlot || "" })),
+      data.tournament,
     );
     plan
       .filter((p) => !p.match || p.match.status === "scheduled")

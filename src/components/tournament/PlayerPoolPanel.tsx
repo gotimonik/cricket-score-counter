@@ -23,10 +23,13 @@ import {
   EmojiEventsRounded,
   GroupAddRounded,
   PlaylistAddRounded,
+  RecentActorsRounded,
 } from "@mui/icons-material";
 import type { TournamentPlayer, TournamentRecord, TournamentTeam } from "../../types/tournament";
 import { TournamentService } from "../../services/TournamentService";
 import { getPlayerRoleIcon } from "../../utils/playerRoles";
+import PlayerPicker, { type PickedPlayer } from "../player/PlayerPicker";
+import MyPlayersDialog, { refreshMyPlayers } from "../player/MyPlayersDialog";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -100,7 +103,8 @@ interface Props {
 
 const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved, onTeamsChanged, onMessage }) => {
   const pool = tournament.playerPool;
-  const [name, setName] = React.useState("");
+  const [picked, setPicked] = React.useState<PickedPlayer>({ name: "" });
+  const [mineOpen, setMineOpen] = React.useState(false);
   const [role, setRole] = React.useState("");
   const [pasteOpen, setPasteOpen] = React.useState(false);
   const [pasteText, setPasteText] = React.useState("");
@@ -117,6 +121,7 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
     setSaving(true);
     try {
       const saved = await TournamentService.updatePlayerPool(tournament.id, players);
+      refreshMyPlayers();
       onTournamentSaved(saved);
       onMessage({ success: message });
       return true;
@@ -130,11 +135,13 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
 
   const addPlayers = async (incoming: PoolInput[]) => {
     const have = new Set(pool.map((p) => nameKey(p.name)));
+    const haveIds = new Set(pool.flatMap((p) => (p.playerId ? [p.playerId] : [])));
     const fresh: PoolInput[] = [];
     incoming.forEach((p) => {
       const key = nameKey(p.name);
-      if (!key || have.has(key)) return;
+      if (!key || have.has(key) || (p.playerId && haveIds.has(p.playerId))) return;
       have.add(key);
+      if (p.playerId) haveIds.add(p.playerId);
       fresh.push({ ...p, name: p.name.trim() });
     });
     if (fresh.length === 0) {
@@ -149,9 +156,9 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
 
   const handleAdd = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) return;
-    if (await addPlayers([{ name, role: role || undefined }])) {
-      setName("");
+    if (!picked.name.trim()) return;
+    if (await addPlayers([{ ...picked, role: role || undefined }])) {
+      setPicked({ name: "" });
       setRole("");
     }
   };
@@ -178,13 +185,12 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
       </Stack>
 
       <Stack component="form" onSubmit={handleAdd} direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mb: 1 }}>
-        <TextField
-          size="small"
+        <PlayerPicker
           label="Player name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={picked}
+          onChange={setPicked}
+          excludeIds={pool.flatMap((p) => (p.playerId ? [p.playerId] : []))}
           sx={{ ...fieldSx, flex: 1 }}
-          inputProps={{ maxLength: 60 }}
         />
         <TextField
           select
@@ -201,8 +207,18 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
             </MenuItem>
           ))}
         </TextField>
-        <Button type="submit" variant="contained" startIcon={<AddRounded />} disabled={saving || !name.trim()} sx={boardButtonSx}>
+        <Button type="submit" variant="contained" startIcon={<AddRounded />} disabled={saving || !picked.name.trim()} sx={boardButtonSx}>
           Add
+        </Button>
+      </Stack>
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1 }}>
+        <Button
+          startIcon={<RecentActorsRounded />}
+          onClick={() => setMineOpen(true)}
+          disabled={saving}
+          sx={{ ...ghostButtonSx, whiteSpace: "nowrap" }}
+        >
+          Your players
         </Button>
         <Button onClick={() => setPasteOpen(true)} disabled={saving} sx={{ ...ghostButtonSx, whiteSpace: "nowrap" }}>
           Paste a list
@@ -211,7 +227,7 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
 
       {pool.length === 0 ? (
         <Alert severity="info" sx={{ mt: 1 }}>
-          No players yet. Add them one by one, or paste a list with one name per line.
+          No players yet. Pick from players in your earlier tournaments, add them one by one, or paste a list.
         </Alert>
       ) : (
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
@@ -335,6 +351,16 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
         </DialogActions>
       </Dialog>
 
+      <MyPlayersDialog
+        open={mineOpen}
+        onClose={() => setMineOpen(false)}
+        existing={pool}
+        onAdd={async (players) => {
+          if (await addPlayers(players)) setMineOpen(false);
+        }}
+        title="Add from your players"
+      />
+
       {teamDialog && (
         <TeamPickerDialog
           tournamentId={tournament.id}
@@ -427,6 +453,7 @@ const TeamPickerDialog: React.FC<{
     try {
       if (team) await TournamentService.updateTeam(tournamentId, team.id, input);
       else await TournamentService.addTeam(tournamentId, input);
+      refreshMyPlayers();
       await onSaved(team ? `${name} updated.` : `${name} created with ${players.length} players.`);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Unable to save the team.");

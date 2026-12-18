@@ -103,6 +103,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerPicker, { type PickedPlayer } from "./player/PlayerPicker";
 import QuickAddPlayers from "./player/QuickAddPlayers";
+import MyPlayersDialog, { refreshMyPlayers, type RosterPick } from "./player/MyPlayersDialog";
 import TournamentProgress from "./tournament/TournamentProgress";
 import TournamentShareCard from "./tournament/TournamentShareCard";
 import useSwipeTabs from "../hooks/useSwipeTabs";
@@ -548,6 +549,19 @@ const TournamentDetail: React.FC = () => {
   // "Start with players": teams are picked from the tournament's player list
   // (PlayerPoolPanel) instead of the Register team form.
   const playersFirst = selectedTournament?.teamSetup === "players";
+  const [myPlayersOpen, setMyPlayersOpen] = React.useState(false);
+  // Players already in this tournament's other teams can't be picked again.
+  const playersInOtherTeams = React.useMemo(() => {
+    const map = new Map<string, string>();
+    selectedTeams.forEach((team) =>
+      (team.players ?? []).forEach((p) => {
+        const why = `In ${team.name}`;
+        if (p.playerId) map.set(`id:${p.playerId}`, why);
+        map.set(`name:${p.name.trim().toLowerCase()}`, why);
+      }),
+    );
+    return map;
+  }, [selectedTeams]);
   const showPoolMessage = React.useCallback((message: { success?: string; error?: string }) => {
     setError(message.error ?? "");
     setSuccess(message.success ?? "");
@@ -1010,7 +1024,7 @@ const TournamentDetail: React.FC = () => {
   };
 
   // Quick add: fill empty rows first, then append; skip names already in the squad.
-  const handleQuickAddPlayers = (incoming: PickedPlayer[]) => {
+  const handleQuickAddPlayers = (incoming: Array<PickedPlayer & { role?: string }>) => {
     setTeamForm((current) => {
       const players = [...(current.players ?? [])];
       const taken = new Set(players.map((p) => p.name.trim().toLowerCase()).filter(Boolean));
@@ -1020,8 +1034,11 @@ const TournamentDetail: React.FC = () => {
         taken.add(key);
         const entry = { name: picked.name, playerId: picked.playerId, username: picked.username };
         const emptyIndex = players.findIndex((p) => !p.name.trim());
-        if (emptyIndex >= 0) players[emptyIndex] = { ...players[emptyIndex], ...entry };
-        else players.push({ ...entry, role: "" });
+        if (emptyIndex >= 0) {
+          // Keep the empty row's role (e.g. Captain on Player 1) unless it has none.
+          const row = players[emptyIndex];
+          players[emptyIndex] = { ...row, ...entry, role: row.role || picked.role || "" };
+        } else players.push({ ...entry, role: picked.role ?? "" });
       });
       return { ...current, players };
     });
@@ -1288,6 +1305,7 @@ const TournamentDetail: React.FC = () => {
       let savedForLater = false;
       let saveForLaterMessage = "";
       await TournamentService.addTeam(selectedTournament.id, teamPayload);
+      refreshMyPlayers();
       if (
         selectedTournamentUsesPlayers &&
         !selectedSavedTeamId &&
@@ -3039,6 +3057,23 @@ const TournamentDetail: React.FC = () => {
                             <QuickAddPlayers
                               existing={(teamForm.players ?? []).map((p) => ({ name: p.name, playerId: p.playerId }))}
                               onAdd={handleQuickAddPlayers}
+                            />
+                            <Button
+                              size="small"
+                              onClick={() => setMyPlayersOpen(true)}
+                              sx={{ ...softButtonSx, alignSelf: "flex-start" }}
+                            >
+                              Pick from your players
+                            </Button>
+                            <MyPlayersDialog
+                              open={myPlayersOpen}
+                              onClose={() => setMyPlayersOpen(false)}
+                              existing={(teamForm.players ?? []).filter((p) => p.name.trim()).map((p) => ({ name: p.name, playerId: p.playerId }))}
+                              unavailable={playersInOtherTeams}
+                              onAdd={(players: RosterPick[]) => {
+                                handleQuickAddPlayers(players);
+                                setMyPlayersOpen(false);
+                              }}
                             />
                             <Stack spacing={1}>
                               {(teamForm.players ?? []).map((player, index) => {

@@ -400,7 +400,7 @@ const CricketScoringGuide: React.FC = () => {
             ))}
 
             {/* Mid-page ad: in-flow with reserved height, never over the text. */}
-            <AdSenseBanner show minContentLength={0} tipSlot={1} />
+            <AdSenseBanner show minContentLength={0} />
 
             <Divider sx={{ my: 2, background: "var(--app-accent-start, #43cea2)" }} />
 

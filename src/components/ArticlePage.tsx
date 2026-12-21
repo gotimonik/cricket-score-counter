@@ -313,7 +313,7 @@ const ArticlePage: React.FC = () => {
                 two sections: in-flow with reserved height, never over text. */}
             {article.sections.length >= 4 &&
               index === Math.floor(article.sections.length / 2) - 1 && (
-                <AdSenseBanner show minContentLength={0} tipSlot={1} />
+                <AdSenseBanner show minContentLength={0} />
               )}
           </React.Fragment>
         ))}

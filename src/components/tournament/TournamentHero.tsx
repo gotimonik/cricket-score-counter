@@ -1,6 +1,7 @@
 import React from "react";
 import { Avatar, Box, Button, Stack, Typography } from "@mui/material";
 import { EmojiEventsRounded, PlaceRounded, SettingsRounded } from "@mui/icons-material";
+import FollowButton from "../follow/FollowButton";
 import ShareButton from "../share/ShareButton";
 import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
@@ -142,6 +143,7 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
   const actions = (fullWidth: boolean) => (
     <>
       {canShare && <ShareButton fullWidth={fullWidth} onClick={onShare} />}
+      {!t.isOrganizer && <FollowButton kind="tournament" id={t.id} fullWidth={fullWidth} />}
       {t.isOrganizer && onManage && (
         <Button fullWidth={fullWidth} startIcon={<SettingsRounded />} onClick={onManage} sx={heroGlassButtonSx}>
           Manage
@@ -149,7 +151,7 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
       )}
     </>
   );
-  const hasActions = !customActions && (canShare || (t.isOrganizer && Boolean(onManage)));
+  const hasActions = !customActions && (canShare || !t.isOrganizer || Boolean(onManage));
 
   return (
     <Box

@@ -7,6 +7,7 @@ import { HeroSkeleton, SkeletonGroup, StatTilesSkeleton } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
 import PlayerAccountService, { type PublicProfileResponse } from "../services/PlayerAccountService";
 import { formatOvers } from "../utils/matchStats";
+import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import ShareSheet from "./share/ShareSheet";
 import { playerCardFromCareer } from "../utils/shareCards";
@@ -75,6 +76,7 @@ const PublicPlayerPage: React.FC = () => {
             <ProfileHero
               player={data.player}
               stats={tiles.filter((t) => ["Matches", "Runs", "Wickets", "Highest"].includes(t.label))}
+              follow={<FollowButton kind="player" id={data.player.id} />}
             />
             <Paper elevation={0} sx={{ borderRadius: 4, overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
               <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "1px", background: "#e6ecf1" }}>

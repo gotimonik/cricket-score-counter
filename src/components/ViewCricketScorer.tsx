@@ -14,6 +14,7 @@ import {
 import { API_ROOT_URL } from "../services/AuthService";
 import { LIVE_BOARD } from "../utils/brand";
 import { matchThemeVars } from "../utils/matchTheme";
+import FollowButton from "./follow/FollowButton";
 
 import LoadingOverlay from "./LoadingOverlay";
 import BackToListButton from "./BackToListButton";
@@ -1016,7 +1017,7 @@ const ViewCricketScorer: React.FC = () => {
           }}
         >
           {gameId && (
-            <Box sx={{ width: "100%", maxWidth: 940, display: "flex", justifyContent: "center", mb: sectionGap }}>
+            <Box sx={{ width: "100%", maxWidth: 940, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "center", mb: sectionGap }}>
               <Button
                 data-ga-click="viewer_tv_view"
                 onClick={() => openTvView()}
@@ -1037,6 +1038,13 @@ const ViewCricketScorer: React.FC = () => {
               >
                 {t("Watch in TV view")}
               </Button>
+              {!winningResultText && (
+                <FollowButton
+                  kind="match"
+                  id={gameId}
+                  sx={{ background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)`, "&:hover": { background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)` } }}
+                />
+              )}
             </Box>
           )}
           {winningResultText ? (

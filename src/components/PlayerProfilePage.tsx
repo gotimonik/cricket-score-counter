@@ -40,6 +40,7 @@ import CareerWagonSection from "./profile/CareerWagonSection";
 import ProInsightsSection from "./profile/ProInsightsSection";
 import HeadToHeadSection from "./profile/HeadToHeadSection";
 import HighlightsSection from "./profile/HighlightsSection";
+import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import {
   Section,
@@ -361,6 +362,7 @@ const PlayerProfilePage: React.FC = () => {
                 ]}
                 onShare={share}
                 onEdit={() => navigate("/me")}
+                follow={!isOwner && <FollowButton kind="player" id={player.id} />}
                 onAchievements={() => setView("achievements")}
               />
 

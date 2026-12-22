@@ -69,11 +69,13 @@ const ProfileHero: React.FC<{
   onShare?: () => void;
   onEdit?: () => void;
   onAchievements?: () => void;
+  /** Follow button next to Share, for other people's profiles. */
+  follow?: React.ReactNode;
   /** Replaces the default Share / Edit buttons. */
   actions?: React.ReactNode;
   /** Extra content under the board. */
   footer?: React.ReactNode;
-}> = ({ player, stats, achievements = 0, debut, isOwner, onShare, onEdit, onAchievements, actions, footer }) => {
+}> = ({ player, stats, achievements = 0, debut, isOwner, onShare, onEdit, onAchievements, follow, actions, footer }) => {
   const avatar = playerAvatarSrc(player.avatarUrl);
   const tags = [player.battingStyle, player.bowlingStyle].filter(Boolean);
   const meta = [player.role, player.city].filter(Boolean).join(", ");
@@ -248,13 +250,14 @@ const ProfileHero: React.FC<{
           <Stack direction="row" spacing={1} sx={{ mt: 2, "& > .MuiButton-root": { flex: { xs: 1, sm: "0 0 auto" }, px: { sm: 2.5 } } }}>
             {actions}
           </Stack>
-        ) : (onShare || (isOwner && onEdit)) && (
+        ) : (onShare || follow || (isOwner && onEdit)) && (
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", mt: 2, "& > .MuiButton-root": { flex: { xs: "1 1 auto", sm: "0 0 auto" }, px: { sm: 2.5 } } }}>
             {onShare && player.visibility !== "hidden" && (
               <ShareButton onClick={onShare} sx={{ py: 0.9 }}>
                 Share profile
               </ShareButton>
             )}
+            {follow}
             {isOwner && onEdit && (
               <Button
                 startIcon={<EditRounded />}

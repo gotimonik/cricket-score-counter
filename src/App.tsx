@@ -20,6 +20,7 @@ import { useKeepAdIntentsOutOfControls } from "./hooks/useKeepAdIntentsOutOfCont
 import AppLoader from "./components/AppLoader";
 import AppUpdatePrompt from "./components/AppUpdatePrompt";
 import DeepLinkHandler from "./components/DeepLinkHandler";
+import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
 import Footer from "./components/Footer";
 import PageBottomAd from "./components/PageBottomAd";
@@ -524,6 +525,7 @@ const App = () => {
           <CssBaseline />
           <FirstVisitModal />
           <DeepLinkHandler />
+          <PushHandler />
           <AppUpdatePrompt />
           <Box
             component="main"

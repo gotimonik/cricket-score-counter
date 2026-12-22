@@ -8,6 +8,7 @@ import {
   PersonSearchRounded,
   DoNotDisturbOnRounded,
   ExitToAppRounded,
+  SportsCricketRounded,
 } from "@mui/icons-material";
 import PlayerAccountService, { type AppNotification } from "../../services/PlayerAccountService";
 
@@ -22,6 +23,7 @@ const ICONS: Record<AppNotification["type"], React.ReactNode> = {
   claim_approved: <HowToRegRounded />,
   claim_rejected: <DoNotDisturbOnRounded />,
   player_left_squad: <ExitToAppRounded />,
+  match_alert: <SportsCricketRounded />,
 };
 
 const timeAgo = (iso: string) => {
@@ -171,6 +173,17 @@ const NotificationBell: React.FC = () => {
             </Box>
           ))
         )}
+        <Button
+          fullWidth
+          data-ga-click="open_alert_settings"
+          onClick={() => {
+            setAnchor(null);
+            navigate("/account#alerts");
+          }}
+          sx={{ textTransform: "none", fontWeight: 800, py: 1.1, borderRadius: 0 }}
+        >
+          Following and alerts
+        </Button>
       </Popover>
     </>
   );

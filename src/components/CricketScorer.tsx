@@ -242,6 +242,7 @@ const AppBarSection: React.FC<{
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       tvGameId={gameId || undefined}
+      scoringHere
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -3429,6 +3430,8 @@ const CricketScorer: React.FC = () => {
             ...(activePlayers.bowler ? [{ team: bowlingTeam, name: activePlayers.bowler }] : []),
           ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
+          chasing={targetScore > 0}
+          hasShots={shotTracking}
           onGetOverlayLink={() => {
             setStreamControlsOpen(false);
             handleShare();

@@ -98,6 +98,7 @@ const ViewCricketScorer = lazy(loadViewCricketScorer);
 // Live-stream scorebug (OBS / Streamlabs browser source). Not preloaded:
 // it opens a socket on mount and is only ever loaded by streaming software.
 const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
+const CameraPage = lazy(() => import("./components/CameraPage"));
 const ViewSavedMatch = lazy(loadViewSavedMatch);
 const PrivacyPolicy = lazy(loadPrivacyPolicy);
 const Disclaimer = lazy(loadDisclaimer);
@@ -335,7 +336,7 @@ const App = () => {
       return;
     }
     // Stream overlay (drawn on top of someone's live video) and TV view: no ads.
-    if (window.location.pathname.startsWith("/overlay/") || window.location.pathname.startsWith("/tv/")) {
+    if (/^\/(overlay|tv|camera)\//.test(window.location.pathname)) {
       return;
     }
     if (document.getElementById("adsbygoogle-loader")) {
@@ -479,8 +480,9 @@ const App = () => {
   // the camera video, so none of the app shell (background, ads, modals,
   // footer) may render around it.
   // TV view (/tv/:code) is the same broadcast look on its own full-screen
-  // stage, for anyone watching: no app shell and no ads either.
-  if (pathname.startsWith("/overlay/") || pathname.startsWith("/tv/")) {
+  // stage, for anyone watching: no app shell and no ads either. The camera
+  // page (/camera/:code) is what the phone that films opens.
+  if (/^\/(overlay|tv|camera)\//.test(pathname)) {
     return (
       <Suspense fallback={null}>
         {/* Removes the apps' AdMob banner on these routes. */}
@@ -488,6 +490,7 @@ const App = () => {
         <Routes>
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
+          <Route path="/camera/:gameId" element={<CameraPage />} />
         </Routes>
       </Suspense>
     );

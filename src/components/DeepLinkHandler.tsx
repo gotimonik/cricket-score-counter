@@ -28,6 +28,14 @@ const getAppPathFromUrl = (url: string): string | null => {
       return `/join-game/${encodeURIComponent(gameId)}`;
     }
 
+    // /camera/:gameId?key=… (the phone that films a match)
+    const cameraMatch = pathname.match(/^\/camera\/([^/]+)$/);
+
+    if (cameraMatch) {
+      const key = parsedUrl.searchParams.get("key") ?? "";
+      return `/camera/${encodeURIComponent(decodeURIComponent(cameraMatch[1]))}?key=${encodeURIComponent(key)}`;
+    }
+
     // /match-history/:historyId
     const historyMatch = pathname.match(/^\/match-history\/([^/]+)$/);
 

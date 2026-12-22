@@ -110,7 +110,8 @@ test("renders score, batters, bowler and last balls from a live update", () => {
 test("shows the chase equation for the second innings", () => {
   render(<StreamOverlay />);
   push({ ...live, targetScore: 160, score: 130, currentOver: 15, currentBallOfOver: 2, recentEventsByTeams: {} });
-  expect(screen.getByText(/Lions need 30 runs from 28 balls · RRR 6\.43/)).toBeInTheDocument();
+  expect(screen.getByText("Need 30 off 28")).toBeInTheDocument();
+  expect(screen.getByText(/RRR 6\.43/)).toBeInTheDocument();
 });
 
 test("players=0 hides batters and bowler; bg=green paints a chroma background", () => {
@@ -169,8 +170,20 @@ test("x/y place the bar freely and keep it inside the frame", () => {
   const outer = screen.getByTestId("stream-overlay-frame");
   // Pushed to the top-right corner, but kept inside the 1920px frame.
   expect(parseFloat(outer.style.top)).toBeGreaterThanOrEqual(0);
-  expect(parseFloat(outer.style.left) + 1394).toBeLessThanOrEqual(1920);
-  expect(parseFloat(outer.style.left)).toBeGreaterThan(400);
+  expect(parseFloat(outer.style.left) + 1920 * 0.8).toBeLessThanOrEqual(1920);
+  expect(parseFloat(outer.style.left)).toBeGreaterThan(300);
+});
+
+test("the bar runs the full width of the stream unless it was moved, and shortens long names", () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1920 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 1080 });
+  mockSearch = "?key=test-key";
+  render(<StreamOverlay />);
+  push({ ...live, activePlayers: { striker: "Rajanikant Kanani", nonStriker: "Gill", bowler: "Starc" } });
+  const bar = screen.getByTestId("stream-overlay");
+  expect(parseFloat(bar.style.width) * Number(/scale\((.+)\)/.exec(bar.style.transform)?.[1])).toBeCloseTo(1920);
+  expect(screen.getByText(/^R\. Kanani/)).toBeInTheDocument();
+  expect((window as unknown as { __cscOverlay: unknown }).__cscOverlay).toMatchObject({ status: "live", score: "128/3" });
 });
 
 test("editor preview shows sample data and follows settings sent by the editor", () => {
@@ -272,10 +285,9 @@ describe("cards", () => {
     render(<StreamOverlay />);
     push(live);
     scene({ kind: "player", remainingMs: 20000, player: { name: "Rohit", team: "Tigers" } });
-    expect(screen.getByText("Player profile")).toBeInTheDocument();
     expect(screen.getByText("Rohit")).toBeInTheDocument();
     expect(await screen.findByText("1022")).toBeInTheDocument();
-    expect(screen.getByText("Tigers · Right-hand bat")).toBeInTheDocument();
+    expect(screen.getByText("Right-hand bat")).toBeInTheDocument();
     expect(screen.getByText("104*")).toBeInTheDocument();
     expect(screen.getByText(/Last innings 48 \(27\)/)).toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/players/squad-previews?code=ABC123&team=Tigers&team=Lions"));
@@ -451,6 +463,103 @@ var mockFixtures = {
   standings: ["a", "b", "c"],
   matches: [],
 };
+
+describe("analysis and tournament cards", () => {
+  const scene = (payload: Record<string, unknown>) =>
+    act(() => {
+      mockListeners.OVERLAY_SCENE?.(JSON.stringify({ id: String(Math.random()), remainingMs: 20000, ...payload }));
+    });
+  const card = () => within(screen.getByTestId("overlay-card"));
+  const b = (striker: string, nonStriker: string, value: number, more = {}) => ({ type: "run", value, striker, nonStriker, bowler: "Starc", ...more });
+  const match = {
+    ...live, score: 27, wickets: 2, currentOver: 1, currentBallOfOver: 3,
+    recentEventsByTeams: {
+      Tigers: {
+        0: [b("Rohit", "Gill", 4), b("Rohit", "Gill", 6, { shot: { x: 0.5, y: 0.5 } }), b("Rohit", "Gill", 0, { type: "wicket", outBatsman: "Rohit", wicketType: "bowled" }), b("Kohli", "Gill", 2), b("Kohli", "Gill", 4), b("Kohli", "Gill", 0)],
+        1: [b("Gill", "Kohli", 6), b("Gill", "Kohli", 0, { type: "wicket", outBatsman: "Gill", wicketType: "caught" }), b("Iyer", "Kohli", 5)],
+      },
+    },
+  } as unknown as ScoreState;
+
+  test("partnerships: every stand of the innings", () => {
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind: "partnership" });
+    expect(card().getByText("Tigers · Partnerships")).toBeInTheDocument();
+    // 10 (Rohit-Gill), 12 (Gill-Kohli), 5* unbroken (Kohli-Iyer).
+    expect(card().getByText("10")).toBeInTheDocument();
+    expect(card().getByText("12")).toBeInTheDocument();
+    expect(card().getByText("5*")).toBeInTheDocument();
+  });
+
+  test.each([
+    ["fow", "Tigers · Fall of wickets"],
+    ["overs", "Tigers · Last 2 overs"],
+    ["manhattan", "Manhattan · runs per over"],
+    ["worm", "Worm · runs so far"],
+    ["runrate", "Run rate"],
+    ["wagon", "Tigers · Wagon wheel"],
+    ["teams", "Team comparison"],
+    ["equation", "Projected score"],
+    ["mvp", "Top performers so far"],
+  ])("%s", (kind, title) => {
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind });
+    expect(card().getAllByText(title)[0]).toBeInTheDocument();
+    // The score stays on.
+    expect(screen.getAllByText("27/2").length).toBeGreaterThan(0);
+  });
+
+  test("overs card: each over's own balls and number, latest first", () => {
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind: "overs" });
+    const text = screen.getByTestId("overlay-card").textContent ?? "";
+    expect(text).toMatch(/Over 2Starc6W511 runsOver 1Starc46W24016 runs/);
+  });
+
+  test("before a ball is bowled the cards say so instead of breaking", () => {
+    render(<StreamOverlay />);
+    push({ ...live, recentEventsByTeams: {} });
+    ["partnership", "fow", "overs", "manhattan", "worm", "runrate", "wagon", "teams", "mvp"].forEach((kind) => {
+      scene({ kind });
+      expect(screen.getByTestId("overlay-card")).toBeInTheDocument();
+    });
+  });
+
+  test("chase: runs needed", () => {
+    render(<StreamOverlay />);
+    push({ ...match, targetScore: 153, teams: ["Lions", "Tigers"] });
+    scene({ kind: "equation" });
+    expect(card().getByText("Tigers need")).toBeInTheDocument();
+    expect(card().getByText("126")).toBeInTheDocument();
+  });
+
+  test("message", () => {
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind: "message", message: { title: "Drinks break", detail: "Back in 5 minutes" } });
+    expect(card().getByText("Back in 5 minutes")).toBeInTheDocument();
+  });
+
+  test("points table waits for the figures, then marks the teams playing", async () => {
+    mockGameId = "TABC234";
+    const before = global.fetch;
+    global.fetch = jest.fn((url: string) =>
+      String(url).includes("/tournament-stats")
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ points: [{ team: "Tigers", logoUrl: "", played: 2, won: 2, lost: 0, tied: 0, points: 4, netRunRate: 1.25 }], topRuns: [], topWickets: [], topSixes: [], toss: null }) })
+        : (before as unknown as (u: string) => Promise<unknown>)(url),
+    ) as unknown as typeof fetch;
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind: "points" });
+    expect(screen.queryByTestId("overlay-card")).not.toBeInTheDocument();
+    expect(await screen.findByText("+1.250")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/live/TABC234/tournament-stats?key=test-key"));
+    global.fetch = before;
+  });
+});
 
 describe("upcoming matches (tournament)", () => {
   test("the scorer can put the tournament's upcoming matches on stream", async () => {

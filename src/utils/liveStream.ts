@@ -13,3 +13,14 @@ export const canGoLiveFromPhone = (): boolean =>
   Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("LiveStream");
 
 export const openGoLive = (overlayUrl: string): Promise<void> => LiveStream.open({ overlayUrl });
+
+/**
+ * Link for the phone that films: opens the camera page in the Android app.
+ * It carries the match's private key, so that phone needs no sign-in, and
+ * scoring stays on the phone that is scoring.
+ */
+export const cameraLinkFrom = (overlayUrl: string): string => {
+  const url = new URL(overlayUrl);
+  const key = url.searchParams.get("key") ?? "";
+  return `${url.origin}${url.pathname.replace("/overlay/", "/camera/")}?key=${encodeURIComponent(key)}`;
+};

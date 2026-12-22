@@ -21,6 +21,8 @@ import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
+import CardHeader from "./streamOverlay/CardHeader";
+import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
@@ -30,7 +32,9 @@ import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
   parseOverlayBg,
+  type OverlayMessage,
   type OverlayNextMatch,
+  type OverlayTournamentStats,
   type OverlayOptions,
   type OverlayPlayerPick,
   type OverlayScenePayload,
@@ -101,8 +105,8 @@ type PublicLiveMatch = {
   tournamentName: string;
   resultText: string;
   snapshot: unknown;
-  team1?: { name: string; players?: SquadPlayer[] };
-  team2?: { name: string; players?: SquadPlayer[] };
+  team1?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
+  team2?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
 };
 
 type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
@@ -267,6 +271,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     player?: OverlayPlayerPick;
     team?: string;
     players?: OverlayPlayerPick[];
+    message?: OverlayMessage;
     until: number;
   } | null>(null);
   // Career previews for the "player" and "compare" cards, loaded the first time one is shown.
@@ -286,6 +291,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // bowler), found by comparing each score update with the previous one and
   // shown one after another above the bar.
   const [squads, setSquads] = useState<Squad[]>([]);
+  // Tournament matches: team logos for the bar, by lower-case team name.
+  const [logos, setLogos] = useState<Record<string, string>>({});
   const [momentQueue, setMomentQueue] = useState<{ id: number; moment: Moment }[]>([]);
   const prevForMomentsRef = useRef<ScoreState | null>(null);
   const momentIdRef = useRef(0);
@@ -341,6 +348,24 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       window.clearInterval(timer);
     };
   }, [gameId, overlayKey, keyValid, finishedFlag, tv, wantTvFixtures]);
+
+  // Points table, leaders and toss: asked for each time the scorer puts one
+  // of those cards up (the last answer shows meanwhile).
+  const [tournamentStats, setTournamentStats] = useState<OverlayTournamentStats | null>(null);
+  const statsSceneId = needsTournamentStats(manualScene?.kind) ? manualScene?.id : undefined;
+  useEffect(() => {
+    if (!statsSceneId || !gameId || !isTournamentCode(gameId)) return undefined;
+    let cancelled = false;
+    fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/tournament-stats${tv ? "" : `?key=${encodeURIComponent(overlayKey)}`}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: OverlayTournamentStats | null) => {
+        if (!cancelled && Array.isArray(data?.points)) setTournamentStats(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [statsSceneId, gameId, overlayKey, tv]);
 
   const socket = useMemo(() => new WebSocketService(), []);
   useEffect(() => () => socket.close(), [socket]);
@@ -402,6 +427,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           player: p.player,
           team: p.team,
           players: p.players,
+          message: p.message,
           until: Date.now() + Math.max(Number(p.remainingMs) || 0, 0),
         });
       } catch {
@@ -433,6 +459,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         const { match } = (await res.json()) as { match?: PublicLiveMatch };
         if (cancelled || !match) return;
         setTournamentName(match.tournamentName || "");
+        setLogos(
+          Object.fromEntries(
+            [match.team1, match.team2].filter((t) => t?.name && t.logoUrl).map((t) => [t!.name.trim().toLowerCase(), t!.logoUrl!]),
+          ),
+        );
         setSquads(
           [match.team1, match.team2]
             .filter((t): t is { name: string; players?: SquadPlayer[] } => Boolean(t?.name))
@@ -454,6 +485,22 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       window.clearInterval(timer);
     };
   }, [gameId]);
+
+  // The app's "Go live" camera screen reads this to tell the person filming
+  // whether the score is coming through (LiveStreamActivity).
+  useEffect(() => {
+    if (tv) return undefined;
+    const w = window as unknown as { __cscOverlay?: unknown };
+    w.__cscOverlay = {
+      valid: keyValid !== false,
+      status: status ?? "connecting",
+      score: state ? `${state.score ?? 0}/${state.wickets ?? 0}` : "",
+      overs: state ? `${state.currentOver ?? 0}.${state.currentBallOfOver ?? 0}` : "",
+    };
+    return () => {
+      delete w.__cscOverlay;
+    };
+  }, [tv, keyValid, status, state]);
 
   const previewTeams = (state?.teams ?? []).slice(0, 2).join("|");
   const wantPreviews = (manualScene?.kind === "player" || manualScene?.kind === "compare") && previews === null;
@@ -534,10 +581,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const rotateFixtures =
     (autoScene === "pre" || autoScene === "result") && upcoming.length > 0 && statTick % 6 >= 3;
   const autoOrBar: SceneKind | "bar" = rotateFixtures ? "fixtures" : autoScene;
-  // Upcoming matches in TV view wait for the list (never for a private
+  // Tournament cards wait for their figures, and upcoming matches in TV view for the list (never for a private
   // tournament); until then the bar stays on its own.
   const scene: SceneKind | "bar" =
-    manualScene && !(wantTvFixtures && !fixturesData) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
+    manualScene && !(wantTvFixtures && !fixturesData) && !(statsSceneId && !tournamentStats) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
   const showingCard = Boolean(shownState) && scene !== "bar";
   // TV view with a video: video, bar and card each get their own area.
   const videoLayout =
@@ -559,10 +606,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // on short screens (a phone held sideways), where the card needs the room.
   const tvBarHidden = tv && !videoLayout && showingCard && viewport.h < 560;
   const designW = stacked ? STACKED_W : WIDE_W;
+  const placed = opts.x !== null || opts.y !== null;
+  // On a stream, unless the streamer moved or resized it, the bar is a strip
+  // across the bottom (or top) edge of the picture, like a sports channel's.
+  const flush = !tv && !stacked && !placed && opts.scale === 1;
   // Everything inside is laid out in fixed design pixels and then scaled as
   // one piece, so the bar never changes size between balls and looks the
   // same at 720p, 1080p, 4K or on a phone-sized source.
-  // Wide: 1:1 on a 1920px source. Stacked: fills ~92% of a portrait width.
+  // Wide: the full width, or 80% when moved. Stacked: fills ~92% of a portrait width.
   const fit = (viewport.w * 0.96) / designW;
   const base = stacked ? (viewport.w * 0.92) / designW : viewport.w / 1920;
   const tvRoom = Math.max(viewport.h - TV_TOP - 2 * Math.round(Math.min(viewport.w, viewport.h) * 0.025), 100);
@@ -576,7 +627,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     ? // Never narrower than ~760px where the screen has the room, so the names
       // stay readable on small landscape screens.
       Math.min(Math.max(base * opts.scale, TV_BAR_MIN_W / designW), fit, tvRoom / Math.max(barH, 1))
-    : Math.min(base * opts.scale, fit);
+    : flush
+    ? viewport.w / WIDE_W
+    : Math.min(stacked ? base * opts.scale : ((viewport.w * 0.8) / WIDE_W) * opts.scale, fit);
 
   const dark = !opts.light;
   const ink = dark ? "#ffffff" : "#0c2a1f";
@@ -594,7 +647,6 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const band = dark ? "rgba(0,0,0,0.32)" : "rgba(12,42,31,0.07)";
 
   const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
-  const placed = opts.x !== null || opts.y !== null;
   // Free placement (?x / ?y): centre the bar on that point, but never let it
   // leave the frame.
   const clampAxis = (centre: number, size: number, total: number) =>
@@ -763,6 +815,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
                   ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))`
                   : tv
                     ? Math.max(margin, 14)
+                    : flush
+                    ? 0
                     : margin,
               display: "flex",
               justifyContent: "center",
@@ -773,7 +827,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <Helmet>
         {!tv && <title>Live score overlay</title>}
         <meta name="robots" content="noindex,nofollow" />
-        <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
+        <style>{CARD_KEYFRAMES}</style>
       </Helmet>
       <div
         data-testid="stream-overlay"
@@ -925,6 +979,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     shownOver === undefined ? "This over" : `Over ${shownOver + 1}`;
 
   let statusLine = "";
+  // The wide bar has room for a few words only, with the rates under them.
+  let chaseLine = "";
+  let chaseRates = "";
   if (winningTeam) {
     try {
       statusLine =
@@ -941,6 +998,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     statusLine = inningsBalls
       ? `${battingTeam} need ${need} run${need === 1 ? "" : "s"} from ${left} ball${left === 1 ? "" : "s"} · RRR ${rrr}`
       : `Target ${targetScore}`;
+    if (inningsBalls) {
+      chaseLine = `Need ${need} off ${left}`;
+      chaseRates = `RRR ${rrr}${ballsBowled ? ` · CRR ${((score * ballsPerOver) / ballsBowled).toFixed(2)}` : ""}`;
+    }
   } else if (ballsBowled > 0) {
     statusLine = `CRR ${((score * ballsPerOver) / ballsBowled).toFixed(2)}`;
   } else {
@@ -965,6 +1026,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     color: goldInk,
   };
 
+  const teamLogo = (name: string, size: number) => {
+    const src = logos[(name || "").trim().toLowerCase()];
+    return src ? (
+      <img
+        src={src.startsWith("http") ? src : `${API_ROOT_URL}${src}`}
+        alt=""
+        style={{ width: size, height: size, flex: "none", borderRadius: "50%", objectFit: "cover", background: "#fff", border: "2px solid #0F2E25", boxSizing: "border-box" }}
+      />
+    ) : null;
+  };
   const teamBlock = (width: number | string, height: number) => (
     <div
       style={{
@@ -973,28 +1044,23 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         flex: "none",
         background: goldBar,
         color: "#0F2E25",
-        padding: "0 34px 0 22px",
+        padding: "0 32px 0 20px",
         boxSizing: "border-box",
         display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
+        alignItems: "center",
+        gap: 10,
         // Slanted right edge, like a TV graphic.
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%)",
+        clipPath: "polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%)",
       }}
     >
-      <div
-        style={{
-          ...cell,
-          fontSize: 25,
-          fontWeight: 900,
-          letterSpacing: "0.02em",
-          lineHeight: 1.1,
-        }}
-      >
-        {(battingTeam || "").toUpperCase()}
-      </div>
-      <div style={{ ...cell, fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
-        v {(bowlingTeam || "").toUpperCase()}
+      {teamLogo(battingTeam, 50)}
+      <div style={{ minWidth: 0 }}>
+        <div style={{ ...cell, fontSize: 25, fontWeight: 900, letterSpacing: "0.02em", lineHeight: 1.1 }}>
+          {(battingTeam || "").toUpperCase()}
+        </div>
+        <div style={{ ...cell, fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
+          v {(bowlingTeam || "").toUpperCase()}
+        </div>
       </div>
     </div>
   );
@@ -1080,7 +1146,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             }}
           />
           <span style={{ ...cell, flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
-            {b.name}
+            {barName(b.name)}
             {b.onStrike ? " *" : ""}
           </span>
           <span style={{ width: 96, flex: "none", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
@@ -1113,7 +1179,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     >
       <span style={smallCaps}>Bowling</span>
       <span style={{ ...cell, height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
-        {bowlerName}
+        {barName(bowlerName)}
       </span>
       <span
         style={{
@@ -1236,8 +1302,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const extraStats: string[] = [];
   if (!winningTeam && liveInn.legalBalls > 0) {
     const crr = (score * ballsPerOver) / ballsBowled;
-    if (targetScore) extraStats.push(`CRR ${crr.toFixed(2)}`);
-    else if (inningsBalls > ballsBowled) {
+    // Wide chases show both rates already.
+    if (targetScore) {
+      if (stacked || !inningsBalls) extraStats.push(`CRR ${crr.toFixed(2)}`);
+    } else if (inningsBalls > ballsBowled) {
       extraStats.push(`Projected ${Math.round(score + (crr * (inningsBalls - ballsBowled)) / ballsPerOver)}`);
     }
     const stand = liveInn.partnerships[liveInn.partnerships.length - 1];
@@ -1287,7 +1355,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             borderRadius: 99,
             fontSize: 15,
             fontWeight: 900,
-            animation: "cscCardIn 420ms ease-out",
+            animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)",
           }}
         >
           {extraStat}
@@ -1296,6 +1364,48 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       {(!stacked || !extraStat) && (
         <span style={{ ...cell, flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
           {tournamentName || "cricket-score-counter.com"}
+        </span>
+      )}
+    </div>
+  );
+
+  // Wide bar: the match situation in the middle of the strip, with a stat
+  // under it that changes every few seconds.
+  const infoBlock = (
+    <div
+      style={{
+        flex: 1,
+        minWidth: 0,
+        padding: "0 16px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        gap: 3,
+        textAlign: "center",
+      }}
+    >
+      <span
+        style={{
+          overflow: "hidden",
+          display: "-webkit-box",
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: "vertical",
+          fontSize: (chaseLine || statusLine).length > 26 ? 15 : 19,
+          lineHeight: 1.15,
+          fontWeight: 900,
+          color: ink,
+        }}
+      >
+        {chaseLine || statusLine}
+      </span>
+      {chaseRates && <span style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</span>}
+      {extraStat && (
+        <span
+          key={extraStat}
+          data-testid="overlay-extra-stat"
+          style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+        >
+          {extraStat}
         </span>
       )}
     </div>
@@ -1314,7 +1424,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   );
   const card: React.CSSProperties = {
     width: "100%",
-    borderRadius: 14,
+    borderRadius: 6,
     overflow: "hidden",
     background: panel,
     // Thin gold rule along the top edge.
@@ -1332,7 +1442,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const [a, z] = manualScene.players ?? [];
     const squadTeam = scene === "squad" ? manualScene.team : "";
     cardNode = (
-      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
         {scene !== "compare" && !squadTeam && (
           <SquadsCard state={shownState} squads={squads} stacked={cardStacked} tournamentName={tournamentName} colors={colors} />
         )}
@@ -1356,7 +1466,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
     const photoPath = preview?.avatarUrl ?? "";
     cardNode = (
-      <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+      <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
         <PlayerCard
           name={pick.name}
           team={pick.team}
@@ -1369,13 +1479,29 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         />
       </div>
     );
+  } else if (showingCard && manualScene && isMatchCard(scene)) {
+    cardNode = (
+      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+        <MatchCard
+          kind={scene}
+          state={shownState}
+          team={manualScene.team}
+          player={manualScene.player}
+          message={manualScene.message}
+          tournament={tournamentStats}
+          tournamentName={tournamentName}
+          stacked={cardStacked}
+          colors={{ ink, sub, strip, line, accent }}
+        />
+      </div>
+    );
   } else if (showingCard) {
     cardNode = (
       <div
         key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`}
-        style={{ ...card, animation: "cscCardIn 420ms ease-out" }}
+        style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
       >
-        <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
+        <style>{CARD_KEYFRAMES}</style>
         {renderCard({
           scene: scene as SceneKind,
           state: shownState,
@@ -1434,13 +1560,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     <div style={{ display: "flex", flexDirection: barOnTop ? "column-reverse" : "column" }}>
       {cardNode && !tv && overlayCard()}
       {showingMoment && currentMoment && (
-        <MomentView
-          key={currentMoment.id}
-          moment={currentMoment.moment}
-          squads={squads}
-          stacked={stacked}
-          colors={{ ink, sub, panel, strip, line, accent }}
-        />
+        <div style={{ width: stacked ? "100%" : "72%", alignSelf: "center" }}>
+          <MomentView
+            key={currentMoment.id}
+            moment={currentMoment.moment}
+            squads={squads}
+            stacked={stacked}
+            colors={{ ink, sub, panel, strip, line, accent }}
+          />
+        </div>
       )}
       <div ref={barOnlyRef}>{bar}</div>
     </div>
@@ -1498,18 +1626,46 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     ), cardNode);
   }
 
-  const ROW = 84;
+  const ROW = 76;
   return frame(withMoment(
-    <div style={card}>
+    <>
+      {/* Tournament name on a small tab above the strip. */}
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <span
+          style={{
+            ...cell,
+            maxWidth: "40%",
+            boxSizing: "border-box",
+            height: 25,
+            lineHeight: "25px",
+            padding: "0 20px 0 30px",
+            fontSize: 14,
+            fontWeight: 900,
+            letterSpacing: "0.05em",
+            background: dark ? "rgba(8,24,19,0.95)" : "rgba(255,255,255,0.96)",
+            color: goldInk,
+            clipPath: "polygon(16px 0, 100% 0, 100% 100%, 0 100%)",
+          }}
+        >
+          {tournamentName || "cricket-score-counter.com"}
+        </span>
+      </div>
+    <div style={{ ...card, borderRadius: flush ? 0 : 6 }}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
         {teamBlock(240, ROW)}
-        {scoreBlock(350, ROW)}
+        {scoreBlock(322, ROW)}
         {opts.players && (
           <>
             {divider}
-            {battersBlock(300)}
+            {battersBlock(330)}
+          </>
+        )}
+        {divider}
+        {infoBlock}
+        {opts.players && (
+          <>
             {divider}
-            {bowlerBlock(220)}
+            {bowlerBlock(215)}
           </>
         )}
         {opts.balls && (
@@ -1519,8 +1675,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           </>
         )}
       </div>
-      {statusStrip}
-    </div>,
+    </div>
+    </>,
   ), cardNode);
 };
 
@@ -1574,16 +1730,25 @@ const SAMPLE_STATE: ScoreState = {
   },
 };
 
+/** Long names on the bar, as TV shows them: "Rajanikant Kanani" → "R. Kanani". */
+const barName = (name: string): string => {
+  const words = name.trim().split(/\s+/);
+  return name.length > 13 && words.length > 1 ? `${words[0][0]}. ${words.slice(1).join(" ")}` : name;
+};
+
 // Design widths in px, before scaling (see `scale` above).
-const WIDE_W = 1394;
+const WIDE_W = 1600;
+/** Cards and stats wipe up into place, like broadcast graphics. */
+const CARD_KEYFRAMES =
+  "@keyframes cscCardIn{from{opacity:0;transform:translateY(22px);clip-path:inset(100% -40px -40px -40px)}to{opacity:1;transform:none;clip-path:inset(-40px)}}";
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
 /** TV view: smallest widths (screen px) of the bar and a card, room permitting. */
 const TV_BAR_MIN_W = 760;
 const TV_CARD_MIN_W = 620;
 const CARD_W = 1120;
-/** Stream overlay: cards are ~46% of the frame wide, a little above the bar. */
-const OVERLAY_CARD_SCALE = 0.79;
+/** Stream overlay: cards are about half the frame wide, a little above the bar. */
+const OVERLAY_CARD_SCALE = 0.72;
 const CARD_GAP = 14;
 const STACKED_W = 760;
 
@@ -1726,24 +1891,13 @@ function renderCard({
   const inlineNotes = compact && !stacked;
 
   const header = (title: string, right?: string) => (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 16,
-        height: compact ? 48 : 58,
-        padding: `0 ${pad}px`,
-        background: accent,
-        color: "#fff",
-      }}
-    >
-      <span style={{ ...cell, flex: 1, fontSize: 24, fontWeight: 900, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-        {title}
-      </span>
-      <span style={{ ...cell, flex: "none", maxWidth: "45%", fontSize: 17, fontWeight: 700, opacity: 0.9 }}>
-        {right ?? (tournamentName || "cricket-score-counter.com")}
-      </span>
-    </div>
+    <CardHeader
+      title={title}
+      right={right ?? (tournamentName || "cricket-score-counter.com")}
+      background={accent}
+      pad={pad}
+      height={compact ? 48 : 58}
+    />
   );
   const footer = (text: string, strong = false) =>
     text ? (
@@ -2061,40 +2215,6 @@ function renderCard({
     );
   }
 
-  // --- Partnership --------------------------------------------------------
-  const stand = current.partnerships[current.partnerships.length - 1];
-  const fow = current.fallOfWickets.slice(-4);
-  const share = (runs: number) => (stand && stand.runs > 0 ? `${(runs / stand.runs) * 100}%` : "0%");
-  return (
-    <>
-      {header(`${cardBatting} · Partnership`)}
-      <div style={{ padding: `18px ${pad}px 16px` }}>
-        {stand ? (
-          <>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 14 }}>
-              <span style={{ fontSize: 52, fontWeight: 900 }}>{stand.runs}</span>
-              <span style={{ fontSize: 22, fontWeight: 700, color: sub }}>{`(${stand.balls} balls)`}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 20, marginTop: 8, fontSize: 21, fontWeight: 800 }}>
-              <span style={cell}>{`${stand.batter1} ${stand.batter1Runs} (${stand.batter1Balls})`}</span>
-              <span style={{ ...cell, textAlign: "right" }}>{`${stand.batter2} ${stand.batter2Runs} (${stand.batter2Balls})`}</span>
-            </div>
-            <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", marginTop: 10, background: strip }}>
-              <span style={{ width: share(stand.batter1Runs), background: "#43cea2" }} />
-              <span style={{ width: share(stand.extras), background: "#f0b429" }} />
-              <span style={{ width: share(stand.batter2Runs), background: "#185a9d" }} />
-            </div>
-            <div style={{ marginTop: 6, fontSize: 16, fontWeight: 700, color: sub, textAlign: "center" }}>{`Extras ${stand.extras}`}</div>
-          </>
-        ) : (
-          <div style={{ fontSize: 22, fontWeight: 700, color: sub, textAlign: "center" }}>No partnership yet</div>
-        )}
-      </div>
-      {footer(
-        fow.length
-          ? `Fall of wickets: ${fow.map((f) => `${f.wicket}-${f.score} (${f.batter}, ${f.overs})`).join(" · ")}`
-          : `${cardBatting} ${total(current)} (${oversLabel(current.legalBalls)} ov)`,
-      )}
-    </>
-  );
+  // Everything else is in MatchCards.
+  return null;
 }

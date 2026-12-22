@@ -54,6 +54,9 @@ import com.pedro.encoder.input.sources.video.Camera2Source;
 import com.pedro.library.generic.GenericStream;
 import com.pedro.library.util.BitrateAdapter;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.Locale;
 
 /**
@@ -81,9 +84,9 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     private static final int PERMISSIONS_REQUEST = 41;
     private static final String[] PERMISSIONS = { Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO };
 
-    private static final int GOLD = 0xFFD9B45A;
     private static final int GREEN = 0xE60F2E25;
     private static final int RED = 0xFFD32F2F;
+    private static final int ORANGE = 0xF2B45309;
 
     private enum State { IDLE, CONNECTING, LIVE, RECONNECTING }
 
@@ -98,6 +101,8 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     private WebView web;
     private TextView status;
     private TextView notice;
+    /** Is the score coming through from the phone that is scoring? */
+    private TextView scoreStatus;
     private Button liveButton;
     private Button muteButton;
 
@@ -251,6 +256,9 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         top.addView(button("‹ Back", GREEN, v -> confirmLeave()));
         status = label();
         top.addView(status, spaced());
+        scoreStatus = label();
+        scoreStatus.setText("Score: connecting…");
+        top.addView(scoreStatus, spaced());
         FrameLayout.LayoutParams topParams = wrap(Gravity.TOP | Gravity.START);
         root.addView(top, topParams);
 
@@ -271,7 +279,10 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
 
         notice = label();
         notice.setVisibility(View.GONE);
-        root.addView(notice, wrap(Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        // Below the buttons in the top row.
+        FrameLayout.LayoutParams noticeParams = wrap(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        noticeParams.topMargin = dp(68);
+        root.addView(notice, noticeParams);
 
         setContentView(root);
         render();
@@ -379,6 +390,54 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             main.postDelayed(this, 1000);
         }
     };
+
+    /** Every few seconds: ask the overlay page how the score is doing. */
+    private final Runnable checkScore = new Runnable() {
+        @Override
+        public void run() {
+            // Another screen of the app (or an ad in it) can pause the timers
+            // of every web page in the app, which would freeze the score.
+            web.resumeTimers();
+            web.evaluateJavascript("window.__cscOverlay||null", LiveStreamActivity.this::showScoreStatus);
+            main.postDelayed(this, 3000);
+        }
+    };
+
+    private void showScoreStatus(String json) {
+        String text = "Score: connecting…";
+        boolean good = false;
+        try {
+            if (!overlayFailed && json != null && !"null".equals(json)) {
+                JSONObject info = new JSONObject(json);
+                String line = info.optString("score") + " (" + info.optString("overs") + ")";
+                if (!info.optBoolean("valid", true)) {
+                    text = "Link expired: scan the QR code again";
+                } else {
+                    switch (info.optString("status")) {
+                        case "live":
+                            text = "Score live: " + line;
+                            good = true;
+                            break;
+                        case "scorer_offline":
+                            text = "Scoring phone is offline";
+                            break;
+                        case "ended":
+                            text = "Match ended";
+                            break;
+                        case "not_found":
+                            text = "Nobody is scoring this match now";
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+        } catch (JSONException e) {
+            // Keep "connecting".
+        }
+        scoreStatus.setText(text);
+        scoreStatus.setBackground(pill(good ? GREEN : ORANGE));
+    }
 
     private void setState(State next) {
         state = next;
@@ -597,6 +656,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         started = true;
         web.onResume();
         main.post(clock);
+        main.post(checkScore);
         startCamera();
     }
 
@@ -605,6 +665,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         super.onStop();
         started = false;
         main.removeCallbacks(clock);
+        main.removeCallbacks(checkScore);
         if (web == null) return;
         stopCamera();
         web.onPause();

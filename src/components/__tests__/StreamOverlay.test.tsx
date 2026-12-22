@@ -755,3 +755,14 @@ describe("TV view", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/join-game/ABC123", { replace: true });
   });
 });
+
+test("rain: the revised target and the method show on the bar and in the result", () => {
+  render(<StreamOverlay />);
+  const rain: ScoreState["rain"] = { method: "dls", firstRuns: 180, firstBalls: 120, cuts: [{ innings: 2, before: 120, after: 108, bowled: 60, wickets: 1, events: 60 }] };
+  const chase = { ...live, targetScore: 160, score: 130, totalBalls: 108, currentOver: 15, currentBallOfOver: 2, recentEventsByTeams: {}, rain };
+  push(chase);
+  expect(screen.getByText("Need 30 off 16")).toBeInTheDocument();
+  push({ ...chase, winningTeam: "No result" });
+  expect(screen.getAllByText("No result").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/No result won/)).not.toBeInTheDocument();
+});

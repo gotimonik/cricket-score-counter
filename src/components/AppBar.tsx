@@ -1,47 +1,39 @@
-import * as React from "react";
-import AppBarMUI from "@mui/material/AppBar";
-import Box from "@mui/material/Box";
-import Toolbar from "@mui/material/Toolbar";
 import {
-  HistoryRounded,
-  LiveTvRounded,
-  ShareRounded,
-  PhonelinkRounded,
-  MoreVert,
-  Home as HomeIcon,
+  BadgeRounded,
+  CampaignRounded,
   ContentCopy,
-  SportsScore,
-  GroupsRounded,
-  RestartAlt,
-  Leaderboard,
-  Settings,
-  TimerRounded,
-  TrackChangesRounded,
   // SportsCricket,
   // FiberManualRecord,
   DownloadRounded,
+  EmojiEventsRounded,
+  GroupsRounded,
+  HistoryRounded,
+  Home as HomeIcon,
+  InsightsRounded,
+  JoinInner,
+  KeyboardArrowDownRounded,
+  Leaderboard,
+  LiveTvRounded,
   LoginRounded,
   LogoutRounded,
-  SaveRounded,
-  SportsCricketRounded,
-  JoinInner,
   ManageAccountsRounded,
-  InsightsRounded,
-  CampaignRounded,
-  StorageRounded,
   MenuBookRounded,
-  TravelExploreRounded,
-  SwapVertRounded,
+  MoreVert,
+  PhonelinkRounded,
+  RestartAlt,
+  SaveRounded,
+  Settings,
+  ShareRounded,
   SportsBaseballRounded,
-  EmojiEventsRounded,
-  BadgeRounded,
-  KeyboardArrowDownRounded,
+  SportsCricketRounded,
+  SportsScore,
+  StorageRounded,
+  SwapVertRounded,
+  ThunderstormRounded,
+  TimerRounded,
+  TrackChangesRounded,
+  TravelExploreRounded,
 } from "@mui/icons-material";
-import Tooltip from "@mui/material/Tooltip";
-import Snackbar from "@mui/material/Snackbar";
-import IconButton from "@mui/material/IconButton";
-import Menu from "@mui/material/Menu";
-import MenuItem from "@mui/material/MenuItem";
 import {
   Avatar,
   Button,
@@ -53,14 +45,23 @@ import {
   ListSubheader,
   Typography,
 } from "@mui/material";
-import { useLocation, useNavigate } from "react-router-dom";
-import ConfirmDialog from "./ConfirmDialog";
+import AppBarMUI from "@mui/material/AppBar";
+import Box from "@mui/material/Box";
+import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Snackbar from "@mui/material/Snackbar";
+import Toolbar from "@mui/material/Toolbar";
+import Tooltip from "@mui/material/Tooltip";
+import * as React from "react";
 import { useTranslation } from "react-i18next";
-import AppLogo from "./AppLogo";
+import { useLocation, useNavigate } from "react-router-dom";
 import AuthService from "../services/AuthService";
-import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
-import NotificationBell from "./player/NotificationBell";
 import { BOARD } from "../utils/brand";
+import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
+import AppLogo from "./AppLogo";
+import ConfirmDialog from "./ConfirmDialog";
+import NotificationBell from "./player/NotificationBell";
 
 // App-bar menus open downward from the bar. MUI caps their height against the
 // whole window, so the bottom items (Account Settings, Logout) ended up under
@@ -169,6 +170,7 @@ export default function AppBar({
   onSaveMatch,
   onEndInning,
   onChangeOvers,
+  onRain,
   onChangeBatters,
   onChangeBowler,
   shotTracking = false,
@@ -193,6 +195,8 @@ export default function AppBar({
   onEndInning?: () => void;
   /** Only passed while the first innings is in progress. */
   onChangeOvers?: () => void;
+  /** Rain: shorten the match or set a revised target. */
+  onRain?: () => void;
   /** In-game: fix who is on strike / which batters are in. */
   onChangeBatters?: () => void;
   /** In-game: change the bowler (wrong pick, or can't finish the over). */
@@ -1014,6 +1018,17 @@ export default function AppBar({
                       <TimerRounded sx={{ mr: 1 }} /> {t("Change Overs")}
                     </MenuItem>
                   )}
+                  {onRain && (
+                    <MenuItem
+                      data-ga-click="rain_menu"
+                      onClick={() => {
+                        handleMenuClose();
+                        onRain();
+                      }}
+                    >
+                      <ThunderstormRounded sx={{ mr: 1 }} /> {t("Rain: overs and target")}
+                    </MenuItem>
+                  )}
                   {onToggleShotTracking && (
                     <MenuItem
                       data-ga-click={shotTracking ? "shot_tracking_off_menu" : "shot_tracking_on_menu"}
@@ -1358,6 +1373,18 @@ export default function AppBar({
                       onClick={onChangeOvers}
                     >
                       <TimerRounded fontSize="large" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {onRain && (
+                  <Tooltip title={t("Rain: overs and target")}>
+                    <IconButton
+                      data-ga-click="rain"
+                      aria-label="rain"
+                      sx={{ color: "white" }}
+                      onClick={onRain}
+                    >
+                      <ThunderstormRounded fontSize="large" />
                     </IconButton>
                   </Tooltip>
                 )}

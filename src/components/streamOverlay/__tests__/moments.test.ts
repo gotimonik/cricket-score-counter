@@ -224,3 +224,17 @@ describe("more occasions", () => {
     );
   });
 });
+
+test("a revised target in the middle of the chase gets its own card, once", () => {
+  const balls = Array.from({ length: 6 }, () => ev("run", 1));
+  const chase = (extra: Partial<ScoreState>): ScoreState => {
+    const s = st(balls);
+    return { ...s, teams: ["Lions", "Tigers"], targetScore: 121, ...extra };
+  };
+  const rain: ScoreState["rain"] = { method: "dls", firstRuns: 120, firstBalls: 120, cuts: [{ innings: 2, before: 120, after: 60, bowled: 6, wickets: 0, events: 6 }] };
+  const cut = chase({ targetScore: 80, totalBalls: 60, rain });
+  expect(detectMoments(chase({}), cut)).toEqual([
+    { kind: "milestone", title: "Revised target 80", name: "Tigers", detail: "Need 74 from 54 balls (DLS method)" },
+  ]);
+  expect(detectMoments(cut, cut)).toEqual([]);
+});

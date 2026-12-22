@@ -10,6 +10,7 @@ import { Box, IconButton, Stack } from "@mui/material";
 import { CloseRounded, HomeRounded, IosShareRounded, TableChartRounded } from "@mui/icons-material";
 import { goldButtonSx, ghostButtonSx } from "../components/ui/Pavilion";
 import { useTranslation } from "react-i18next";
+import { NO_RESULT } from "../utils/rain";
 import ModalInfoButton from "../components/ModalInfoButton";
 
 export default function MatchWinnerModal({
@@ -17,6 +18,7 @@ export default function MatchWinnerModal({
   teamName,
   resultText,
   playerOfTheMatch,
+  endsHere = false,
   handleSubmit,
   onClose,
   onViewScorecard,
@@ -28,6 +30,8 @@ export default function MatchWinnerModal({
   resultText?: string;
   /** Automatic pick from MVP points (matches scored with players). */
   playerOfTheMatch?: { name: string; team: string; summary: string; points: number } | null;
+  /** Level or without a result because of rain: no super over follows. */
+  endsHere?: boolean;
   handleSubmit?: () => void | Promise<void>;
   /** Viewers (not the scorer) can dismiss the result and move on. */
   onClose?: () => void;
@@ -47,6 +51,9 @@ export default function MatchWinnerModal({
       setIsSubmitting(false);
     }
   };
+  // Nobody won, and nothing follows.
+  const plainEnd = teamName === NO_RESULT || (endsHere && teamName === "Tied");
+  const superOverNext = teamName === "Tied" && !plainEnd;
   return (
     <Dialog
       open={open}
@@ -73,7 +80,7 @@ export default function MatchWinnerModal({
           fontWeight: 800,
           fontSize: "calc(26px * var(--app-font-scale, 1))",
           color:
-            teamName !== "Tied" ? "var(--app-accent-text, #185a9d)" : "#e53935",
+            !superOverNext ? "var(--app-accent-text, #185a9d)" : "#e53935",
           textAlign: "center",
           pb: 1,
           letterSpacing: 1,
@@ -109,7 +116,14 @@ export default function MatchWinnerModal({
           )}
           iconSx={{ position: "absolute", right: 8, top: 8 }}
         />
-        {teamName !== "Tied" ? (
+        {plainEnd ? (
+          <>
+            <span role="img" aria-label="rain" style={{ fontSize: "calc(32px * var(--app-font-scale, 1))" }}>
+              🌧️
+            </span>
+            {resultText || teamName}
+          </>
+        ) : !superOverNext ? (
           <>
             <span
               role="img"
@@ -213,7 +227,7 @@ export default function MatchWinnerModal({
           sx={{
             fontWeight: 500,
             color:
-              teamName !== "Tied"
+              !superOverNext
                 ? "var(--app-accent-text, #185a9d)"
                 : "#e53935",
             mb: 1,
@@ -221,7 +235,11 @@ export default function MatchWinnerModal({
             fontSize: "calc(18px * var(--app-font-scale, 1))",
           }}
         >
-          {teamName !== "Tied"
+          {plainEnd
+            ? teamName === NO_RESULT
+              ? t("Rain ended the match. The scores are kept.")
+              : t("Rain ended the match with the scores level.")
+            : !superOverNext
             ? `${teamName} ${t("has clinched victory! Celebrate the win and share the result.", { teamName })}`
             : t(
                 "Both teams are tied. Get ready for a thrilling super over to decide the champion!",
@@ -274,7 +292,7 @@ export default function MatchWinnerModal({
             onClick={handleFinishClick}
             disabled={isSubmitting}
             variant="contained"
-            color={teamName !== "Tied" ? "primary" : "error"}
+            color={!superOverNext ? "primary" : "error"}
             startIcon={
               isSubmitting ? (
                 <AppSpinner size={18} color="inherit" />
@@ -287,7 +305,7 @@ export default function MatchWinnerModal({
               py: 1,
               fontSize: "calc(16px * var(--app-font-scale, 1))",
               background:
-                teamName !== "Tied"
+                !superOverNext
                   ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
                   : "linear-gradient(90deg, #e53935 0%, var(--app-accent-end, #185a9d) 100%)",
               color: "#fff",
@@ -296,14 +314,14 @@ export default function MatchWinnerModal({
               transition: "all 0.2s",
               "&:hover": {
                 background:
-                  teamName !== "Tied"
+                  !superOverNext
                     ? "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)"
                     : "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, #e53935 100%)",
                 color: "#fff",
               },
               "&.Mui-disabled": {
                 background:
-                  teamName !== "Tied"
+                  !superOverNext
                     ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
                     : "linear-gradient(90deg, #e53935 0%, var(--app-accent-end, #185a9d) 100%)",
                 color: "#fff",
@@ -311,7 +329,7 @@ export default function MatchWinnerModal({
               },
             }}
           >
-            {teamName !== "Tied" ? t("Finish Game") : t("Start Super Over")}
+            {!superOverNext ? t("Finish Game") : t("Start Super Over")}
           </Button>
         </DialogActions>
       )}

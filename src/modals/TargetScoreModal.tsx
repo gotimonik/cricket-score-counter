@@ -13,6 +13,9 @@ interface TargetScoreModalProps {
   open: boolean;
   targetScore: number;
   teamName?: string;
+  /** Rain: how the target was revised. */
+  note?: string;
+  onRain?: () => void;
   handleSubmit?: () => void;
 }
 
@@ -20,6 +23,8 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
   open,
   targetScore,
   teamName,
+  note,
+  onRain,
   handleSubmit,
 }) => {
   const { t } = useTranslation();
@@ -81,6 +86,11 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
               {teamName} {t("needs")} {targetScore} {t("runs to win")}
             </Box>
           )}
+          {note && (
+            <Box sx={{ mt: 0.75, fontWeight: 700, fontSize: "calc(15px * var(--app-font-scale, 1))", color: "var(--app-accent-text, #185a9d)" }}>
+              {note}
+            </Box>
+          )}
         </Box>
         <DialogContentText
           sx={{
@@ -94,7 +104,17 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
         </DialogContentText>
       </DialogContent>
       {handleSubmit && (
-        <DialogActions sx={{ justifyContent: "center", pb: 2 }}>
+        <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1, pb: 2 }}>
+          {onRain && (
+            <Button
+              data-ga-click="rain_at_break"
+              onClick={onRain}
+              variant="outlined"
+              sx={{ fontWeight: 800, borderRadius: 2, px: 2, py: 1, background: "#fff", color: "var(--app-accent-text, #185a9d)" }}
+            >
+              {t("Rain: overs and target")}
+            </Button>
+          )}
           <Button
             data-ga-click="begin_chase"
             onClick={handleSubmit}

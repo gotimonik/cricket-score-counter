@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import AdSenseBanner from "./AdSenseBanner";
+import { revisedTargetText } from "../utils/rain";
 import { formatInningsOvers, getCompletedMatches } from "../utils/completedMatches";
 import PageTitleWithBack from "./PageTitleWithBack";
 import AuthService from "../services/AuthService";
@@ -518,6 +519,11 @@ const MatchHistoryPage: React.FC = () => {
                           }}
                         />
                       </Box>
+                      {match.snapshot && revisedTargetText(match.snapshot) && (
+                        <Typography sx={{ mt: 0.8, color: "var(--app-accent-text, #185a9d)", fontWeight: 700, fontSize: "calc(13px * var(--app-font-scale, 1))" }}>
+                          {revisedTargetText(match.snapshot)}
+                        </Typography>
+                      )}
 
                       <Stack
                         direction={{ xs: "column", sm: "row" }}

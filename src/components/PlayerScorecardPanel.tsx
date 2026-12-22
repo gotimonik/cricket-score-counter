@@ -30,6 +30,8 @@ import SlideTabs from "./ui/SlideTabs";
 interface PlayerScorecardPanelProps {
   teams: string[];
   targetScore: number;
+  /** Rain: "Revised target 120 from 12 overs (DLS method)". */
+  targetNote?: string;
   matchLengthMode?: MatchLengthMode;
   playerRosterByTeam: PlayerRosterByTeam;
   playerScorecardByTeam: { [team: string]: PlayerScorecard };
@@ -138,6 +140,7 @@ const primaryButtonSx = {
 const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
   teams,
   targetScore,
+  targetNote,
   matchLengthMode,
   playerRosterByTeam,
   playerScorecardByTeam,
@@ -854,6 +857,14 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
             ) : null}
           </SlideTabs>
         </Box>
+      )}
+
+      {!preferencesOnly && targetNote && (
+        <Typography
+          sx={{ mb: 0.8, fontWeight: 800, color: "var(--app-accent-text, #185a9d)", fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}
+        >
+          {targetNote}
+        </Typography>
       )}
 
       {!preferencesOnly && renderInningScorecard(selectedInning)}

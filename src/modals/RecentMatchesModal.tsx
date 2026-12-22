@@ -18,6 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { revisedTargetText } from "../utils/rain";
 import { CompletedMatchRecord, formatInningsOvers } from "../utils/completedMatches";
 
 interface RecentMatchesModalProps {
@@ -208,6 +209,11 @@ const RecentMatchesModal: React.FC<RecentMatchesModalProps> = ({
                       }}
                     />
                   </Box>
+                  {match.snapshot && revisedTargetText(match.snapshot) && (
+                    <Typography sx={{ mt: 0.8, color: "var(--app-accent-text, #185a9d)", fontWeight: 700, fontSize: "calc(13px * var(--app-font-scale, 1))" }}>
+                      {revisedTargetText(match.snapshot)}
+                    </Typography>
+                  )}
 
                   <Stack
                     direction={{ xs: "column", sm: "row" }}

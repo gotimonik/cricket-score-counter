@@ -1,3 +1,4 @@
+import { methodSuffix, revisedTargetText } from "../../utils/rain";
 import type React from "react";
 import type { ScoreState } from "../../types/cricket";
 import { getBallsPerOver, type BallEvent } from "../../types/cricket";
@@ -212,7 +213,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
     const H = stacked ? 380 : 330;
     const left = 46;
     const bottom = 34;
-    const planned = Math.ceil((state.totalBalls || (state.targetOvers || 0) * bpo) / bpo);
+    const planned = Math.ceil((Math.max(state.totalBalls || 0, state.rain?.firstBalls || 0) || (state.targetOvers || 0) * bpo) / bpo);
     const count = Math.max(planned && planned <= 50 ? planned : 0, ...both.map((i) => i.overs.length), 1);
     const plotW = W - left - 8;
     const plotH = H - bottom - 12;
@@ -298,7 +299,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
           </svg>
         </>
       ),
-      `Red dots: wickets${kind === "worm" && chasing && !state.winningTeam ? ` · Dashed line: target ${state.targetScore}` : ""}`,
+      `Red dots: wickets${kind === "worm" && chasing && !state.winningTeam ? ` · Dashed line: target ${state.targetScore}${methodSuffix(state)}` : ""}`,
     );
   }
 
@@ -422,7 +423,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
             box("Current rate", crr.toFixed(2)),
           ]}
         </div>,
-        `Target ${state.targetScore} · ${team2} ${state.score ?? 0}/${state.wickets ?? 0} (${overs(bowled)} ov)`,
+        `${revisedTargetText(state) || `Target ${state.targetScore}`} · ${team2} ${state.score ?? 0}/${state.wickets ?? 0} (${overs(bowled)} ov)`,
       );
     }
     // Projections: at the current rate, and a few whole-number rates above it.

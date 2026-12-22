@@ -17,6 +17,7 @@ import {
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
@@ -988,14 +989,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       statusLine = "";
     }
     if (!statusLine)
-      statusLine = winningTeam === "Tied" ? "Match tied" : `${winningTeam} won`;
+      statusLine = winningTeam === "Tied" ? "Match tied" : hasWinner(winningTeam) ? `${winningTeam} won` : winningTeam;
   } else if (targetScore) {
     const need = Math.max(targetScore - score, 0);
     const left = Math.max(inningsBalls - ballsBowled, 0);
     const rrr = left > 0 ? ((need * ballsPerOver) / left).toFixed(2) : "-";
     statusLine = inningsBalls
       ? `${battingTeam} need ${need} run${need === 1 ? "" : "s"} from ${left} ball${left === 1 ? "" : "s"} · RRR ${rrr}`
-      : `Target ${targetScore}`;
+      : `Target ${targetScore}${methodSuffix(shownState)}`;
     if (inningsBalls) {
       chaseLine = `Need ${need} off ${left}`;
       chaseRates = `RRR ${rrr}${ballsBowled ? ` · CRR ${((score * ballsPerOver) / ballsBowled).toFixed(2)}` : ""}`;
@@ -1298,6 +1299,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const extraStats: string[] = [];
   if (!winningTeam && liveInn.legalBalls > 0) {
     const crr = (score * ballsPerOver) / ballsBowled;
+    if (isRevisedTarget(shownState)) extraStats.push(`Target ${targetScore}${methodSuffix(shownState)}`);
     // Wide chases show both rates already.
     if (targetScore) {
       if (stacked || !inningsBalls) extraStats.push(`CRR ${crr.toFixed(2)}`);
@@ -2134,7 +2136,7 @@ function renderCard({
     if (scene === "break") {
       foot = `${team2} need ${state.targetScore} run${state.targetScore === 1 ? "" : "s"} to win${
         inningsBalls ? ` from ${inningsBalls} balls` : ""
-      }`;
+      }${methodSuffix(state)}`;
     }
     const title = scene === "break" ? "Innings break" : scene === "result" ? "Result" : "Match summary";
     return (

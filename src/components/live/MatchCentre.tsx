@@ -35,6 +35,8 @@ interface MatchCentreProps {
   targetScore?: number;
   /** Legal balls per innings (0 when the length isn't fixed). */
   totalBalls: number;
+  /** Rain: the first innings' own length, when the chase is shorter. */
+  firstInningsBalls?: number;
   ballsPerOver: number;
   playerRosterByTeam?: Record<string, string[] | undefined>;
   /** Match decided: the win bar shows the result instead of a live chance. */
@@ -599,6 +601,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   recentEventsByTeams,
   targetScore = 0,
   totalBalls,
+  firstInningsBalls = totalBalls,
   ballsPerOver,
   playerRosterByTeam,
   winningTeam,
@@ -674,7 +677,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
         team: team1,
         opponent: team2,
         overs: overs1,
-        inningsBalls: totalBalls,
+        inningsBalls: firstInningsBalls,
         ballsPerOver,
         target: 0,
       });
@@ -731,6 +734,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
     overs1,
     overs2,
     totalBalls,
+    firstInningsBalls,
     ballsPerOver,
     chaseOn,
     target,
@@ -825,7 +829,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   if (!has1) return null;
 
   const maxOver = Math.max(
-    totalBalls > 0 ? Math.ceil(totalBalls / ballsPerOver) : 0,
+    totalBalls > 0 ? Math.ceil(Math.max(totalBalls, firstInningsBalls) / ballsPerOver) : 0,
     ...series.map((s) => s.points.length),
     1,
   );

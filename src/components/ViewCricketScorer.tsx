@@ -48,6 +48,8 @@ import NewPlayerPreview from "./preview/NewPlayerPreview";
 import PlayerSheet, { type PlayerSheetTarget } from "./preview/PlayerSheet";
 import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { firstInningsRuns, isRevisedTarget, revisedTargetText } from "../utils/rain";
+import { startChase } from "../utils/rainMath";
 import { useTranslation } from "react-i18next";
 import { statCardBackground } from "../utils/cardSurface";
 import {
@@ -693,6 +695,8 @@ const ViewCricketScorer: React.FC = () => {
     winningTeam,
     winnerDismissedFor,
   ]);
+  // The chase as it would start now (rain may already have changed it).
+  const nextChase = startChase({ score, totalBalls, rain: scoreState.rain }, matchLengthMode ?? "overs");
   const dismissWinner = () => setWinnerDismissedFor(winningTeam || "");
   const openScorecardTab = () => {
     setViewTab("scorecard");
@@ -709,7 +713,7 @@ const ViewCricketScorer: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isInningsBallsComplete && !remainingBalls && !targetScore) {
+    if (isInningsBallsComplete && !remainingBalls && !targetScore && !winningTeam) {
       // Target balls reached
       // Show target score modal
       onOpenTargetScoreModal();
@@ -720,6 +724,7 @@ const ViewCricketScorer: React.FC = () => {
     isInningsBallsComplete,
     remainingBalls,
     targetScore,
+    winningTeam,
     onOpenTargetScoreModal,
     onCloseTargetScoreModal,
   ]);
@@ -797,7 +802,7 @@ const ViewCricketScorer: React.FC = () => {
               live: !winningTeam,
               teams: [
                 chasing
-                  ? { name: teams[0], score: String(targetScore - 1) }
+                  ? { name: teams[0], score: String(firstInningsRuns(scoreState)) }
                   : { name: teams[0], score: `${score}/${wickets}`, overs, batting: true },
                 chasing
                   ? { name: teams[1], score: `${score}/${wickets}`, overs, batting: true }
@@ -806,7 +811,7 @@ const ViewCricketScorer: React.FC = () => {
               status: winningResultText
                 ? winningResultText
                 : chasing
-                  ? `${teams[1]} need ${Math.max(targetScore - score, 0)} runs`
+                  ? `${teams[1]} need ${Math.max(targetScore - score, 0)} runs${isRevisedTarget(scoreState) ? `. ${revisedTargetText(scoreState)}` : ""}`
                   : `Current run rate ${crr}`,
               url: `${APP_URL}/join-game/${gameId}`,
             });
@@ -921,7 +926,7 @@ const ViewCricketScorer: React.FC = () => {
               </Typography>
               <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#526274" }}>
                 {tournamentInfo.status === "completed" || scoreState.winningTeam
-                  ? [t("Final"), tournamentInfo.resultText || (scoreState.winningTeam ? `${scoreState.winningTeam} won` : tournamentInfo.winnerTeamName)]
+                  ? [t("Final"), tournamentInfo.resultText || (winningResultText || tournamentInfo.winnerTeamName)]
                       .filter(Boolean)
                       .join(" · ")
                   : showingSavedScore
@@ -992,6 +997,7 @@ const ViewCricketScorer: React.FC = () => {
             matchLengthMode={matchLengthMode}
             totalBalls={totalBalls}
             targetScore={targetScore}
+            rain={scoreState.rain}
             remainingBalls={remainingBalls}
             teamName={targetScore ? teams[1] : teams[0]}
             currentStriker={currentStrikerStats}
@@ -1183,6 +1189,7 @@ const ViewCricketScorer: React.FC = () => {
                 recentEventsByTeams={reg.recentEventsByTeams}
                 targetScore={reg.targetScore ?? 0}
                 totalBalls={regTotalBalls}
+                firstInningsBalls={reg.rain?.firstBalls}
                 ballsPerOver={regBallsPerOver}
                 playerRosterByTeam={regRoster}
                 winningTeam={phaseView.regulation ? "Tied" : winningTeam}
@@ -1198,6 +1205,7 @@ const ViewCricketScorer: React.FC = () => {
                 <PlayerScorecardPanel
                   teams={reg.teams}
                   targetScore={reg.targetScore}
+                  targetNote={revisedTargetText(reg)}
                   matchLengthMode={reg.matchLengthMode}
                   playerRosterByTeam={regRoster}
                   playerScorecardByTeam={reg.playerScorecardByTeam ?? {}}
@@ -1253,6 +1261,7 @@ const ViewCricketScorer: React.FC = () => {
             onClose={onClosePlayerScorecardModal}
             teams={teams}
             targetScore={targetScore}
+            targetNote={revisedTargetText(scoreState)}
             matchLengthMode={matchLengthMode}
             playerRosterByTeam={playerRosterByTeam}
             playerScorecardByTeam={playerScorecardByTeam}
@@ -1273,6 +1282,7 @@ const ViewCricketScorer: React.FC = () => {
             open={isOpenMatchWinnerModal}
             teamName={winningTeam}
             resultText={winningResultText}
+            endsHere={Boolean(scoreState.rain?.stopped)}
             onClose={dismissWinner}
             onViewScorecard={hasPlayerRoster ? viewFullScorecard : undefined}
             onShare={
@@ -1291,7 +1301,8 @@ const ViewCricketScorer: React.FC = () => {
           <TargetScoreModal
             open={isOpenTargetScoreModal}
             teamName={teams[1]}
-            targetScore={score + 1}
+            targetScore={nextChase.targetScore}
+            note={revisedTargetText(nextChase)}
           />
         )}
 

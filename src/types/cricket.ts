@@ -129,6 +129,35 @@ export interface SuperOverPhase {
   winningTeam: string;
 }
 
+/** How a revised target was set. DLS = Duckworth-Lewis-Stern Standard Edition. */
+export type TargetMethod = "dls" | "run-rate" | "umpires";
+
+/** Rain made an innings shorter (or ended it: `after` = `bowled`). Lengths in legal balls. */
+export interface RainCut {
+  innings: 1 | 2;
+  /** Length of the innings before and after. */
+  before: number;
+  after: number;
+  /** Where the innings was: legal balls bowled, wickets down, all deliveries logged. */
+  bowled: number;
+  wickets: number;
+  events: number;
+  /** What to go back to when the scorer takes the change back. */
+  undo?: { kept: number; targetScore?: number; method?: TargetMethod; g50?: number };
+}
+
+export interface RainState {
+  cuts: RainCut[];
+  method?: TargetMethod;
+  /** Average 50-over score, used by DLS when the chasing side gets more resources. */
+  g50?: number;
+  /** Set when the chase starts: what the first side made, and its innings length. */
+  firstRuns?: number;
+  firstBalls?: number;
+  /** Rain ended the chase: the result is by the par score (the target minus one). */
+  stopped?: boolean;
+}
+
 export interface ScoreState {
   score: number;
   targetScore: number;
@@ -163,6 +192,9 @@ export interface ScoreState {
   shotTracking?: boolean;
   /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */
   ballType?: "tennis" | "leather" | "other";
+  /** Only when rain made the match shorter. `targetScore` and `totalBalls` are
+   *  always the current ones; the first innings score is in here. */
+  rain?: RainState;
   // Present only when the regulation match (the fields above) ended tied
   // and the match was decided by one or more super overs. The base fields
   // above always stay frozen as the regulation match's own result — only

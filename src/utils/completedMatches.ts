@@ -1,4 +1,5 @@
 import type { BallEvent, MatchLengthMode, ScoreState } from "../types/cricket";
+import { methodSuffix, NO_RESULT, stoppedResult } from "./rain";
 
 export interface MatchInningSummary {
   battingTeam: string;
@@ -19,7 +20,7 @@ export interface CompletedMatchRecord {
   savedAt: string;
   teams: string[];
   winningTeam: string;
-  winType: "runs" | "wickets" | "tie" | "super-over" | "unknown";
+  winType: "runs" | "wickets" | "tie" | "super-over" | "no-result" | "unknown";
   winBy: number;
   resultText: string;
   innings: MatchInningSummary[];
@@ -124,11 +125,18 @@ const getWinningSummary = (
   const firstInnings = innings[0];
   const secondInnings = innings[1];
 
+  if (winningTeam === NO_RESULT) {
+    return { winType: "no-result", winBy: 0, resultText: "No result" };
+  }
+
+  // " (DLS method)" when rain changed the target, else "".
+  const suffix = methodSuffix(snapshot);
+
   if (!winningTeam || winningTeam === "Tied") {
     return {
       winType: "tie",
       winBy: 0,
-      resultText: "Match tied",
+      resultText: `Match tied${suffix}`,
     };
   }
 
@@ -153,6 +161,7 @@ const getWinningSummary = (
       {
         ...snapshot,
         superOvers: undefined,
+        rain: undefined,
         playerRosterByTeam:
           decidingSuperOver.playerRosterByTeam ?? snapshot.playerRosterByTeam,
       },
@@ -177,12 +186,20 @@ const getWinningSummary = (
     };
   }
 
+  // Rain ended the chase: whoever is ahead of par wins by runs.
+  if (snapshot.rain?.stopped) {
+    const { runs } = stoppedResult(snapshot.teams, secondInnings.runs, snapshot.targetScore);
+    return { winType: "runs", winBy: runs, resultText: `${winningTeam} won by ${getPlural(runs, "run", "runs")}${suffix}` };
+  }
+
   if (winningTeam === firstInnings.battingTeam) {
-    const runs = Math.max(firstInnings.runs - secondInnings.runs, 0);
+    // With a revised target the margin is how far short of par they were.
+    const toBeat = suffix ? snapshot.targetScore - 1 : firstInnings.runs;
+    const runs = Math.max(toBeat - secondInnings.runs, 0);
     return {
       winType: "runs",
       winBy: runs,
-      resultText: `${winningTeam} won by ${getPlural(runs, "run", "runs")}`,
+      resultText: `${winningTeam} won by ${getPlural(runs, "run", "runs")}${suffix}`,
     };
   }
 
@@ -196,7 +213,7 @@ const getWinningSummary = (
         wicketsRemaining,
         "wicket",
         "wickets"
-      )}`,
+      )}${suffix}`,
     };
   }
 

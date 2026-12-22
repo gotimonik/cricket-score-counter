@@ -215,6 +215,7 @@ const normalizeTeam = (teamValue: unknown): TournamentTeam => {
     logoUrl: resolveApiMediaUrl(asString(team.logoUrl ?? team.logo_url)),
     captainName: asString(team.captainName ?? team.captain_name),
     contactNumber: asString(team.contactNumber ?? team.contact_number),
+    defaultLineup: Array.isArray(team.defaultLineup) ? team.defaultLineup.map(String) : [],
     players: players.map((playerValue) => {
       const player = asRecord(playerValue);
       const nestedPlayer = asRecord(player.player);
@@ -346,6 +347,8 @@ const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
     winnerTeamId: asString(match.winnerTeamId ?? match.winner_team_id),
     winnerTeamName: asString(match.winnerTeamName ?? match.winner_team_name),
     resultText: asString(match.resultText ?? match.result_text),
+    team1Lineup: Array.isArray(match.team1Lineup) ? match.team1Lineup.map(String) : [],
+    team2Lineup: Array.isArray(match.team2Lineup) ? match.team2Lineup.map(String) : [],
     stage:
       match.stage === "semi_final" || match.stage === "final"
         ? match.stage

@@ -856,9 +856,19 @@ ins.adsbygoogle.adsense-fixed-slot {
   background: linear-gradient(180deg, #24604d 0%, #0a1f1a 100%) !important;
 }
 
+/* Not ready yet: a flat muted green with solid white text. No fading, which
+ * made the label unreadable (gold buttons also kept their dark text here). */
 .MuiDialog-paper .MuiButton-contained.Mui-disabled {
-  opacity: 0.45;
+  background: #6b8279 !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  filter: none !important;
   box-shadow: none !important;
+}
+
+.MuiDialog-paper .MuiButton-contained.Mui-disabled .MuiSvgIcon-root {
+  color: #fff !important;
 }
 
 .MuiMenu-paper,

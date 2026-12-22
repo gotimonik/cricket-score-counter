@@ -1,5 +1,7 @@
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
+import { readSponsors, type Sponsor } from "../utils/sponsors";
+import { scorerDevice } from "../utils/scorerDevice";
 import type {
   PlayerAward,
   TournamentAwardsResponse,
@@ -396,6 +398,7 @@ const normalizeTournament = (
     location: asString(tournament.location),
     mapUrl: asString(tournament.mapUrl ?? tournament.map_url),
     logoUrl: resolveApiMediaUrl(asString(tournament.logoUrl ?? tournament.logo_url)),
+    sponsors: readSponsors(tournament.sponsors),
     ballType:
       tournament.ballType === "leather" ||
       tournament.ballType === "custom" ||
@@ -458,6 +461,7 @@ const normalizeTournament = (
         ? tournament.visibility
         : "private",
     manOfTheTournament: normalizeAward(tournament.manOfTheTournament),
+    myRole: tournament.myRole === "scorer" ? "scorer" : "organizer",
     teamsCount: asNumber(tournament.teamsCount ?? tournament.teams_count, teams.length),
     teams: teams.map(normalizeTeam),
     matches: matches.map(normalizeTournamentMatch),
@@ -641,6 +645,16 @@ export const TournamentService = {
     return extractTournament(data);
   },
 
+  /** Saves the whole list, main sponsor first (new ones have no id). */
+  updateSponsors: async (id: string, sponsors: Sponsor[]): Promise<Sponsor[]> => {
+    requireLoggedIn();
+    const data = await AuthService.request<{ sponsors: unknown }>(
+      `/tournaments/${encodeURIComponent(id)}/sponsors`,
+      { method: "PUT", body: JSON.stringify({ sponsors }) },
+    );
+    return readSponsors(data.sponsors);
+  },
+
   deleteTournament: async (id: string) => {
     requireLoggedIn();
 
@@ -812,7 +826,7 @@ export const TournamentService = {
       )}/matches/${encodeURIComponent(matchId)}/complete`,
       {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, scorerDevice: scorerDevice() }),
       },
     );
     return extractMatch(data);

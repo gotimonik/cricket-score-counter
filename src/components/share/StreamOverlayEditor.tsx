@@ -23,6 +23,7 @@ import {
   parseOverlayBg,
   type OverlayOptions,
 } from "../../utils/streamOverlay";
+import StreamThemePicker from "./StreamThemePicker";
 
 /**
  * "Adjust position & size" for the live-stream overlay.
@@ -50,7 +51,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; light: boolean; players: boolean; balls: boolean; anim?: boolean; bg?: string },
+  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; bg?: string },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -60,10 +61,11 @@ export const buildOverlayUrl = (
   url.searchParams.set("x", String(round(s.x)));
   url.searchParams.set("y", String(round(s.y)));
   if (Math.abs(s.scale - 1) > 0.001) url.searchParams.set("scale", s.scale.toFixed(2).replace(/0$/, ""));
-  if (s.light) url.searchParams.set("theme", "light");
+  if (s.theme) url.searchParams.set("theme", s.theme.replace("#", ""));
   if (!s.players) url.searchParams.set("players", "0");
   if (!s.balls) url.searchParams.set("balls", "0");
   if (s.anim === false) url.searchParams.set("anim", "0");
+  if (s.sponsors === false) url.searchParams.set("sponsors", "0");
   const bg = overlayBgParam(s.bg ?? "");
   if (bg) url.searchParams.set("bg", bg);
   return url.toString();
@@ -83,10 +85,12 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   const [x, setX] = React.useState(50);
   const [y, setY] = React.useState(100);
   const [scale, setScale] = React.useState(1);
-  const [light, setLight] = React.useState(false);
+  // "": the link follows the theme picked while scoring.
+  const [theme, setTheme] = React.useState("");
   const [players, setPlayers] = React.useState(true);
   const [balls, setBalls] = React.useState(true);
   const [anim, setAnim] = React.useState(true);
+  const [sponsors, setSponsors] = React.useState(true);
   // CSS colour, or "transparent" (drawn over the stream's video).
   const [bg, setBg] = React.useState("transparent");
   const [customBg, setCustomBg] = React.useState("#1e3a5f");
@@ -108,8 +112,8 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   }, [overlayUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, light, players, balls, anim, bg, top: false, layout: "auto" }),
-    [x, y, scale, light, players, balls, anim, bg],
+    () => ({ x, y, scale, theme, players, balls, anim, sponsors, bg, top: false, layout: "auto" }),
+    [x, y, scale, theme, players, balls, anim, sponsors, bg],
   );
 
   const send = React.useCallback(() => {
@@ -148,7 +152,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, light, players, balls, anim, bg });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, players, balls, anim, sponsors, bg });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -290,10 +294,6 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
             />
           </Box>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-            <ToggleButtonGroup size="small" exclusive value={light ? "light" : "dark"} onChange={(_, v) => v && setLight(v === "light")}>
-              <ToggleButton value="dark" sx={toggleSx}>{t("Dark")}</ToggleButton>
-              <ToggleButton value="light" sx={toggleSx}>{t("Light")}</ToggleButton>
-            </ToggleButtonGroup>
             <ToggleButton size="small" value="players" selected={players} onChange={() => setPlayers((v) => !v)} sx={toggleSx}>
               {t("Players")}
             </ToggleButton>
@@ -303,7 +303,18 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
             <ToggleButton size="small" value="anim" selected={anim} onChange={() => setAnim((v) => !v)} sx={toggleSx}>
               {t("Animations")}
             </ToggleButton>
+            {/* Only tournament matches ("T" + 6 characters) have sponsors. */}
+            {/\/overlay\/T[A-Z0-9]{6}(\?|$)/.test(overlayUrl) && (
+              <ToggleButton size="small" value="sponsors" selected={sponsors} onChange={() => setSponsors((v) => !v)} sx={toggleSx}>
+                {t("Sponsors")}
+              </ToggleButton>
+            )}
           </Box>
+        </Box>
+
+        <Box sx={{ mt: 1.5 }}>
+          <Typography sx={{ mb: 0.75, fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Theme")}</Typography>
+          <StreamThemePicker value={theme} onChange={setTheme} inheritLabel={t("Same as match")} />
         </Box>
 
         <Box sx={{ mt: 1.5 }}>
@@ -386,7 +397,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
           }}
         >
           <Typography
-            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
+            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", whiteSpace: "normal", overflowWrap: "break-word", userSelect: "all" }}
           >
             {finalUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/key=[^&]*/, "key=••••••")}
           </Typography>

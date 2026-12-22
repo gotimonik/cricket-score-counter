@@ -2,7 +2,8 @@ import type React from "react";
 import { Box, Typography, Paper } from "@mui/material";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
 import { useTranslation } from "react-i18next";
-import { getBallsPerOver, type MatchLengthMode } from "../types/cricket";
+import { getBallsPerOver, type MatchLengthMode, type RainState } from "../types/cricket";
+import { methodSuffix } from "../utils/rain";
 import type { LivePartnership } from "./PartnershipStrip";
 import { scoreTableSx } from "./scorecard/scoreTableSx";
 import { scoreHeaderOverlay, statCardBackground, statStripBackground } from "../utils/cardSurface";
@@ -65,6 +66,8 @@ interface ScoreDisplayProps {
   matchLengthMode?: MatchLengthMode;
   totalBalls?: number;
   targetScore?: number;
+  /** Set when rain made the match shorter. */
+  rain?: RainState;
   remainingBalls?: number;
   teamName?: string;
   currentStriker?: BatterSummary;
@@ -127,6 +130,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   matchLengthMode = "overs",
   totalBalls = 0,
   targetScore = 0,
+  rain,
   remainingBalls = 0,
   teamName,
   currentStriker,
@@ -146,7 +150,10 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   const currentRunRate = ballsBowled > 0 ? score / (ballsBowled / ballsPerOver) : 0;
   const runsNeeded = Math.max(targetScore - score, 0);
   const requiredRunRate = targetScore && remainingBalls > 0 ? runsNeeded / (remainingBalls / ballsPerOver) : 0;
-  const oversText = isBallsMode ? `${ballsBowled}/${totalBalls} ${t("balls")}` : `${overs.toFixed(1)}/${targetOvers} ${t("ov")}`;
+  const oversText = isBallsMode ? `${ballsBowled}/${totalBalls} ${t("balls")}` : `${overs.toFixed(1)}/${
+        // Rain can stop an innings during an over (47.1).
+        rain && totalBalls % ballsPerOver ? `${Math.floor(totalBalls / ballsPerOver)}.${totalBalls % ballsPerOver}` : targetOvers
+      } ${t("ov")}`;
 
   const remainingText = (() => {
     // Under 5 overs to go, broadcasts switch to a plain ball count.
@@ -204,9 +211,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                     textTransform: "uppercase",
                     fontSize: { xs: "calc(12px * var(--app-font-scale, 1))", sm: "calc(13px * var(--app-font-scale, 1))" },
                     lineHeight: 1.2,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                 >
                   {teamName}
@@ -272,12 +278,15 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
             >
               {resultText ? (
                 resultText
+              ) : rain?.stopped ? (
+                `${t("Par score")} ${targetScore - 1}${methodSuffix({ targetScore, rain })}`
               ) : (
                 <>
                   {runsNeeded} {t("runs needed in")} {remainingText}
                   <Box component="span" sx={{ opacity: 0.75, fontWeight: 700 }}>
                     {" · "}
                     {t("Target")} {targetScore}
+                    {methodSuffix({ targetScore, rain })}
                   </Box>
                 </>
               )}
@@ -337,9 +346,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                               fontWeight: onStrike ? 900 : 700,
                               color: "var(--app-accent-text, #185a9d)",
                               fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
+                              whiteSpace: "normal",
+                              overflowWrap: "break-word",
                             }}
                           >
                             {b.name}
@@ -387,9 +395,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                           fontWeight: 800,
                           color: "var(--app-accent-text, #185a9d)",
                           fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          whiteSpace: "normal",
+                          overflowWrap: "break-word",
                         }}
                       >
                         {currentBowler.name}
@@ -453,7 +460,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                   ].map((b, i) => (
                     <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0, justifyContent: b.align }}>
                       <Box sx={{ width: 7, height: 7, borderRadius: "50%", background: b.color, flex: "none" }} />
-                      <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Box component="span" sx={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                         {b.name}
                       </Box>
                       <Box component="span" sx={{ flex: "none", color: "#0c3558", fontWeight: 900 }}>

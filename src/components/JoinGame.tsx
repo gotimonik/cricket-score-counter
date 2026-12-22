@@ -300,9 +300,8 @@ const JoinGame: React.FC = () => {
                     letterSpacing: 2.5,
                     color: BOARD.green,
                     fontSize: "calc(19px * var(--app-font-scale, 1))",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                 >
                   {lastGameId}

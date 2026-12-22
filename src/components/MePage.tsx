@@ -151,14 +151,14 @@ const MyTournamentsTab: React.FC<{ onNotice: (m: string) => void }> = ({ onNotic
               </Avatar>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Stack direction="row" spacing={0.75} alignItems="center">
-                  <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 17, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 17, lineHeight: 1.2, whiteSpace: "normal", overflowWrap: "break-word" }}>
                     {t.name}
                   </Typography>
                   <Box component="span" sx={{ flex: "none", px: 0.8, py: 0.1, borderRadius: 99, fontSize: 11.5, fontWeight: 800, color: status.fg, background: status.bg }}>
                     {status.label}
                   </Box>
                 </Stack>
-                <Typography sx={{ color: "#6b7785", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Typography sx={{ color: "#6b7785", fontSize: 13, fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>
                   {titleCase(t.teamName)}
                   {t.organizerName ? `, organised by ${t.organizerName}` : ""}
                 </Typography>
@@ -215,11 +215,11 @@ const MyTournamentsTab: React.FC<{ onNotice: (m: string) => void }> = ({ onNotic
                         {badge.text}
                       </Box>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontSize: 14.5, fontWeight: 700, color: "#223140", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <Typography sx={{ fontSize: 14.5, fontWeight: 700, color: "#223140", whiteSpace: "normal", overflowWrap: "break-word" }}>
                           vs {titleCase(m.opponent)}
                         </Typography>
                         {m.status === "completed" && m.resultText && (
-                          <Typography sx={{ fontSize: 12.5, color: "#6b7785", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <Typography sx={{ fontSize: 12.5, color: "#6b7785", fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>
                             {m.resultText}
                           </Typography>
                         )}
@@ -334,7 +334,7 @@ const FindRecordsTab: React.FC<{ me: MyPlayer; onNotice: (m: string) => void }> 
         <TextField
           fullWidth
           size="small"
-          placeholder="Search by the name organizers used for you"
+          placeholder="Name organizers used for you"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment> }}

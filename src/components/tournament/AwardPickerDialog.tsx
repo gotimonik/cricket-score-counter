@@ -151,10 +151,10 @@ export default function AwardPickerDialog({
                   >
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15 }} noWrap>
+                        <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15 }}>
                           {c.name}
                         </Typography>
-                        <Typography sx={{ color: "#55665f", fontWeight: 650, fontSize: 12.5 }} noWrap>
+                        <Typography sx={{ color: "#55665f", fontWeight: 650, fontSize: 12.5 }}>
                           {c.teamName}
                           {c.summary ? ` · ${c.summary}` : ""}
                         </Typography>

@@ -123,7 +123,7 @@ const PartnershipStrip: React.FC<{ partnership: LivePartnership }> = ({ partners
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
           <Box sx={{ width: 8, height: 8, borderRadius: "50%", background: "var(--app-accent-start, #43cea2)", flex: "none" }} />
-          <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Box component="span" sx={{ whiteSpace: "normal", overflowWrap: "break-word" }}>
             {p.batter1} {p.batter1Runs} ({p.batter1Balls})
           </Box>
         </Box>
@@ -134,7 +134,7 @@ const PartnershipStrip: React.FC<{ partnership: LivePartnership }> = ({ partners
           </Box>
         )}
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0, justifyContent: "flex-end" }}>
-          <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Box component="span" sx={{ whiteSpace: "normal", overflowWrap: "break-word" }}>
             {p.batter2} {p.batter2Runs} ({p.batter2Balls})
           </Box>
           <Box sx={{ width: 8, height: 8, borderRadius: "50%", background: "var(--app-accent-end, #185a9d)", flex: "none" }} />

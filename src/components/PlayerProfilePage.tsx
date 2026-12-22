@@ -40,6 +40,7 @@ import CareerWagonSection from "./profile/CareerWagonSection";
 import ProInsightsSection from "./profile/ProInsightsSection";
 import HeadToHeadSection from "./profile/HeadToHeadSection";
 import HighlightsSection from "./profile/HighlightsSection";
+import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import {
   Section,
@@ -95,7 +96,8 @@ const BowlingTiles: React.FC<{ s: CareerStats }> = ({ s }) => {
       <StatTile label="3W / 5W" value={`${w.threeWickets} / ${w.fiveWickets}`} />
       <StatTile label="Maidens" value={w.maidens} />
       <StatTile label="Dot balls" value={w.dots} />
-      <StatTile label="Catches" value={s.fielding.catches} />
+      <StatTile label="Catches" value={s.fielding.catches} hint={s.fielding.drops ? `${s.fielding.drops} dropped` : undefined} />
+      <StatTile label="Stumpings" value={s.fielding.stumpings ?? 0} />
       <StatTile label="Run outs" value={s.fielding.runOuts} />
     </Box>
   );
@@ -360,6 +362,7 @@ const PlayerProfilePage: React.FC = () => {
                 ]}
                 onShare={share}
                 onEdit={() => navigate("/me")}
+                follow={!isOwner && <FollowButton kind="player" id={player.id} />}
                 onAchievements={() => setView("achievements")}
               />
 

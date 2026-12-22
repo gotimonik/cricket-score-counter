@@ -3,7 +3,9 @@
 // stripes, a gold hover highlight, rounded corners and a fine border.
 // Cell backgrounds are opaque so sticky first columns stay readable.
 
-const HEAD_BG = "linear-gradient(160deg, #1d4b3b 0%, #0F2E25 70%, #0A1F1A 100%)";
+import { LIVE_BOARD } from "../../utils/brand";
+
+const HEAD_BG = `linear-gradient(160deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 70%, ${LIVE_BOARD.greenDeep} 100%)`;
 const ROW = "#ffffff";
 const ROW_ALT = "#f6faf8";
 const ROW_HOVER = "#fdf6e3";
@@ -26,11 +28,11 @@ export const premiumTableSx = {
   },
   "& th": {
     background: HEAD_BG,
-    color: "#F1D68A",
+    color: LIVE_BOARD.goldLight,
     fontWeight: 800,
     letterSpacing: 1,
     textTransform: "uppercase",
-    borderBottom: "2px solid #D9B45A",
+    borderBottom: `2px solid ${LIVE_BOARD.gold}`,
   },
   "& tr:first-of-type th:first-of-type": { borderTopLeftRadius: `${RADIUS - 1}px` },
   "& tr:first-of-type th:last-of-type": { borderTopRightRadius: `${RADIUS - 1}px` },
@@ -40,5 +42,5 @@ export const premiumTableSx = {
   "& tbody tr:last-of-type td": { borderBottom: "none" },
   "& tbody tr:last-of-type td:first-of-type": { borderBottomLeftRadius: `${RADIUS - 1}px` },
   "& tbody tr:last-of-type td:last-of-type": { borderBottomRightRadius: `${RADIUS - 1}px` },
-  "& td:first-of-type": { fontWeight: 800, color: "#0F2E25" },
+  "& td:first-of-type": { fontWeight: 800, color: LIVE_BOARD.green },
 } as const;

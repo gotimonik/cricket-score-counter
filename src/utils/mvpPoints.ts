@@ -9,6 +9,7 @@
 
 import {
   extractInnings,
+  fieldingText,
   getPlayerPerformance,
   normalizeName,
   type PlayerMatchPerformance,
@@ -30,7 +31,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  * Batting: 1 a run, +1 a four, +2 a six, +10 for 50, +20 more for 100, and
  * up to ±10/15 for strike rate on 10+ balls. Bowling: 25 a wicket, 12 a
  * maiden, 1 a dot, +10 for 3 wickets, +15 more for 5, and up to ±10/15 for
- * economy on 2+ overs. Fielding: 8 a catch, 10 a run out. Win: 5.
+ * economy on 2+ overs. Fielding: 8 a catch, 10 a run out or stumping. Win: 5.
  */
 export const mvpPoints = (perf: PlayerMatchPerformance): MvpBreakdown => {
   let batting = 0;
@@ -52,7 +53,7 @@ export const mvpPoints = (perf: PlayerMatchPerformance): MvpBreakdown => {
       bowling += Math.max(-10, Math.min(15, (1.25 - perBall) * bowl.balls * 0.5));
     }
   }
-  const fielding = perf.fielding.catches * 8 + perf.fielding.runOuts * 10;
+  const fielding = perf.fielding.catches * 8 + (perf.fielding.runOuts + (perf.fielding.stumpings ?? 0)) * 10;
   const win = perf.result === "won" ? 5 : 0;
   return {
     batting: r1(batting),
@@ -77,8 +78,8 @@ export const performanceSummary = (perf: PlayerMatchPerformance) => {
   const parts: string[] = [];
   if (perf.batting) parts.push(`${perf.batting.runs}${perf.batting.out ? "" : "*"} (${perf.batting.balls})`);
   if (perf.bowling) parts.push(`${perf.bowling.wickets}/${perf.bowling.runs}`);
-  if (perf.fielding.catches) parts.push(`${perf.fielding.catches} ct`);
-  if (perf.fielding.runOuts) parts.push(`${perf.fielding.runOuts} ro`);
+  const field = fieldingText(perf.fielding);
+  if (field) parts.push(field);
   return parts.join(" · ");
 };
 
@@ -111,7 +112,7 @@ export const rankMatchMvp = (snapshot: SnapshotLike | null | undefined): MvpRow[
     names.forEach((name, nameKey) => {
       if (!nameKey) return;
       const perf = getPlayerPerformance(snapshot, team, name, innings);
-      if (!perf || (!perf.batting && !perf.bowling && !perf.fielding.catches && !perf.fielding.runOuts)) return;
+      if (!perf || (!perf.batting && !perf.bowling && !fieldingText(perf.fielding))) return;
       rows.push({
         name,
         team,

@@ -395,7 +395,8 @@ html[data-compact-mode="true"] .MuiMenuItem-root {
 }
 
 html[data-compact-mode="true"] .MuiChip-root {
-  height: 24px !important;
+  --app-chip-height: 24px;
+  height: auto !important;
 }
 
 html[data-compact-mode="true"] .app-home-shell {

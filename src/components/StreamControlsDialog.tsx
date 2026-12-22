@@ -36,12 +36,14 @@ import {
   SpeedRounded,
   SportsBaseballRounded,
   SportsCricketRounded,
+  StorefrontRounded,
   TableChartRounded,
   TimelineRounded,
   TrendingDownRounded,
   WorkspacePremiumRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import StreamThemePicker from "./share/StreamThemePicker";
 import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 /**
@@ -64,6 +66,9 @@ interface Props {
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
   onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => void;
+  /** Colours of the overlay and TV view, for this match (and remembered). */
+  theme?: string;
+  onTheme?: (theme: string) => void;
   /** Teams (batting first, first) and their players (empty when not used). */
   squads?: Array<{ team: string; players: string[] }>;
   /** Players on the field now, listed first. */
@@ -72,6 +77,8 @@ interface Props {
   onGetOverlayLink?: () => void;
   /** Tournament match: offers the tournament's cards. */
   isTournament?: boolean;
+  /** How many sponsors the tournament has; not known: left out. */
+  sponsorCount?: number;
   /** Second innings under way. */
   chasing?: boolean;
   /** Shot directions are being recorded. */
@@ -98,10 +105,13 @@ const StreamControlsDialog: React.FC<Props> = ({
   onSend,
   onGetOverlayLink,
   isTournament,
+  sponsorCount,
   squads = [],
   onField = [],
   chasing = false,
   hasShots = false,
+  theme = "",
+  onTheme,
 }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
@@ -140,7 +150,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   // Striker against the other batter and the bowler (onField: striker first).
   const pairs = onField.length > 1 ? onField.slice(1).map((p) => [onField[0], p]) : [];
 
-  const tile = (kind: OverlaySceneKind, label: string, icon: React.ReactNode, color: string, extra?: OverlaySceneExtra, disabledHint = "") => (
+  const tile = (kind: OverlaySceneKind, label: string, icon: React.ReactNode, color: string, extra?: OverlaySceneExtra, disabledHint = "", tall = false) => (
     <ButtonBase
       key={label}
       disabled={Boolean(disabledHint)}
@@ -152,8 +162,10 @@ const StreamControlsDialog: React.FC<Props> = ({
         py: 0.75,
         gap: 1,
         display: "flex",
-        justifyContent: "flex-start",
-        textAlign: "left",
+        // Three in a row: the label goes under the icon, so it has the whole width.
+        flexDirection: tall ? "column" : "row",
+        justifyContent: tall ? "center" : "flex-start",
+        textAlign: tall ? "center" : "left",
         borderRadius: 2.5,
         border: "1px solid rgba(12,53,88,0.12)",
         background: disabledHint ? "#e9edf0" : "#fff",
@@ -163,8 +175,8 @@ const StreamControlsDialog: React.FC<Props> = ({
       <Box sx={{ width: 34, height: 34, flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: disabledHint ? "#7b8794" : color, "& svg": { fontSize: 20 } }}>
         {icon}
       </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontWeight: 850, fontSize: 13.5, lineHeight: 1.2, color: "#0c3558 !important" }}>{t(label)}</Typography>
+      <Box sx={{ minWidth: 0, maxWidth: "100%" }}>
+        <Typography sx={{ fontWeight: 850, fontSize: 13.5, lineHeight: 1.2, overflowWrap: "anywhere", color: "#0c3558 !important" }}>{t(label)}</Typography>
         {disabledHint && <Typography sx={{ fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, color: "#4a5867 !important" }}>{disabledHint}</Typography>}
       </Box>
     </ButtonBase>
@@ -219,6 +231,15 @@ const StreamControlsDialog: React.FC<Props> = ({
           </ToggleButtonGroup>
         </Box>
 
+        {onTheme && (
+          <Section title={t("Theme")}>
+            <StreamThemePicker value={theme} onChange={onTheme} />
+            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+              {t("Changes the score bar, cards and animations right away, on your stream, in TV view and on the live score page.")}
+            </Typography>
+          </Section>
+        )}
+
         <Section title={t("Match")}>
           <Box sx={grid}>
             {tile("summary", "Match summary", <ScoreboardRounded />, "#185a9d")}
@@ -256,9 +277,9 @@ const StreamControlsDialog: React.FC<Props> = ({
 
         <Section title={t("Graphs")}>
           <Box sx={{ ...grid, gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
-            {tile("manhattan", "Manhattan", <BarChartRounded />, "#b8862b")}
-            {tile("worm", "Worm", <ShowChartRounded />, "#0f766e")}
-            {tile("runrate", "Run rate", <SpeedRounded />, "#185a9d")}
+            {tile("manhattan", "Manhattan", <BarChartRounded />, "#b8862b", undefined, "", true)}
+            {tile("worm", "Worm", <ShowChartRounded />, "#0f766e", undefined, "", true)}
+            {tile("runrate", "Run rate", <SpeedRounded />, "#185a9d", undefined, "", true)}
           </Box>
         </Section>
 
@@ -349,6 +370,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               {tile("topWickets", "Most wickets", <AccountTreeRounded />, "#7b3fe4")}
               {tile("topSixes", "Most sixes", <RocketLaunchRounded />, "#c2185b")}
               {tile("toss", "Toss result", <MonetizationOnRounded />, "#b8862b")}
+              {tile("sponsors", "Sponsors", <StorefrontRounded />, "#0F2E25", undefined, sponsorCount === 0 ? t("Add them on the tournament page") : "")}
             </Box>
           </Section>
         )}
@@ -416,7 +438,7 @@ const StreamControlsDialog: React.FC<Props> = ({
       </DialogContent>
       {/* Always in reach, however far the list is scrolled. */}
       <DialogActions sx={{ justifyContent: "space-between" }}>
-        <Typography role="status" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 13, color: "#2e7d32 !important" }}>
+        <Typography role="status" sx={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflowWrap: "anywhere", fontWeight: 800, fontSize: 13, color: "#2e7d32 !important" }}>
           {sent}
         </Typography>
         <Button data-ga-click="stream_card_hide" variant="contained" disableElevation onClick={() => send("hide", "")} sx={{ ...pillSx, flex: "none" }}>

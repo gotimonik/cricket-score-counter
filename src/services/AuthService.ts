@@ -327,10 +327,12 @@ const request = async <T>(
     }
   }
 
-  throw new Error(
+  throw new ApiError(
     lastData?.message ||
       lastData?.error ||
       (lastStatus ? "Something went wrong." : "Unable to reach server."),
+    lastStatus,
+    (lastData ?? {}) as Record<string, unknown>,
   );
 };
 
@@ -514,6 +516,14 @@ export const AuthService = {
 
   logout: async () => {
     const token = getStoredItem(AUTH_TOKEN_KEY);
+
+    // This phone must stop getting the account's notifications (utils/push.ts).
+    const pushToken = getStoredItem("cricket-push-token");
+    if (token && pushToken) {
+      await request("/me/devices/remove", { method: "POST", body: JSON.stringify({ token: pushToken }) })
+        .then(() => removeStoredItem("cricket-push-token"))
+        .catch(() => undefined);
+    }
 
     try {
       if (token) {

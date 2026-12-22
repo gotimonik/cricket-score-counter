@@ -32,7 +32,9 @@ export const scoreTableSx = {
     wordBreak: "break-word",
   },
   "& th:last-of-type, & td:last-of-type": { pr: { xs: 1, sm: 1.5 } },
-  "& td.strong, & th.strong": { fontWeight: 900, color: "#0F2E25" },
+  // The header row is dark: a strong heading keeps the header's own colour.
+  "& th.strong": { fontWeight: 900 },
+  "& td.strong": { fontWeight: 900, color: "#0F2E25" },
   "& td.muted": { color: "#6b7785" },
   "& tbody tr.subtle td": { background: "#f1f5f3" },
 } as const;

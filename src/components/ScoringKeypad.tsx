@@ -5,6 +5,7 @@ import {
   Paper,
   Grid,
   Button,
+  ButtonBase,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -16,6 +17,7 @@ import UndoIcon from "@mui/icons-material/Undo";
 import SportsCricketIcon from "@mui/icons-material/SportsCricket";
 import CloseIcon from "@mui/icons-material/Close";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
+import PanToolIcon from "@mui/icons-material/PanTool";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import type { BallEvent } from "../types/cricket";
 import { moreScoringOptions, scoringOptions } from "../utils/constant";
@@ -27,6 +29,8 @@ const SMALL_SCREEN = "@media (max-width: 400px), (max-height: 760px)";
 interface ScoringKeypadProps {
   onEvent: (type: BallEvent["type"], value: number) => void;
   onUndo: () => void;
+  /** Marks a dropped catch on the last ball; absent when there is none to mark. */
+  onDroppedCatch?: () => void;
 }
 
 const runGradients: Record<number, string> = {
@@ -118,7 +122,7 @@ const eventColorFor = (option: BallEvent): Record<string, any> => {
   };
 };
 
-const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
+const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo, onDroppedCatch }) => {
   const { t } = useTranslation();
   const [widePickerOpen, setWidePickerOpen] = React.useState(false);
   const [morePickerOpen, setMorePickerOpen] = React.useState(false);
@@ -436,6 +440,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
     <Paper
       className="app-scoring-keypad"
       sx={{
+        position: "relative",
         width: "100%",
         padding: { xs: 1.4, sm: 1.8 },
         borderRadius: { xs: 4, sm: 5 },
@@ -452,6 +457,35 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
         justifyContent: "center",
       }}
     >
+      {/* The less common keys, on the keypad's top edge: a long press on Undo
+          also opens them, but nobody finds that by themselves. */}
+      <ButtonBase
+        data-ga-click="open_more_scoring_options"
+        aria-label={t("More: 3 or 5 runs, byes, penalty runs, dropped catch")}
+        onClick={() => setMorePickerOpen(true)}
+        sx={{
+          position: "absolute",
+          top: -15,
+          left: { xs: 18, sm: 26 },
+          zIndex: 2,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 0.4,
+          px: 1.2,
+          height: 28,
+          borderRadius: 99,
+          fontWeight: 900,
+          fontSize: "calc(12px * var(--app-font-scale, 1))",
+          whiteSpace: "nowrap",
+          color: "#fff",
+          background: "#0F2E25",
+          border: "1px solid rgba(241,214,138,0.6)",
+          boxShadow: "0 4px 10px rgba(0,0,0,0.25)",
+        }}
+      >
+        <MoreHorizIcon sx={{ fontSize: 18 }} />
+        {t("More")}
+      </ButtonBase>
       <Grid
         container
         spacing={{ xs: 0.85, sm: 1, md: 1.1 }}
@@ -775,14 +809,14 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
                   mb: 1,
                 }}
               >
-                {t("Select the scoring event for this delivery")}
+                {t("Less common scoring")}
               </Typography>
               <Box
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "repeat(2, minmax(0, 1fr))",
-                    sm: "repeat(5, minmax(0, 1fr))",
+                    sm: "repeat(3, minmax(0, 1fr))",
                   },
                   gap: 0.9,
                   alignItems: "stretch",
@@ -858,6 +892,29 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo }) => {
                     </Button>
                   );
                 })}
+                {onDroppedCatch && (
+                  <Button
+                    data-ga-click="more_scoring_dropped_catch"
+                    onClick={() => {
+                      setMorePickerOpen(false);
+                      onDroppedCatch();
+                    }}
+                    sx={{
+                      minWidth: 0,
+                      borderRadius: 2,
+                      minHeight: { xs: 78, sm: 84 },
+                      flexDirection: "column",
+                      gap: 0.35,
+                      color: "#fff",
+                      background: "linear-gradient(120deg, #1f5443 0%, #0F2E25 100%)",
+                      "&:hover": { background: "#0F2E25", color: "#fff" },
+                    }}
+                  >
+                    <PanToolIcon sx={{ fontSize: 24 }} />
+                    <Box sx={{ fontWeight: 800, fontSize: "calc(12px * var(--app-font-scale, 1))", lineHeight: 1.1 }}>{t("Dropped catch")}</Box>
+                    <Box sx={{ fontWeight: 700, fontSize: "calc(9.5px * var(--app-font-scale, 1))", lineHeight: 1.05, opacity: 0.86 }}>{t("Marks the last ball")}</Box>
+                  </Button>
+                )}
               </Box>
             </DialogContent>
           </Dialog>

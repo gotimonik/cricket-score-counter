@@ -281,13 +281,13 @@ const TournamentPlayerStatsPanel: React.FC<{
           >
             <Stack direction="row" spacing={0.6} alignItems="center" sx={{ color: "var(--app-accent-text, #1b5443)", "& svg": { fontSize: 18 } }}>
               {l.icon}
-              <Typography sx={{ fontSize: { xs: 10.5, sm: 11.5 }, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.4, whiteSpace: "nowrap" }}>{l.title}</Typography>
+              <Typography sx={{ fontSize: { xs: 10.5, sm: 11.5 }, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.4, minWidth: 0, lineHeight: 1.2 }}>{l.title}</Typography>
             </Stack>
             <Typography sx={{ fontSize: { xs: "calc(22px * var(--app-font-scale, 1))", sm: "calc(26px * var(--app-font-scale, 1))" }, fontWeight: 900, color: "#0F2E25", lineHeight: 1.1, mt: 0.5 }}>{l.value}</Typography>
-            <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", whiteSpace: "normal", overflowWrap: "break-word" }}>
               {l.row?.name ?? "—"}
             </Typography>
-            <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>
               {l.row ? `${l.row.teamName}${l.hint ? ` · ${l.hint}` : ""}` : l.hint}
             </Typography>
           </Box>
@@ -337,7 +337,7 @@ const TournamentPlayerStatsPanel: React.FC<{
             </tbody>
           </Box>
           <Typography sx={{ mt: 1, fontSize: 12.5, color: "#5b6976", fontWeight: 600 }}>
-            MVP points per match: 1 a run (+1 a four, +2 a six), 25 a wicket, 12 a maiden, 1 a dot ball, 8 a catch, 10 a run out, bonuses for fifties, 3-wicket hauls, strike rate and economy, +5 for a win.
+            MVP points per match: 1 a run (+1 a four, +2 a six), 25 a wicket, 12 a maiden, 1 a dot ball, 8 a catch, 10 a run out or stumping, bonuses for fifties, 3-wicket hauls, strike rate and economy, +5 for a win.
           </Typography>
         </Box>
       )}
@@ -476,7 +476,7 @@ const RecordList: React.FC<{
               {i + 1}
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.primary}</Typography>
+              <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0F2E25", whiteSpace: "normal", overflowWrap: "break-word" }}>{r.primary}</Typography>
               <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600 }}>{r.secondary} · {r.detail}</Typography>
             </Box>
             <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 17 }}>{r.value}</Typography>

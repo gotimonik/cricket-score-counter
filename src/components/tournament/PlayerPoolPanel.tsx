@@ -30,6 +30,7 @@ import { TournamentService } from "../../services/TournamentService";
 import { getPlayerRoleIcon } from "../../utils/playerRoles";
 import PlayerPicker, { type PickedPlayer } from "../player/PlayerPicker";
 import MyPlayersDialog, { refreshMyPlayers } from "../player/MyPlayersDialog";
+import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx, softChipSx } from "./softCard";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -106,6 +107,7 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
   const [picked, setPicked] = React.useState<PickedPlayer>({ name: "" });
   const [mineOpen, setMineOpen] = React.useState(false);
   const [role, setRole] = React.useState("");
+  const [showAssigned, setShowAssigned] = React.useState(false);
   const [pasteOpen, setPasteOpen] = React.useState(false);
   const [pasteText, setPasteText] = React.useState("");
   const [saving, setSaving] = React.useState(false);
@@ -170,15 +172,15 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
     );
 
   return (
-    <Paper elevation={0} sx={pavilionSectionSx}>
+    <Paper elevation={0} sx={{ ...pavilionSectionSx, background: SOFT_SECTION_BACKGROUND }}>
       <Stack direction="row" spacing={1.2} alignItems="center" sx={{ mb: 1.5 }}>
         <PlaylistAddRounded sx={{ color: "#D9B45A" }} />
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 800, color: INK, lineHeight: 1.3 }}>
             1. Player list
             <Chip size="small" label={pool.length} sx={{ ml: 1, fontWeight: 900, bgcolor: "rgba(27,84,67,0.12)", color: "#1b5443" }} />
           </Typography>
-          <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
+          <Typography sx={{ color: SOFT, fontSize: 14.5 }}>
             Add everyone who's playing. Then pick them into teams below.
           </Typography>
         </Box>
@@ -230,33 +232,59 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
           No players yet. Pick from players in your earlier tournaments, add them one by one, or paste a list.
         </Alert>
       ) : (
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
-          {pool.map((player) => {
-            const team = assigned.get(player.id);
+        <Stack spacing={2} sx={{ mt: 2 }}>
+          {[
+            { title: "Not in a team yet", players: unassigned, folds: false },
+            // The team cards below name them too, so this list starts closed.
+            { title: "In a team", players: pool.filter((p) => assigned.get(p.id)), folds: true },
+          ].map(({ title, players, folds }) => {
+            if (players.length === 0) return null;
+            const open = !folds || showAssigned;
             return (
-              <Chip
-                key={player.id}
-                icon={getPlayerRoleIcon(player.role)}
-                label={
-                  <span>
-                    <b>{player.name}</b>
-                    {team ? <span style={{ opacity: 0.7 }}> · {team.name}</span> : null}
-                  </span>
-                }
-                // Players already in a team are taken out of the team first.
-                onDelete={team || saving ? undefined : () => void removePlayer(player)}
-                sx={{
-                  fontWeight: 700,
-                  bgcolor: team ? "rgba(27,84,67,0.1)" : "#fff",
-                  border: "1px solid rgba(15,46,37,0.16)",
-                }}
-              />
+              <Box key={title}>
+                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: open ? 1 : 0, minHeight: 32 }}>
+                  <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: SOFT }}>
+                    {title} ({players.length})
+                  </Typography>
+                  {folds && (
+                    <Button
+                      size="small"
+                      aria-expanded={open}
+                      onClick={() => setShowAssigned((prev) => !prev)}
+                      sx={{ borderRadius: 99, px: 1.25, textTransform: "none", fontSize: 13.5, fontWeight: 700, color: "#1b5443" }}
+                    >
+                      {open ? "Hide" : "Show"}
+                    </Button>
+                  )}
+                </Stack>
+                {open && <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+                  {players.map((player) => {
+                    const team = assigned.get(player.id);
+                    return (
+                      <Chip
+                        key={player.id}
+                        icon={getPlayerRoleIcon(player.role)}
+                        title={player.role || "Player"}
+                        label={
+                          <span>
+                            {player.name}
+                            {team ? <Box component="span" sx={{ fontWeight: 500, color: SOFT }}> · {team.name}</Box> : null}
+                          </span>
+                        }
+                        // Players already in a team are taken out of the team first.
+                        onDelete={team || saving ? undefined : () => void removePlayer(player)}
+                        sx={team ? { ...softChipSx, background: "#e6efeb" } : { ...softChipSx, background: "#fff", boxShadow: softCardSx.boxShadow }}
+                      />
+                    );
+                  })}
+                </Box>}
+              </Box>
             );
           })}
-        </Box>
+        </Stack>
       )}
 
-      <Box sx={{ mt: 2.5, pt: 2, borderTop: "1px dashed rgba(15,46,37,0.18)" }}>
+      <Box sx={{ mt: 3, pt: 2.5, borderTop: "1px solid #e1eae6" }}>
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1}
@@ -265,10 +293,10 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
           sx={{ mb: 1.25 }}
         >
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.2 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, color: INK, lineHeight: 1.3 }}>
               2. Make teams
             </Typography>
-            <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
+            <Typography sx={{ color: SOFT, fontSize: 14.5 }}>
               {pool.length === 0
                 ? "Add players first."
                 : unassigned.length === 0
@@ -288,24 +316,24 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
         </Stack>
 
         {teams.length > 0 && (
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2, minmax(0,1fr))" }, gap: 1 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2, minmax(0,1fr))" }, gap: 1.5 }}>
             {teams.map((team) => (
               <Box
                 key={team.id}
-                sx={{ p: 1.25, borderRadius: 2, border: "1px solid rgba(15,46,37,0.14)", background: "#fff" }}
+                sx={{ ...softCardSx, p: 2 }}
               >
                 <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                  <Typography sx={{ fontWeight: 900, color: "#0F2E25", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <Typography sx={{ fontSize: 16, fontWeight: 800, color: INK, minWidth: 0, overflowWrap: "anywhere" }}>
                     {team.name}
-                    <Box component="span" sx={{ color: "#6b7a74", fontWeight: 700, fontSize: 13 }}>
+                    <Box component="span" sx={{ color: SOFT, fontWeight: 500, fontSize: 13.5 }}>
                       {" "}· {(team.players ?? []).length} players
                     </Box>
                   </Typography>
-                  <IconButton size="small" aria-label={`Edit ${team.name}`} onClick={() => setTeamDialog({ team })}>
+                  <IconButton aria-label={`Edit ${team.name}`} sx={{ flex: "none", width: 40, height: 40, color: "#1b5443" }} onClick={() => setTeamDialog({ team })}>
                     <EditRounded fontSize="small" />
                   </IconButton>
                 </Stack>
-                <Typography sx={{ fontSize: 13, color: "#40505e", fontWeight: 600, mt: 0.5 }}>
+                <Typography sx={{ mt: 0.5, fontSize: 14, lineHeight: 1.55, color: SOFT }}>
                   {(team.players ?? []).map((p) => p.name).join(", ") || "No players"}
                 </Typography>
               </Box>

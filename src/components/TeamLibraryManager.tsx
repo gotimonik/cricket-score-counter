@@ -759,9 +759,8 @@ const TeamLibraryManager: React.FC = () => {
                                       color: INK,
                                       fontWeight: 950,
                                       lineHeight: 1.25,
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      whiteSpace: "nowrap",
+                                      whiteSpace: "normal",
+                                      overflowWrap: "break-word",
                                     }}
                                     title={team.name}
                                   >
@@ -827,9 +826,8 @@ const TeamLibraryManager: React.FC = () => {
                                 fontSize: 13,
                                 color: "#3d4b46",
                                 fontWeight: 650,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
+                                whiteSpace: "normal",
+                                overflowWrap: "break-word",
                               }}
                             >
                               <Box component="span" sx={{ color: "#8a6200", fontWeight: 900 }}>C</Box>{" "}

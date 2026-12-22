@@ -20,6 +20,7 @@ import { useKeepAdIntentsOutOfControls } from "./hooks/useKeepAdIntentsOutOfCont
 import AppLoader from "./components/AppLoader";
 import AppUpdatePrompt from "./components/AppUpdatePrompt";
 import DeepLinkHandler from "./components/DeepLinkHandler";
+import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
 import Footer from "./components/Footer";
 import PageBottomAd from "./components/PageBottomAd";
@@ -99,6 +100,8 @@ const ViewCricketScorer = lazy(loadViewCricketScorer);
 // it opens a socket on mount and is only ever loaded by streaming software.
 const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
 const CameraPage = lazy(() => import("./components/CameraPage"));
+const ScoreHerePage = lazy(() => import("./components/scorer/ScoreHerePage"));
+const ScorerInvitePage = lazy(() => import("./components/scorer/ScorerInvitePage"));
 const ViewSavedMatch = lazy(loadViewSavedMatch);
 const PrivacyPolicy = lazy(loadPrivacyPolicy);
 const Disclaimer = lazy(loadDisclaimer);
@@ -524,6 +527,7 @@ const App = () => {
           <CssBaseline />
           <FirstVisitModal />
           <DeepLinkHandler />
+          <PushHandler />
           <AppUpdatePrompt />
           <Box
             component="main"
@@ -654,6 +658,8 @@ const App = () => {
                 <Route path="/signup" element={<SignupPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/account" element={<AccountSettingsPage />} />
+                <Route path="/score-here/:gameId" element={<ScoreHerePage />} />
+                <Route path="/scorer-invite/:tournamentId" element={<ScorerInvitePage />} />
                 <Route
                   path="/delete-account"
                   element={<DeleteAccountInfoPage />}

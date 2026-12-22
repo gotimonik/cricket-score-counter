@@ -207,6 +207,10 @@ export const theme = createTheme({
         },
       },
     },
+    // Names in chips, menus and dropdowns are shown in full: they go on to a
+    // second line instead of ending in "…" (MUI's default).
+    MuiMenuItem: { styleOverrides: { root: { whiteSpace: "normal", overflowWrap: "anywhere" } } },
+    MuiSelect: { styleOverrides: { select: { whiteSpace: "normal", overflow: "visible", overflowWrap: "anywhere" } } },
     MuiButton: {
       styleOverrides: {
         // Text and outlined buttons sit on light backgrounds: grey text.
@@ -265,13 +269,34 @@ export const theme = createTheme({
     },
     MuiChip: {
       styleOverrides: {
-        root: ({ ownerState }) => ({
-          [PHONE]:
-            ownerState.size === "small"
-              ? { height: 22, fontSize: "0.75rem" }
-              : { height: 28, fontSize: "0.8125rem" },
-        }),
-        label: { [PHONE]: { paddingLeft: 10, paddingRight: 10 } },
+        root: ({ ownerState }) => {
+          const small = ownerState.size === "small";
+          return {
+            height: "auto",
+            maxWidth: "100%",
+            flexShrink: 0,
+            // One line keeps the usual height, a long name makes the chip
+            // taller. (A chip's own "height" in sx still wins.)
+            "&::before": {
+              content: '""',
+              flex: "none",
+              width: 0,
+              height: small ? 24 : "var(--app-chip-height, 32px)",
+              [PHONE]: { height: small ? 22 : "var(--app-chip-height, 28px)" },
+            },
+            [PHONE]: { fontSize: small ? "0.75rem" : "0.8125rem" },
+          };
+        },
+        label: {
+          overflow: "visible",
+          textOverflow: "clip",
+          whiteSpace: "normal",
+          overflowWrap: "anywhere",
+          lineHeight: 1.3,
+          paddingTop: 3,
+          paddingBottom: 3,
+          [PHONE]: { paddingLeft: 10, paddingRight: 10 },
+        },
         labelSmall: { [PHONE]: { paddingLeft: 7, paddingRight: 7 } },
       },
     },

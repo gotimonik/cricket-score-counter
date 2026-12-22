@@ -949,9 +949,8 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                           fontWeight: 900,
                           fontSize: "calc(13.5px * var(--app-font-scale, 1))",
                           color: "#0c3558",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
+                          whiteSpace: "normal",
+                          overflowWrap: "break-word",
                           border: "2px solid",
                           borderColor: selected ? "var(--app-accent-end, #185a9d)" : "rgba(12,53,88,0.15)",
                           background: selected

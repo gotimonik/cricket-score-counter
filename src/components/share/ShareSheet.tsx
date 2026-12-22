@@ -370,7 +370,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
         >
           <LinkRounded sx={{ color: "#6b7785", flex: "none" }} />
           <Typography
-            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
+            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, color: "#0c3558 !important", whiteSpace: "normal", overflowWrap: "break-word", userSelect: "all" }}
           >
             {url.replace(/^https?:\/\/(www\.)?/, "")}
           </Typography>
@@ -567,7 +567,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
             {streamOverlayUrl && (
             <>
             <Typography
-              sx={{ mt: 1, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
+              sx={{ mt: 1, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", whiteSpace: "normal", overflowWrap: "break-word", userSelect: "all" }}
             >
               {streamOverlayUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\?key=.*$/, "?key=••••••")}
             </Typography>

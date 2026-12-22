@@ -23,6 +23,7 @@ interface PlayerScorecardModalProps {
   onClose: () => void;
   teams: string[];
   targetScore: number;
+  targetNote?: string;
   matchLengthMode?: MatchLengthMode;
   playerRosterByTeam: PlayerRosterByTeam;
   playerScorecardByTeam: { [team: string]: PlayerScorecard };
@@ -48,6 +49,7 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
   onClose,
   teams,
   targetScore,
+  targetNote,
   matchLengthMode,
   playerRosterByTeam,
   playerScorecardByTeam,
@@ -78,6 +80,7 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
       <PlayerScorecardPanel
         teams={teams}
         targetScore={targetScore}
+        targetNote={targetNote}
         matchLengthMode={matchLengthMode}
         playerRosterByTeam={playerRosterByTeam}
         playerScorecardByTeam={playerScorecardByTeam}
@@ -207,6 +210,7 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
         <PlayerScorecardPanel
           teams={teams}
           targetScore={targetScore}
+        targetNote={targetNote}
           matchLengthMode={matchLengthMode}
           playerRosterByTeam={playerRosterByTeam}
           playerScorecardByTeam={playerScorecardByTeam}

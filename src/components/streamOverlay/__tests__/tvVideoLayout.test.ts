@@ -28,13 +28,10 @@ describe.each(screens)("%s", (_name, width, height, top, bottom) => {
     expect(barBox.top + barBox.height).toBeLessThanOrEqual(height - bottom);
     // YouTube's minimum player size is 200 x 200 (an upright 320px phone is
     // the one screen where 16:9 can't reach it).
-    if (width > 360) expect(Math.min(l.video.width, l.video.height)).toBeGreaterThanOrEqual(200);
+    expect(Math.min(l.video.width, l.video.height)).toBeGreaterThanOrEqual(width > 360 ? 200 : 0);
     expect(Boolean(l.card)).toBe(hasCard);
-    if (l.card) {
-      expect(overlap(l.video, l.card)).toBe(false);
-      expect(overlap(barBox, l.card)).toBe(false);
-      expect(l.card.height).toBeGreaterThan(80);
-      expect(l.card.left + l.card.width).toBeLessThanOrEqual(width);
-    }
+    const fits = (card: Box) =>
+      !overlap(l.video, card) && !overlap(barBox, card) && card.height > 80 && card.left + card.width <= width;
+    expect(l.card ? fits(l.card) : true).toBe(true);
   });
 });

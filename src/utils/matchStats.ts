@@ -21,6 +21,7 @@ export interface StatEvent {
   outBatsman?: string;
   wicketType?: string;
   dismissalBy?: string;
+  dropped?: string;
   /** Where the ball went (optional; only when the scorer tracks shots). */
   shot?: ShotPoint;
 }
@@ -165,11 +166,27 @@ export interface BowlingLine {
   hatTricks?: number;
 }
 
-export interface FieldingLine {
-  name: string;
+/** Stumpings and dropped catches are left out when there are none (older data has neither). */
+export interface FieldingFigures {
   catches: number;
   runOuts: number;
+  stumpings?: number;
+  drops?: number;
 }
+
+export interface FieldingLine extends FieldingFigures {
+  name: string;
+}
+
+/** "2 ct · 1 st · 1 ro", or "" when there is nothing to show. */
+export const fieldingText = (f: FieldingFigures | undefined): string =>
+  [
+    f?.catches ? `${f.catches} ct` : "",
+    f?.stumpings ? `${f.stumpings} st` : "",
+    f?.runOuts ? `${f.runOuts} ro` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 export interface Partnership {
   number: number;
@@ -228,13 +245,14 @@ export const isLegalBall = (e: StatEvent) =>
   e.type !== "no-ball" &&
   e.type !== "no-ball-extra" &&
   e.type !== "penalty" &&
-  e.extra_type !== "no-ball-extra";
+  e.extra_type !== "no-ball-extra" &&
+  e.extra_type !== "wide";
 
 export const eventTotalRuns = (e: StatEvent) =>
   e.extra_type === "no-ball-extra" ? num(e.value) + 1 : num(e.value);
 
 export const batterRunsOf = (e: StatEvent) =>
-  e.type === "run" || (e.type === "wicket" && num(e.value) > 0) ? num(e.value) : 0;
+  e.type === "run" || (e.type === "wicket" && e.extra_type !== "wide" && num(e.value) > 0) ? num(e.value) : 0;
 
 export const bowlerRunsOf = (e: StatEvent) =>
   e.type === "bye" || e.type === "leg-bye" || e.type === "penalty"
@@ -384,7 +402,7 @@ export const computeInnings = (
           b.balls += 1;
           if (total === 0) b.dots += 1;
         }
-        if (e.type === "wide") b.wides += 1;
+        if (e.type === "wide" || e.extra_type === "wide") b.wides += 1;
         if (e.type === "no-ball" || e.type === "no-ball-extra" || e.extra_type === "no-ball-extra") b.noBalls += 1;
         if (isBowlerWicket(e)) {
           b.wickets += 1;
@@ -403,6 +421,9 @@ export const computeInnings = (
         perBowlerInOver.set(bowlerName, o);
       }
 
+      const droppedBy = typeof e.dropped === "string" ? e.dropped.trim() : "";
+      if (droppedBy) fielder(droppedBy).drops = (fielder(droppedBy).drops ?? 0) + 1;
+
       if (e.type === "wicket") {
         wickets += 1;
         overWickets += 1;
@@ -415,12 +436,13 @@ export const computeInnings = (
           if (bowlerName && e.wicketType !== "run-out") line.bowler = bowlerName;
           if (e.wicketType === "caught") {
             line.fielder = by || bowlerName;
-          } else if (e.wicketType === "run-out" && by) {
+          } else if ((e.wicketType === "run-out" || e.wicketType === "stumped") && by) {
             line.fielder = by;
           }
         }
         if (e.wicketType === "caught" && (by || bowlerName)) fielder(by || bowlerName).catches += 1;
         if (e.wicketType === "run-out" && by) fielder(by).runOuts += 1;
+        if (e.wicketType === "stumped" && by) fielder(by).stumpings = (fielder(by).stumpings ?? 0) + 1;
         fallOfWickets.push({
           wicket: wickets,
           score: runs,
@@ -494,7 +516,7 @@ export interface PlayerMatchPerformance {
   result: MatchResult;
   batting?: BattingLine;
   bowling?: BowlingLine;
-  fielding: { catches: number; runOuts: number };
+  fielding: FieldingFigures;
 }
 
 const findByName = <T extends { name: string }>(lines: T[], name: string) =>
@@ -553,7 +575,12 @@ export const getPlayerPerformance = (
       bowling && bowling.balls + bowling.wides + bowling.noBalls > 0
         ? { ...bowling, wicketTypes: { ...(bowling.wicketTypes ?? {}) } }
         : undefined,
-    fielding: { catches: field?.catches ?? 0, runOuts: field?.runOuts ?? 0 },
+    fielding: {
+      catches: field?.catches ?? 0,
+      runOuts: field?.runOuts ?? 0,
+      ...(field?.stumpings ? { stumpings: field.stumpings } : {}),
+      ...(field?.drops ? { drops: field.drops } : {}),
+    },
   };
 };
 
@@ -593,7 +620,7 @@ export interface CareerStats {
     threeWickets: number;
     fiveWickets: number;
   };
-  fielding: { catches: number; runOuts: number };
+  fielding: FieldingFigures;
   /** Shot directions, when any were recorded. */
   wagon?: WagonSummary;
 }
@@ -679,6 +706,8 @@ export const aggregatePerformances = (
     }
     s.fielding.catches += p.fielding.catches;
     s.fielding.runOuts += p.fielding.runOuts;
+    if (p.fielding.stumpings) s.fielding.stumpings = (s.fielding.stumpings ?? 0) + p.fielding.stumpings;
+    if (p.fielding.drops) s.fielding.drops = (s.fielding.drops ?? 0) + p.fielding.drops;
   });
   const b = s.batting;
   const dismissals = b.innings - b.notOuts;

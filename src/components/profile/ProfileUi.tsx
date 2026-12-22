@@ -59,7 +59,7 @@ export const StatTile: React.FC<{ label: string; value: React.ReactNode; hint?: 
       minWidth: 0,
     }}
   >
-    <Typography sx={{ fontSize: { xs: "calc(11.5px * var(--app-font-scale, 1))", sm: "calc(12.5px * var(--app-font-scale, 1))" }, fontWeight: 600, color: highlight ? "rgba(237,233,220,0.75)" : "#5b6976", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+    <Typography sx={{ fontSize: { xs: "calc(11.5px * var(--app-font-scale, 1))", sm: "calc(12.5px * var(--app-font-scale, 1))" }, fontWeight: 600, color: highlight ? "rgba(237,233,220,0.75)" : "#5b6976", whiteSpace: "normal", overflowWrap: "break-word" }}>
       {label}
     </Typography>
     <Typography

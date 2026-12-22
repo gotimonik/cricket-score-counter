@@ -7,6 +7,7 @@ import { HeroSkeleton, SkeletonGroup, StatTilesSkeleton } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
 import PlayerAccountService, { type PublicProfileResponse } from "../services/PlayerAccountService";
 import { formatOvers } from "../utils/matchStats";
+import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import ShareSheet from "./share/ShareSheet";
 import { playerCardFromCareer } from "../utils/shareCards";
@@ -75,6 +76,7 @@ const PublicPlayerPage: React.FC = () => {
             <ProfileHero
               player={data.player}
               stats={tiles.filter((t) => ["Matches", "Runs", "Wickets", "Highest"].includes(t.label))}
+              follow={<FollowButton kind="player" id={data.player.id} />}
             />
             <Paper elevation={0} sx={{ borderRadius: 4, overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
               <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "1px", background: "#e6ecf1" }}>
@@ -83,7 +85,7 @@ const PublicPlayerPage: React.FC = () => {
                   .map((t) => (
                     <Box key={t.label} sx={{ background: "#f8fbfc", py: 1.5, px: 0.25, textAlign: "center", minWidth: 0 }}>
                       <Typography sx={{ fontSize: "clamp(17px, 5vw, 22px)", fontWeight: 800, color: "#0c3558", lineHeight: 1.1, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{t.value}</Typography>
-                      <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#6b7785", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.label}</Typography>
+                      <Typography sx={{ fontSize: 12, fontWeight: 600, color: "#6b7785", whiteSpace: "normal", overflowWrap: "break-word" }}>{t.label}</Typography>
                     </Box>
                   ))}
               </Box>
@@ -95,8 +97,8 @@ const PublicPlayerPage: React.FC = () => {
                       {data.recentMatches.map((m, i) => (
                         <Stack key={i} direction="row" spacing={1} alignItems="center" sx={{ fontSize: 13.5, py: 0.25 }}>
                           <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Box sx={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>vs {m.opponent}</Box>
-                            <Box sx={{ color: "#8a96a3", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.tournamentName || "Friendly"}</Box>
+                            <Box sx={{ fontWeight: 800, whiteSpace: "normal", overflowWrap: "break-word" }}>vs {m.opponent}</Box>
+                            <Box sx={{ color: "#8a96a3", fontSize: 12, whiteSpace: "normal", overflowWrap: "break-word" }}>{m.tournamentName || "Friendly"}</Box>
                           </Box>
                           <Box sx={{ textAlign: "right", whiteSpace: "nowrap", flex: "none", lineHeight: 1.35 }}>
                             {m.batting && (

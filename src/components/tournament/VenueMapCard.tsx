@@ -12,7 +12,7 @@ interface Props {
   bare?: boolean;
 }
 
-const smallButtonSx = { ...ghostButtonSx, minHeight: 36, px: 1.5, fontSize: 13.5 } as const;
+const smallButtonSx = { ...ghostButtonSx, minHeight: 40, px: 1.75, fontSize: 14, fontWeight: 700 } as const;
 
 /**
  * Tournament venue with Google Maps: directions, open in Maps, and a map
@@ -47,10 +47,10 @@ export default function VenueMapCard({ location, mapUrl, bare }: Props) {
             <PlaceRounded />
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 850, letterSpacing: 0.6, textTransform: "uppercase", color: "#6b7a74" }}>
+            <Typography sx={{ fontSize: 14, lineHeight: 1.4, color: "#56665f" }}>
               Venue
             </Typography>
-            <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontWeight: 700, color: BOARD.green, fontSize: 16.5, lineHeight: 1.35, whiteSpace: "normal", overflowWrap: "break-word" }}>
               {location || "On Google Maps"}
             </Typography>
           </Box>
@@ -77,7 +77,7 @@ export default function VenueMapCard({ location, mapUrl, bare }: Props) {
             Open in Maps
           </Button>
           {embedUrl && (
-            <Button startIcon={<MapRounded />} onClick={() => setShowMap((v) => !v)} sx={smallButtonSx}>
+            <Button startIcon={<MapRounded />} aria-expanded={showMap} onClick={() => setShowMap((v) => !v)} sx={smallButtonSx}>
               {showMap ? "Hide map" : "Show map"}
             </Button>
           )}

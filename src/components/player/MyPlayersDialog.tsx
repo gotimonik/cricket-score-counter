@@ -149,7 +149,7 @@ const MyPlayersDialog: React.FC<{
               <TextField
                 size="small"
                 fullWidth
-                placeholder="Search by name, @username or team"
+                placeholder="Name, @username or team"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 InputProps={{
@@ -226,12 +226,12 @@ const MyPlayersDialog: React.FC<{
                       <PlayerAvatar name={p.name} avatarUrl={p.player?.avatarUrl} size={32} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Stack direction="row" spacing={0.5} alignItems="center">
-                          <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: 14.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
                             {p.name}
                           </Typography>
                           {p.player?.registered && <RegisteredBadge />}
                         </Stack>
-                        <Typography sx={{ fontSize: 12, color: "#6b7a74", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <Typography sx={{ fontSize: 12, color: "#6b7a74", fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>
                           {already ? "Already added" : blocked || meta || "\u00a0"}
                         </Typography>
                       </Box>

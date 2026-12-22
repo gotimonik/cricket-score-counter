@@ -17,7 +17,8 @@ export const isLegalDelivery = (event: BallEvent) =>
   event.type !== "no-ball" &&
   event.type !== "no-ball-extra" &&
   event.type !== "penalty" &&
-  event.extra_type !== "no-ball-extra";
+  event.extra_type !== "no-ball-extra" &&
+  event.extra_type !== "wide";
 
 const countsAsBatterBall = (event: BallEvent) => isLegalDelivery(event);
 
@@ -30,7 +31,7 @@ const getBatterRuns = (event: BallEvent) => {
   if (event.type === "run") {
     return event.value;
   }
-  if (event.type === "wicket" && event.value > 0) {
+  if (event.type === "wicket" && event.value > 0 && event.extra_type !== "wide") {
     return event.value;
   }
   return 0;
@@ -75,6 +76,13 @@ const dismissalTextForEvent = (event: BallEvent): string => {
   }
   if (event.wicketType === "lbw") {
     return `lbw b ${event.bowler ?? ""}`;
+  }
+  if (event.wicketType === "stumped") {
+    const keeper = event.dismissalBy?.trim();
+    return keeper ? `st ${keeper} b ${event.bowler ?? ""}` : `stumped b ${event.bowler ?? ""}`;
+  }
+  if (event.wicketType === "hit-wicket") {
+    return `hit wicket b ${event.bowler ?? ""}`;
   }
   return `b ${event.bowler ?? ""}`;
 };

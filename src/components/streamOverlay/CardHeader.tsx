@@ -1,6 +1,6 @@
 import type React from "react";
-
-const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+import Fit from "./Fit";
+import { cutRight, HI_BAR, ON_HI } from "./look";
 
 /**
  * Title bar of every broadcast card: the title on a gold tab with a slanted
@@ -14,9 +14,8 @@ const CardHeader: React.FC<{ title: string; right?: string; background: string; 
   height = 50,
 }) => (
   <div style={{ display: "flex", alignItems: "stretch", gap: 16, height, background, color: "#fff" }}>
-    <span
+    <Fit
       style={{
-        ...cell,
         flex: "0 1 auto",
         maxWidth: "72%",
         boxSizing: "border-box",
@@ -26,17 +25,17 @@ const CardHeader: React.FC<{ title: string; right?: string; background: string; 
         fontWeight: 900,
         letterSpacing: "0.05em",
         textTransform: "uppercase",
-        background: "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)",
-        color: "#0F2E25",
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%)",
+        background: HI_BAR,
+        color: ON_HI,
+        clipPath: cutRight(22),
       }}
     >
       {title}
-    </span>
+    </Fit>
     {right && (
-      <span style={{ ...cell, flex: 1, paddingRight: pad, lineHeight: `${height}px`, textAlign: "right", fontSize: 17, fontWeight: 800, opacity: 0.92 }}>
+      <Fit style={{ flex: 1, paddingRight: pad, lineHeight: `${height}px`, textAlign: "right", fontSize: 17, fontWeight: 800, opacity: 0.92 }}>
         {right}
-      </span>
+      </Fit>
     )}
   </div>
 );

@@ -90,7 +90,7 @@ const TournamentShareCard: React.FC<{
         >
           <Typography
             component="span"
-            sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#55665f", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#55665f", whiteSpace: "normal", overflowWrap: "break-word" }}
           >
             {url}
           </Typography>

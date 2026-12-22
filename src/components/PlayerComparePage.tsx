@@ -41,6 +41,7 @@ const bowlRows = (a: CareerStats, b: CareerStats): Row[] => [
 ];
 const fieldRows = (a: CareerStats, b: CareerStats): Row[] => [
   { label: "Catches", a: a.fielding.catches, b: b.fielding.catches, better: "high" },
+  { label: "Stumpings", a: a.fielding.stumpings ?? 0, b: b.fielding.stumpings ?? 0, better: "high" },
   { label: "Run outs", a: a.fielding.runOuts, b: b.fielding.runOuts, better: "high" },
   { label: "Win %", a: a.matches ? Math.round((a.wins * 100) / a.matches) : null, b: b.matches ? Math.round((b.wins * 100) / b.matches) : null, better: "high", show: (v) => (v === null ? "–" : `${v}%`) },
 ];
@@ -193,8 +194,8 @@ const PlayerComparePage: React.FC = () => {
           <Box sx={{ display: "flex", justifyContent: "center", mb: 0.75 }}>
             <PlayerAvatar name={c.player.name} avatarUrl={c.player.avatarUrl} size={64} ring />
           </Box>
-          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.player.name}</Typography>
-          <Typography sx={{ fontWeight: 600, color: muted, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17, whiteSpace: "normal", overflowWrap: "break-word" }}>{c.player.name}</Typography>
+          <Typography sx={{ fontWeight: 600, color: muted, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
             {[c.player.role, c.player.city].filter(Boolean).join(" · ") || `@${c.player.username}`}
           </Typography>
         </Box>

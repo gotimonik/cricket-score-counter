@@ -165,17 +165,13 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
           fontWeight: 900,
           lineHeight: 1.08,
           textShadow: "0 4px 24px rgba(0,0,0,0.5)",
-          // Up to two lines (long team names on an upright phone).
-          overflow: "hidden",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
+          overflowWrap: "anywhere",
         }}
       >
         {title}
       </div>
       {subtitle && (
-        <div style={{ marginTop: "1vmin", fontSize: "clamp(12px, 2.2vmin, 22px)", fontWeight: 700, color: "rgba(255,255,255,0.72)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ marginTop: "1vmin", fontSize: "clamp(12px, 2.2vmin, 22px)", fontWeight: 700, color: "rgba(255,255,255,0.72)", overflowWrap: "anywhere" }}>
           {subtitle}
         </div>
       )}

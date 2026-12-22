@@ -8,6 +8,7 @@ import ScoreDisplay from "./ScoreDisplay";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
 import MatchCentre from "./live/MatchCentre";
 import { getBallsPerOver } from "../types/cricket";
+import { revisedTargetText } from "../utils/rain";
 import {
   buildInningsSummaries,
   CompletedMatchRecord,
@@ -223,6 +224,7 @@ const ViewSavedMatch: React.FC = () => {
               matchLengthMode={matchLengthMode}
               totalBalls={totalBalls}
               targetScore={targetScore}
+              rain={snapshot.rain}
               remainingBalls={remainingBalls}
               teamName={targetScore ? teams[1] : teams[0]}
               resultText={match.resultText}
@@ -311,12 +313,20 @@ const ViewSavedMatch: React.FC = () => {
                   </Box>
                 ))}
               </Box>
+              {revisedTargetText(snapshot) && (
+                <Typography
+                  sx={{ mt: 0.9, color: "var(--app-accent-text, #185a9d)", fontWeight: 800, fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}
+                >
+                  {revisedTargetText(snapshot)}
+                </Typography>
+              )}
             </Box>}
             <Box sx={{ mt: 1.2 }}>
               {hasDetailedScorecard ? (
                 <PlayerScorecardPanel
                   teams={teams}
                   targetScore={targetScore}
+                  targetNote={revisedTargetText(snapshot)}
                   matchLengthMode={matchLengthMode}
                   playerRosterByTeam={playerRosterByTeam}
                   playerScorecardByTeam={playerScorecardByTeam}
@@ -355,6 +365,7 @@ const ViewSavedMatch: React.FC = () => {
                   recentEventsByTeams={snapshot.recentEventsByTeams}
                   targetScore={targetScore}
                   totalBalls={totalBalls || (targetOvers ?? 0) * getBallsPerOver(matchLengthMode)}
+                  firstInningsBalls={snapshot.rain?.firstBalls}
                   ballsPerOver={getBallsPerOver(matchLengthMode)}
                   playerRosterByTeam={playerRosterByTeam}
                   winningTeam={snapshot.winningTeam}

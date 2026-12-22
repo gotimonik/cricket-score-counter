@@ -357,7 +357,7 @@ const CricketRules3DPage: React.FC = () => {
             >
               <Box
                 component="span"
-                sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                sx={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}
               >
                 {next ? `Next: ${next.title}` : "Last rule"}
               </Box>

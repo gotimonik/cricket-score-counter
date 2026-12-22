@@ -102,7 +102,7 @@ const TournamentProgress: React.FC<Props> = ({
   }
 
   return (
-    <Box sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden" }}>
+    <Box sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", background: "#fff" }}>
       {/* Steps */}
       <Box
         role="list"
@@ -153,7 +153,7 @@ const TournamentProgress: React.FC<Props> = ({
                 placeItems: "center",
                 fontWeight: 900,
                 fontSize: 14,
-                color: step.state === "todo" ? "#7d8b85" : step.state === "current" ? "#2a1f05" : BOARD.goldLight,
+                color: step.state === "todo" ? "#5a6963" : step.state === "current" ? "#2a1f05" : BOARD.goldLight,
                 background:
                   step.state === "done"
                     ? `linear-gradient(150deg, #1d4b3b 0%, ${BOARD.green} 100%)`
@@ -165,10 +165,10 @@ const TournamentProgress: React.FC<Props> = ({
             >
               {step.state === "done" ? <CheckRounded sx={{ fontSize: 19 }} /> : index + 1}
             </Box>
-            <Typography sx={{ mt: 0.6, fontWeight: 900, fontSize: { xs: 12.5, sm: 14 }, color: step.state === "todo" ? "#7d8b85" : "#0F2E25" }}>
+            <Typography sx={{ mt: 0.6, fontWeight: 800, fontSize: { xs: 13, sm: 14.5 }, color: step.state === "todo" ? "#56665f" : "#0F2E25" }}>
               {step.label}
             </Typography>
-            <Typography sx={{ fontSize: { xs: 10.5, sm: 12 }, fontWeight: 650, color: "#6b7a74", lineHeight: 1.25 }}>{step.detail}</Typography>
+            <Typography sx={{ fontSize: { xs: 12, sm: 13.5 }, fontWeight: 500, color: "#56665f", lineHeight: 1.25 }}>{step.detail}</Typography>
           </Box>
         ))}
       </Box>
@@ -204,13 +204,13 @@ const TournamentProgress: React.FC<Props> = ({
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography
-              sx={{ fontSize: 11.5, fontWeight: 900, letterSpacing: 0.5, textTransform: "uppercase", color: next.live ? "#9a2f22" : "#8a6a22", display: "flex", alignItems: "center", gap: 0.4 }}
+              sx={{ fontSize: 13.5, fontWeight: 700, color: next.live ? "#9a2f22" : "#7a5300", display: "flex", alignItems: "center", gap: 0.4 }}
             >
               {next.live && <FiberManualRecordRounded sx={{ fontSize: 10 }} />}
               {next.eyebrow}
             </Typography>
-            <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: { xs: 16, sm: 18 }, lineHeight: 1.2 }}>{next.title}</Typography>
-            <Typography sx={{ color: "#55665f", fontSize: 13, fontWeight: 600 }}>{next.hint}</Typography>
+            <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: { xs: 16, sm: 18 }, lineHeight: 1.3 }}>{next.title}</Typography>
+            <Typography sx={{ color: "#56665f", fontSize: 14 }}>{next.hint}</Typography>
           </Box>
         </Stack>
         <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", flex: "none" }} useFlexGap>

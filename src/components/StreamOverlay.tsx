@@ -17,9 +17,15 @@ import {
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
+import { readSponsors, type Sponsor } from "../utils/sponsors";
+import { SponsorFooter, SponsorRow, SponsorsStreamCard, SponsorTile } from "./streamOverlay/Sponsors";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
+import Fit from "./streamOverlay/Fit";
+import { CARD_IN, cutLeft, cutRight, LOOK_KEYFRAMES } from "./streamOverlay/look";
+import { overlayLook, overlayLookVars, parseOverlayTheme } from "../utils/overlayThemes";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
@@ -55,7 +61,7 @@ import {
  *   ?x=0..100&y=0..100     exact spot for the bar's centre, in % of the
  *                          frame (set by the drag-to-place editor in the
  *                          share sheet); kept inside the frame edges
- *   ?theme=dark|light      bar colours (default dark)
+ *   ?theme=<id>|<hex>      colours (utils/overlayThemes.ts; default: the scorer's choice)
  *   ?scale=0.6..2          make the whole bar bigger or smaller (default 1)
  *   ?bg=green|blue|black|pitch|navy|white or a hex colour (?bg=1e3a5f)
  *                          solid background: for apps that can't do
@@ -69,6 +75,7 @@ import {
  *                          only its scorer or tournament organizer can get
  *                          (share sheet); without a valid key the page says
  *                          the link isn't valid instead of showing the score
+ *   ?sponsors=0            no sponsor logos (the scorer's "Sponsors" card still shows)
  *   ?anim=0                no animations and player moments (FOUR / SIX /
  *                          WICKET, milestones, out / new batter / bowler)
  *   ?cards=0               no automatic cards (match starting / innings
@@ -104,6 +111,8 @@ type PublicLiveMatch = {
   status: "scheduled" | "in_progress" | "completed";
   tournamentName: string;
   resultText: string;
+  /** Missing on older servers. */
+  sponsors?: unknown;
   snapshot: unknown;
   team1?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
   team2?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
@@ -154,7 +163,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       y: percentParam(q.get("y")),
       preview: q.get("preview") === "1",
       top: q.get("pos") === "top",
-      light: q.get("theme") === "light",
+      theme: parseOverlayTheme(q.get("theme")),
       scale,
       bg: parseOverlayBg(q.get("bg")),
       players: q.get("players") !== "0",
@@ -164,9 +173,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       balls: q.get("balls") !== "0",
       cards: q.get("cards") !== "0",
       anim: q.get("anim") !== "0",
+      sponsors: q.get("sponsors") !== "0",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, light: false, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true }
+        ? { x: null, y: null, preview: false, top: false, theme: "", scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
         : {}),
     };
   }, [search, tv]);
@@ -225,6 +235,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       return null;
     }
   });
+  // A theme fixed in the link wins; otherwise the one the scorer picked.
+  const themeId = opts.theme || parseOverlayTheme(state?.overlayTheme);
+  const look = useMemo(() => overlayLook(themeId), [themeId]);
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    const vars = overlayLookVars(look);
+    Object.entries(vars).forEach(([k, v]) => root.setProperty(k, v));
+    return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
+  }, [look]);
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [tournamentName, setTournamentName] = useState("");
   const liveReceivedRef = useRef(false);
@@ -293,6 +312,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const [squads, setSquads] = useState<Squad[]>([]);
   // Tournament matches: team logos for the bar, by lower-case team name.
   const [logos, setLogos] = useState<Record<string, string>>({});
+  // Tournament matches: the organizer's sponsors, main one first.
+  const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [momentQueue, setMomentQueue] = useState<{ id: number; moment: Moment }[]>([]);
   const prevForMomentsRef = useRef<ScoreState | null>(null);
   const momentIdRef = useRef(0);
@@ -459,6 +480,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         const { match } = (await res.json()) as { match?: PublicLiveMatch };
         if (cancelled || !match) return;
         setTournamentName(match.tournamentName || "");
+        setSponsors(readSponsors(match.sponsors));
         setLogos(
           Object.fromEntries(
             [match.team1, match.team2].filter((t) => t?.name && t.logoUrl).map((t) => [t!.name.trim().toLowerCase(), t!.logoUrl!]),
@@ -471,14 +493,18 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         );
         const snap = match.snapshot as ScoreState | null;
         if (snap && Array.isArray(snap.teams) && !liveReceivedRef.current)
-          setState(snap);
+          // The saved score has no theme: keep the one the scorer picked.
+          setState((prev) => ({ ...snap, overlayTheme: snap.overlayTheme ?? prev?.overlayTheme }));
       } catch {
         // offline: live socket / cached score still apply
       }
     };
     load();
+    let ticks = 0;
     const timer = window.setInterval(() => {
-      if (!liveReceivedRef.current) load();
+      ticks += 1;
+      // While the score comes in live, only now and then: a sponsor may have been added.
+      if (!liveReceivedRef.current || ticks % 6 === 0) load();
     }, 30_000);
     return () => {
       cancelled = true;
@@ -584,7 +610,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // Tournament cards wait for their figures, and upcoming matches in TV view for the list (never for a private
   // tournament); until then the bar stays on its own.
   const scene: SceneKind | "bar" =
-    manualScene && !(wantTvFixtures && !fixturesData) && !(statsSceneId && !tournamentStats) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
+    manualScene && !(manualScene.kind === "sponsors" && !sponsors.length) && !(wantTvFixtures && !fixturesData) && !(statsSceneId && !tournamentStats) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
   const showingCard = Boolean(shownState) && scene !== "bar";
   // TV view with a video: video, bar and card each get their own area.
   const videoLayout =
@@ -631,19 +657,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     ? viewport.w / WIDE_W
     : Math.min(stacked ? base * opts.scale : ((viewport.w * 0.8) / WIDE_W) * opts.scale, fit);
 
-  const dark = !opts.light;
+  const dark = !look.light;
   const ink = dark ? "#ffffff" : "#0c2a1f";
   const sub = dark ? "rgba(255,255,255,0.72)" : "rgba(12,42,31,0.68)";
-  // Broadcast look in the app's Pavilion colours: deep board green, gold leaf.
-  const panel = dark
-    ? "linear-gradient(180deg, rgba(20,52,41,0.97) 0%, rgba(8,24,19,0.97) 100%)"
-    : "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(243,240,230,0.98) 100%)";
+  const panel = look.panel;
   const strip = dark ? "rgba(255,255,255,0.08)" : "rgba(12,42,31,0.06)";
   const line = dark ? "rgba(255,255,255,0.12)" : "rgba(12,42,31,0.12)";
-  const accent = "linear-gradient(135deg, #1f5443 0%, #0F2E25 100%)";
-  const gold = "#D9B45A";
-  const goldInk = dark ? "#F1D68A" : "#8a6412";
-  const goldBar = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
+  const { accent, hi: gold, hiInk: goldInk, hiBar: goldBar, onHi } = look;
   const band = dark ? "rgba(0,0,0,0.32)" : "rgba(12,42,31,0.07)";
 
   const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
@@ -827,7 +847,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <Helmet>
         {!tv && <title>Live score overlay</title>}
         <meta name="robots" content="noindex,nofollow" />
-        <style>{CARD_KEYFRAMES}</style>
+        <style>{LOOK_KEYFRAMES}</style>
       </Helmet>
       <div
         data-testid="stream-overlay"
@@ -854,18 +874,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     </div>
   );
 
-  const cell: React.CSSProperties = {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    minWidth: 0,
-  };
-
   if (keyValid === false) {
     return frame(
       <div
         style={{
-          ...cell,
           whiteSpace: "normal",
           padding: "16px 24px",
           background: panel,
@@ -889,7 +901,6 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     return frame(
       <div
         style={{
-          ...cell,
           height: 56,
           display: "flex",
           alignItems: "center",
@@ -990,14 +1001,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       statusLine = "";
     }
     if (!statusLine)
-      statusLine = winningTeam === "Tied" ? "Match tied" : `${winningTeam} won`;
+      statusLine = winningTeam === "Tied" ? "Match tied" : hasWinner(winningTeam) ? `${winningTeam} won` : winningTeam;
   } else if (targetScore) {
     const need = Math.max(targetScore - score, 0);
     const left = Math.max(inningsBalls - ballsBowled, 0);
     const rrr = left > 0 ? ((need * ballsPerOver) / left).toFixed(2) : "-";
     statusLine = inningsBalls
       ? `${battingTeam} need ${need} run${need === 1 ? "" : "s"} from ${left} ball${left === 1 ? "" : "s"} · RRR ${rrr}`
-      : `Target ${targetScore}`;
+      : `Target ${targetScore}${methodSuffix(shownState)}`;
     if (inningsBalls) {
       chaseLine = `Need ${need} off ${left}`;
       chaseRates = `RRR ${rrr}${ballsBowled ? ` · CRR ${((score * ballsPerOver) / ballsBowled).toFixed(2)}` : ""}`;
@@ -1032,7 +1043,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <img
         src={src.startsWith("http") ? src : `${API_ROOT_URL}${src}`}
         alt=""
-        style={{ width: size, height: size, flex: "none", borderRadius: "50%", objectFit: "cover", background: "#fff", border: "2px solid #0F2E25", boxSizing: "border-box" }}
+        style={{ width: size, height: size, flex: "none", borderRadius: "50%", objectFit: "cover", background: "#fff", border: `2px solid ${onHi}`, boxSizing: "border-box" }}
       />
     ) : null;
   };
@@ -1043,24 +1054,24 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         height,
         flex: "none",
         background: goldBar,
-        color: "#0F2E25",
+        color: onHi,
         padding: "0 32px 0 20px",
         boxSizing: "border-box",
         display: "flex",
         alignItems: "center",
         gap: 10,
         // Slanted right edge, like a TV graphic.
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%)",
+        clipPath: cutRight(20),
       }}
     >
       {teamLogo(battingTeam, 50)}
       <div style={{ minWidth: 0 }}>
-        <div style={{ ...cell, fontSize: 25, fontWeight: 900, letterSpacing: "0.02em", lineHeight: 1.1 }}>
+        <Fit as="div" style={{ fontSize: 25, fontWeight: 900, letterSpacing: "0.02em", lineHeight: 1.1 }}>
           {(battingTeam || "").toUpperCase()}
-        </div>
-        <div style={{ ...cell, fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
+        </Fit>
+        <Fit as="div" style={{ fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
           v {(bowlingTeam || "").toUpperCase()}
-        </div>
+        </Fit>
       </div>
     </div>
   );
@@ -1090,9 +1101,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           textShadow: dark ? "0 2px 0 rgba(0,0,0,0.35)" : "none",
         }}
       >{`${score}/${wickets}`}</span>
-      <span
+      <Fit
         style={{
-          ...cell,
           fontSize: 17,
           fontWeight: 900,
           letterSpacing: "0.04em",
@@ -1100,12 +1110,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           padding: "5px 10px",
           borderRadius: 8,
           background: band,
-          border: `1px solid ${dark ? "rgba(241,214,138,0.35)" : "rgba(138,100,18,0.3)"}`,
+          border: `1px solid ${line}`,
           textTransform: "uppercase",
         }}
       >
         {oversText}
-      </span>
+      </Fit>
     </div>
   );
 
@@ -1145,10 +1155,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
               background: b.onStrike ? gold : "transparent",
             }}
           />
-          <span style={{ ...cell, flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
+          <Fit style={{ flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
             {barName(b.name)}
             {b.onStrike ? " *" : ""}
-          </span>
+          </Fit>
           <span style={{ width: 96, flex: "none", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
             {b.runs === null ? (
               ""
@@ -1178,12 +1188,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       }}
     >
       <span style={smallCaps}>Bowling</span>
-      <span style={{ ...cell, height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
+      <Fit style={{ height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
         {barName(bowlerName)}
-      </span>
-      <span
+      </Fit>
+      <Fit
         style={{
-          ...cell,
           height: 22,
           fontSize: 17,
           fontWeight: 800,
@@ -1192,7 +1201,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         }}
       >
         {bowlerFigures}
-      </span>
+      </Fit>
     </div>
   );
 
@@ -1302,6 +1311,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const extraStats: string[] = [];
   if (!winningTeam && liveInn.legalBalls > 0) {
     const crr = (score * ballsPerOver) / ballsBowled;
+    if (isRevisedTarget(shownState)) extraStats.push(`Target ${targetScore}${methodSuffix(shownState)}`);
     // Wide chases show both rates already.
     if (targetScore) {
       if (stacked || !inningsBalls) extraStats.push(`CRR ${crr.toFixed(2)}`);
@@ -1338,33 +1348,32 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         color: sub,
       }}
     >
-      <span style={{ ...cell, flex: 1, color: winningTeam || targetScore ? ink : sub }}>
+      <Fit style={{ flex: 1, color: winningTeam || targetScore ? ink : sub }}>
         {statusLine}
-      </span>
+      </Fit>
       {extraStat && (
-        <span
+        <Fit
           key={extraStat}
           data-testid="overlay-extra-stat"
           style={{
-            ...cell,
             flex: "none",
             maxWidth: stacked ? "48%" : "34%",
-            color: "#0F2E25",
+            color: onHi,
             background: goldBar,
             padding: "3px 12px",
             borderRadius: 99,
             fontSize: 15,
             fontWeight: 900,
-            animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)",
+            animation: CARD_IN,
           }}
         >
           {extraStat}
-        </span>
+        </Fit>
       )}
       {(!stacked || !extraStat) && (
-        <span style={{ ...cell, flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
+        <Fit style={{ flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
           {tournamentName || "cricket-score-counter.com"}
-        </span>
+        </Fit>
       )}
     </div>
   );
@@ -1384,12 +1393,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         textAlign: "center",
       }}
     >
-      <span
+      <Fit
+        lines={2}
         style={{
-          overflow: "hidden",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
           fontSize: (chaseLine || statusLine).length > 26 ? 15 : 19,
           lineHeight: 1.15,
           fontWeight: 900,
@@ -1397,16 +1403,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         }}
       >
         {chaseLine || statusLine}
-      </span>
-      {chaseRates && <span style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</span>}
+      </Fit>
+      {chaseRates && <Fit style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</Fit>}
       {extraStat && (
-        <span
+        <Fit
           key={extraStat}
           data-testid="overlay-extra-stat"
-          style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+          style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: CARD_IN }}
         >
           {extraStat}
-        </span>
+        </Fit>
       )}
     </div>
   );
@@ -1431,6 +1437,21 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     boxShadow: `inset 0 3px 0 ${gold}, 0 10px 32px rgba(0,0,0,0.4)`,
   };
 
+  // Sponsors take turns next to the bar, about 14 seconds each. Upright, and
+  // beside a video (nothing may cover it), they get a row of the bar instead.
+  const showSponsors = opts.sponsors && sponsors.length > 0;
+  const sponsorNow = sponsors[Math.floor(statTick / 2) % Math.max(sponsors.length, 1)];
+  const endsWithSponsors = scene === "pre" || scene === "break" || scene === "result";
+  const sponsorInBar = stacked || Boolean(videoLayout);
+  const sponsorRow = showSponsors && sponsorInBar ? <SponsorRow sponsor={sponsorNow} line={line} background={band} /> : null;
+  const sponsorTile =
+    showSponsors && !sponsorInBar && scene !== "sponsors" && !(showingCard && (tv || endsWithSponsors)) ? (
+      // Out of the flow, so the bar and the cards stay where they are.
+      <div style={{ position: "absolute", left: 16, ...(barOnTop ? { top: "calc(100% + 10px)" } : { bottom: "calc(100% - 15px)" }) }}>
+        <SponsorTile sponsor={sponsorNow} panel={panel} />
+      </div>
+    ) : null;
+
   let cardNode: React.ReactNode = null;
   if (showingCard && manualScene && (scene === "squads" || scene === "squad" || scene === "compare")) {
     const colors = { ink, sub, strip, line, accent };
@@ -1442,7 +1463,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const [a, z] = manualScene.players ?? [];
     const squadTeam = scene === "squad" ? manualScene.team : "";
     cardNode = (
-      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
         {scene !== "compare" && !squadTeam && (
           <SquadsCard state={shownState} squads={squads} stacked={cardStacked} tournamentName={tournamentName} colors={colors} />
         )}
@@ -1466,7 +1487,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
     const photoPath = preview?.avatarUrl ?? "";
     cardNode = (
-      <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={`${manualScene.id}-player`} style={{ ...card, animation: CARD_IN }}>
         <PlayerCard
           name={pick.name}
           team={pick.team}
@@ -1479,9 +1500,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         />
       </div>
     );
+  } else if (showingCard && manualScene && scene === "sponsors") {
+    cardNode = (
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
+        <SponsorsStreamCard sponsors={sponsors} stacked={cardStacked} tournamentName={tournamentName} ink={ink} accent={accent} />
+      </div>
+    );
   } else if (showingCard && manualScene && isMatchCard(scene)) {
     cardNode = (
-      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
         <MatchCard
           kind={scene}
           state={shownState}
@@ -1499,9 +1526,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     cardNode = (
       <div
         key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`}
-        style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+        style={{ ...card, animation: CARD_IN }}
       >
-        <style>{CARD_KEYFRAMES}</style>
+        <style>{LOOK_KEYFRAMES}</style>
         {renderCard({
           scene: scene as SceneKind,
           state: shownState,
@@ -1520,6 +1547,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
                 ? (shownState.teams ?? []).find((t) => t !== manualScene.team)
                 : undefined,
         })}
+        {showSponsors && endsWithSponsors && <SponsorFooter sponsors={sponsors} stacked={cardStacked} line={line} />}
       </div>
     );
   }
@@ -1570,7 +1598,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           />
         </div>
       )}
-      <div ref={barOnlyRef}>{bar}</div>
+      <div ref={barOnlyRef} style={{ position: "relative" }}>
+        {bar}
+        {sponsorTile}
+      </div>
     </div>
   );
 
@@ -1613,15 +1644,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             }}
           >
             <span style={smallCaps}>Bowling</span>
-            <span style={{ ...cell, fontWeight: 900, textTransform: "uppercase" }}>{bowlerName}</span>
-            <span
-              style={{ ...cell, flex: "none", color: goldInk, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
+            <Fit style={{ fontWeight: 900, textTransform: "uppercase" }}>{bowlerName}</Fit>
+            <Fit
+              style={{ flex: "none", color: goldInk, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
             >
               {bowlerFigures}
-            </span>
+            </Fit>
           </div>
         )}
         {statusStrip}
+        {sponsorRow}
       </div>,
     ), cardNode);
   }
@@ -1631,9 +1663,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     <>
       {/* Tournament name on a small tab above the strip. */}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <span
+        <Fit
           style={{
-            ...cell,
             maxWidth: "40%",
             boxSizing: "border-box",
             height: 25,
@@ -1642,13 +1673,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             fontSize: 14,
             fontWeight: 900,
             letterSpacing: "0.05em",
-            background: dark ? "rgba(8,24,19,0.95)" : "rgba(255,255,255,0.96)",
+            background: panel,
             color: goldInk,
-            clipPath: "polygon(16px 0, 100% 0, 100% 100%, 0 100%)",
+            clipPath: cutLeft(16),
           }}
         >
           {tournamentName || "cricket-score-counter.com"}
-        </span>
+        </Fit>
       </div>
     <div style={{ ...card, borderRadius: flush ? 0 : 6 }}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
@@ -1675,6 +1706,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           </>
         )}
       </div>
+      {sponsorRow}
     </div>
     </>,
   ), cardNode);
@@ -1738,9 +1770,6 @@ const barName = (name: string): string => {
 
 // Design widths in px, before scaling (see `scale` above).
 const WIDE_W = 1600;
-/** Cards and stats wipe up into place, like broadcast graphics. */
-const CARD_KEYFRAMES =
-  "@keyframes cscCardIn{from{opacity:0;transform:translateY(22px);clip-path:inset(100% -40px -40px -40px)}to{opacity:1;transform:none;clip-path:inset(-40px)}}";
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
 /** TV view: smallest widths (screen px) of the bar and a card, room permitting. */
@@ -1886,7 +1915,6 @@ function renderCard({
   const second = chasing ? inningsOf(state, team2, team1) : null;
   const current = cardBatting === team1 ? first : second ?? (picked ? inningsOf(state, team2, team1) : first);
 
-  const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
   const pad = stacked ? 24 : 30;
   const inlineNotes = compact && !stacked;
 
@@ -1901,9 +1929,8 @@ function renderCard({
   );
   const footer = (text: string, strong = false) =>
     text ? (
-      <div
+      <Fit as="div"
         style={{
-          ...cell,
           height: compact ? 38 : 46,
           lineHeight: compact ? "38px" : "46px",
           padding: `0 ${pad}px`,
@@ -1914,7 +1941,7 @@ function renderCard({
         }}
       >
         {text}
-      </div>
+      </Fit>
     ) : null;
 
   const table = (
@@ -1925,9 +1952,9 @@ function renderCard({
     <div style={{ padding: compact ? `4px ${pad}px 6px` : `8px ${pad}px 12px` }}>
       <div style={{ display: "flex", height: compact ? 30 : 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
         {headers.map((h, i) => (
-          <span key={h} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+          <Fit key={h} style={{ flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
             {h}
-          </span>
+          </Fit>
         ))}
       </div>
       {rows.map((r, ri) => (
@@ -1944,19 +1971,19 @@ function renderCard({
           }}
         >
           {r.cells.map((c, i) => (
-            <span key={i} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+            <span key={i} style={{ minWidth: 0, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
               {i === 0 && r.note && inlineNotes ? (
                 <span style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-                  <span style={{ ...cell, flex: "none", maxWidth: "50%" }}>{c}</span>
-                  <span style={{ ...cell, flex: 1, fontSize: 16, fontWeight: 600, color: sub }}>{r.note}</span>
+                  <Fit style={{ flex: "none", maxWidth: "50%" }}>{c}</Fit>
+                  <Fit style={{ flex: 1, fontSize: 16, fontWeight: 600, color: sub }}>{r.note}</Fit>
                 </span>
               ) : i === 0 && r.note ? (
                 <>
-                  <span style={{ ...cell, display: "block" }}>{c}</span>
-                  <span style={{ ...cell, display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</span>
+                  <Fit style={{ display: "block" }}>{c}</Fit>
+                  <Fit style={{ display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</Fit>
                 </>
               ) : (
-                c
+                <Fit>{c}</Fit>
               )}
             </span>
           ))}
@@ -1989,9 +2016,9 @@ function renderCard({
           }}
         >
           {logo}
-          <span style={{ ...cell, fontSize: 21, fontWeight: named ? 900 : 700, color: named ? ink : sub, textTransform: named ? "uppercase" : "none" }}>
+          <Fit style={{ fontSize: 21, fontWeight: named ? 900 : 700, color: named ? ink : sub, textTransform: named ? "uppercase" : "none" }}>
             {named ? s.name : s.seed}
-          </span>
+          </Fit>
         </span>
       );
     };
@@ -2017,8 +2044,8 @@ function renderCard({
                     fontWeight: 900,
                     letterSpacing: "0.08em",
                     textTransform: "uppercase",
-                    color: i === 0 ? "#2a1f05" : sub,
-                    background: i === 0 ? "linear-gradient(180deg,#f1d68a,#d9b45a)" : "transparent",
+                    color: i === 0 ? "var(--csc-on-hi)" : sub,
+                    background: i === 0 ? "var(--csc-hi-bar)" : "transparent",
                     border: i === 0 ? "none" : `1px solid ${line}`,
                     borderRadius: 99,
                     padding: "5px 0",
@@ -2031,9 +2058,9 @@ function renderCard({
                 <span style={{ flex: "none", fontSize: 16, fontWeight: 800, color: sub }}>vs</span>
                 {side(m.team2, "left")}
                 {!stacked && (
-                  <span style={{ ...cell, flex: "none", width: 130, textAlign: "right", fontSize: 15, fontWeight: 700, color: sub }}>
+                  <Fit style={{ flex: "none", width: 130, textAlign: "right", fontSize: 15, fontWeight: 700, color: sub }}>
                     {i === 0 ? m.label : ""}
-                  </span>
+                  </Fit>
                 )}
               </div>
             ))
@@ -2075,9 +2102,9 @@ function renderCard({
             padding: `${stacked ? 22 : 30}px ${pad}px`,
           }}
         >
-          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{a}</span>
+          <Fit style={{ maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{a}</Fit>
           <span style={{ flex: "none", fontSize: 22, fontWeight: 800, color: sub }}>vs</span>
-          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</span>
+          <Fit style={{ maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</Fit>
         </div>
         {footer(info, true)}
       </>
@@ -2114,7 +2141,7 @@ function renderCard({
     const inningsBlock = (inn: InningsStats) => (
       <div key={inn.battingTeam} style={{ padding: `14px ${pad}px 10px`, borderTop: `1px solid ${line}` }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
-          <span style={{ ...cell, flex: 1, fontSize: 26, fontWeight: 900, textTransform: "uppercase" }}>{inn.battingTeam}</span>
+          <Fit style={{ flex: 1, fontSize: 26, fontWeight: 900, textTransform: "uppercase" }}>{inn.battingTeam}</Fit>
           <span style={{ flex: "none", fontSize: 34, fontWeight: 900 }}>{total(inn)}</span>
           <span style={{ flex: "none", width: 96, textAlign: "right", fontSize: 19, fontWeight: 700, color: sub }}>
             ({oversLabel(inn.legalBalls)})
@@ -2124,7 +2151,7 @@ function renderCard({
           <div style={{ flex: 1, minWidth: 0 }}>
             {topBatters(inn).map((b) => (
               <div key={b.name} style={{ display: "flex", gap: 10 }}>
-                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}{b.out ? "" : "*"}</span>
+                <Fit style={{ flex: 1, color: ink }}>{b.name}{b.out ? "" : "*"}</Fit>
                 <span style={{ flex: "none" }}>{`${b.runs} (${b.balls})`}</span>
               </div>
             ))}
@@ -2132,15 +2159,15 @@ function renderCard({
           <div style={{ flex: 1, minWidth: 0 }}>
             {topBowlers(inn).map((b) => (
               <div key={b.name} style={{ display: "flex", gap: 10 }}>
-                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}</span>
+                <Fit style={{ flex: 1, color: ink }}>{b.name}</Fit>
                 <span style={{ flex: "none" }}>{`${b.wickets}-${b.runs} (${oversLabel(b.balls)})`}</span>
               </div>
             ))}
           </div>
         </div>
-        <div style={{ ...cell, marginTop: 8, fontSize: 16, fontWeight: 700, color: ink, opacity: 0.85 }}>{inningsFacts(inn)}</div>
+        <div style={{ marginTop: 8, fontSize: 16, fontWeight: 700, color: ink, opacity: 0.85 }}>{inningsFacts(inn)}</div>
         {fallOfWickets(inn) && (
-          <div style={{ ...cell, marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{fallOfWickets(inn)}</div>
+          <div style={{ marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{fallOfWickets(inn)}</div>
         )}
       </div>
     );
@@ -2148,7 +2175,7 @@ function renderCard({
     if (scene === "break") {
       foot = `${team2} need ${state.targetScore} run${state.targetScore === 1 ? "" : "s"} to win${
         inningsBalls ? ` from ${inningsBalls} balls` : ""
-      }`;
+      }${methodSuffix(state)}`;
     }
     const title = scene === "break" ? "Innings break" : scene === "result" ? "Result" : "Match summary";
     return (

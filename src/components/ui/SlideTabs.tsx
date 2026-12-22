@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Tabs, useMediaQuery, type SxProps, type TabsProps, type Theme } from "@mui/material";
 import { ChevronLeftRounded, ChevronRightRounded } from "@mui/icons-material";
-import { BOARD } from "../../utils/brand";
+import { BOARD, goldGlow, LIVE_BOARD } from "../../utils/brand";
 
 /*
  * SlideTabs: the app's one tab slider. A soft track with the selected tab in
@@ -67,15 +67,15 @@ const TONES: Record<
   },
   board: {
     track: "rgba(255,255,255,0.08)",
-    border: "rgba(241,214,138,0.28)",
+    border: goldGlow(28),
     text: "rgba(255,255,255,0.74)",
-    icon: "rgba(241,214,138,0.8)",
-    selected: BOARD.green,
-    pill: `linear-gradient(160deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+    icon: goldGlow(80),
+    selected: LIVE_BOARD.onGold,
+    pill: `linear-gradient(160deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`,
     pillShadow: "0 1px 0 rgba(255,255,255,0.5) inset, 0 4px 12px rgba(0,0,0,0.3)",
     seam: "rgba(15,46,37,0.55)",
-    arrowBg: BOARD.green,
-    arrowColor: BOARD.goldLight,
+    arrowBg: LIVE_BOARD.green,
+    arrowColor: LIVE_BOARD.goldLight,
     hover: "#FFFFFF",
   },
 };
@@ -221,6 +221,8 @@ const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function Slid
               maskImage: fade,
               WebkitMaskImage: fade,
               borderRadius: 999,
+              // MUI leaves room for a scrollbar our own styles hide, which pushed the pill off centre.
+              marginBottom: "0 !important",
             },
             "& .MuiTabs-flexContainer": {
               p: `${PAD}px`,

@@ -717,8 +717,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                   border: `1px solid ${SETUP.line}`,
                   "& .MuiChip-label": {
                     fontSize: "calc(11.5px * var(--app-font-scale, 1))",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   },
                 }}
               />
@@ -1704,7 +1704,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Box
                 component="span"
-                sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                sx={{ display: "block", whiteSpace: "normal", overflowWrap: "break-word" }}
               >
                 {t("{{team}} players", {
                   team: (playerModalTeam === "team1" ? team1 : team2) || t("Team"),
@@ -1912,9 +1912,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                         fontWeight: 700,
                         fontSize: "calc(14.5px * var(--app-font-scale, 1))",
                         color: SETUP.ink,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        whiteSpace: "normal",
+                        overflowWrap: "break-word",
                       }}
                     >
                       {player}

@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Snackbar, Tab, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
@@ -12,7 +12,9 @@ import {
   WifiOffRounded,
 } from "@mui/icons-material";
 import { API_ROOT_URL } from "../services/AuthService";
-import { BOARD } from "../utils/brand";
+import { LIVE_BOARD } from "../utils/brand";
+import { matchThemeVars } from "../utils/matchTheme";
+import FollowButton from "./follow/FollowButton";
 
 import LoadingOverlay from "./LoadingOverlay";
 import BackToListButton from "./BackToListButton";
@@ -46,6 +48,10 @@ import NewPlayerPreview from "./preview/NewPlayerPreview";
 import PlayerSheet, { type PlayerSheetTarget } from "./preview/PlayerSheet";
 import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
+import { firstInningsRuns, isRevisedTarget, revisedTargetText } from "../utils/rain";
+import { startChase } from "../utils/rainMath";
+import { readSponsors } from "../utils/sponsors";
+import SponsorStrip from "./tournament/SponsorStrip";
 import { useTranslation } from "react-i18next";
 import { statCardBackground } from "../utils/cardSurface";
 import {
@@ -73,9 +79,9 @@ const ScorecardHeading: React.FC<{ children: React.ReactNode; gold?: boolean }> 
       fontSize: "calc(12.5px * var(--app-font-scale, 1))",
       letterSpacing: 0.5,
       textTransform: "uppercase",
-      color: gold ? BOARD.green : "#fff",
+      color: gold ? LIVE_BOARD.onGold : "#fff",
       background: gold
-        ? `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`
+        ? `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`
         : "rgba(255,255,255,0.14)",
     }}
   >
@@ -92,6 +98,8 @@ type PublicLiveMatch = {
   team2: { name: string; logoUrl: string };
   winnerTeamName: string;
   resultText: string;
+  /** Missing on older servers. */
+  sponsors?: unknown;
   snapshot: unknown;
 };
 
@@ -157,6 +165,20 @@ const ViewCricketScorer: React.FC = () => {
   // under way), the regulation match, and every super over.
   const phaseView = useMemo(() => splitSuperOvers(rawScoreState), [rawScoreState]);
   const scoreState = phaseView.current;
+  // The page wears the theme the scorer picked in "Show on stream", like the
+  // stream and TV view. Kept while the scorer is offline (the saved score has
+  // no theme). On <body>, so dialogs opened from here match too.
+  const [matchTheme, setMatchTheme] = useState("");
+  useEffect(() => {
+    if (rawScoreState.overlayTheme) setMatchTheme(rawScoreState.overlayTheme);
+  }, [rawScoreState.overlayTheme]);
+  useLayoutEffect(() => {
+    const vars = matchThemeVars(matchTheme);
+    if (!vars) return undefined;
+    const body = document.body.style;
+    Object.entries(vars).forEach(([key, value]) => body.setProperty(key, value));
+    return () => Object.keys(vars).forEach((key) => body.removeProperty(key));
+  }, [matchTheme]);
 
   const { gameId: rawGameId } = useParams();
   const navigate = useNavigate();
@@ -297,6 +319,7 @@ const ViewCricketScorer: React.FC = () => {
   // the scorer isn't connected right now.
   const isTournamentCode = Boolean(gameId && /^T[A-Z0-9]{6}$/.test(gameId));
   const [tournamentInfo, setTournamentInfo] = useState<PublicLiveMatch | null>(null);
+  const sponsors = useMemo(() => readSponsors(tournamentInfo?.sponsors), [tournamentInfo]);
   const [showingSavedScore, setShowingSavedScore] = useState(false);
   const liveDataReceivedRef = useRef(false);
   useEffect(() => {
@@ -677,6 +700,8 @@ const ViewCricketScorer: React.FC = () => {
     winningTeam,
     winnerDismissedFor,
   ]);
+  // The chase as it would start now (rain may already have changed it).
+  const nextChase = startChase({ score, totalBalls, rain: scoreState.rain }, matchLengthMode ?? "overs");
   const dismissWinner = () => setWinnerDismissedFor(winningTeam || "");
   const openScorecardTab = () => {
     setViewTab("scorecard");
@@ -693,7 +718,7 @@ const ViewCricketScorer: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isInningsBallsComplete && !remainingBalls && !targetScore) {
+    if (isInningsBallsComplete && !remainingBalls && !targetScore && !winningTeam) {
       // Target balls reached
       // Show target score modal
       onOpenTargetScoreModal();
@@ -704,6 +729,7 @@ const ViewCricketScorer: React.FC = () => {
     isInningsBallsComplete,
     remainingBalls,
     targetScore,
+    winningTeam,
     onOpenTargetScoreModal,
     onCloseTargetScoreModal,
   ]);
@@ -781,7 +807,7 @@ const ViewCricketScorer: React.FC = () => {
               live: !winningTeam,
               teams: [
                 chasing
-                  ? { name: teams[0], score: String(targetScore - 1) }
+                  ? { name: teams[0], score: String(firstInningsRuns(scoreState)) }
                   : { name: teams[0], score: `${score}/${wickets}`, overs, batting: true },
                 chasing
                   ? { name: teams[1], score: `${score}/${wickets}`, overs, batting: true }
@@ -790,7 +816,7 @@ const ViewCricketScorer: React.FC = () => {
               status: winningResultText
                 ? winningResultText
                 : chasing
-                  ? `${teams[1]} need ${Math.max(targetScore - score, 0)} runs`
+                  ? `${teams[1]} need ${Math.max(targetScore - score, 0)} runs${isRevisedTarget(scoreState) ? `. ${revisedTargetText(scoreState)}` : ""}`
                   : `Current run rate ${crr}`,
               url: `${APP_URL}/join-game/${gameId}`,
             });
@@ -900,12 +926,12 @@ const ViewCricketScorer: React.FC = () => {
           >
             <EmojiEventsRounded sx={{ color: "#c69214", flex: "none" }} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography sx={{ fontWeight: 900, color: "#0c3558", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ fontWeight: 900, color: "#0c3558", lineHeight: 1.2, whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {tournamentInfo.tournamentName}
               </Typography>
               <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#526274" }}>
                 {tournamentInfo.status === "completed" || scoreState.winningTeam
-                  ? [t("Final"), tournamentInfo.resultText || (scoreState.winningTeam ? `${scoreState.winningTeam} won` : tournamentInfo.winnerTeamName)]
+                  ? [t("Final"), tournamentInfo.resultText || (winningResultText || tournamentInfo.winnerTeamName)]
                       .filter(Boolean)
                       .join(" · ")
                   : showingSavedScore
@@ -935,8 +961,8 @@ const ViewCricketScorer: React.FC = () => {
               fontSize: "calc(12px * var(--app-font-scale, 1))",
               letterSpacing: 0.6,
               textTransform: "uppercase",
-              color: BOARD.green,
-              background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+              color: LIVE_BOARD.onGold,
+              background: `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`,
               boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
             }}
           >
@@ -976,6 +1002,7 @@ const ViewCricketScorer: React.FC = () => {
             matchLengthMode={matchLengthMode}
             totalBalls={totalBalls}
             targetScore={targetScore}
+            rain={scoreState.rain}
             remainingBalls={remainingBalls}
             teamName={targetScore ? teams[1] : teams[0]}
             currentStriker={currentStrikerStats}
@@ -1001,7 +1028,7 @@ const ViewCricketScorer: React.FC = () => {
           }}
         >
           {gameId && (
-            <Box sx={{ width: "100%", maxWidth: 940, display: "flex", justifyContent: "center", mb: sectionGap }}>
+            <Box sx={{ width: "100%", maxWidth: 940, display: "flex", flexWrap: "wrap", gap: 1, justifyContent: "center", mb: sectionGap }}>
               <Button
                 data-ga-click="viewer_tv_view"
                 onClick={() => openTvView()}
@@ -1013,15 +1040,27 @@ const ViewCricketScorer: React.FC = () => {
                   textTransform: "none",
                   fontWeight: 900,
                   fontSize: "calc(14px * var(--app-font-scale, 1))",
-                  color: `${BOARD.goldLight} !important`,
-                  background: `linear-gradient(135deg, #1f5443 0%, ${BOARD.green} 100%)`,
-                  border: `1px solid ${BOARD.gold}`,
+                  color: `${LIVE_BOARD.goldLight} !important`,
+                  background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)`,
+                  border: `1px solid ${LIVE_BOARD.gold}`,
                   boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
-                  "&:hover": { background: `linear-gradient(135deg, #24604d 0%, ${BOARD.green} 100%)` },
+                  "&:hover": { background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)` },
                 }}
               >
                 {t("Watch in TV view")}
               </Button>
+              {!winningResultText && (
+                <FollowButton
+                  kind="match"
+                  id={gameId}
+                  sx={{ background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)`, "&:hover": { background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)` } }}
+                />
+              )}
+            </Box>
+          )}
+          {sponsors.length > 0 && (
+            <Box sx={{ width: "100%", maxWidth: 940, mb: sectionGap }}>
+              <SponsorStrip sponsors={sponsors} compact />
             </Box>
           )}
           {winningResultText ? (
@@ -1160,6 +1199,7 @@ const ViewCricketScorer: React.FC = () => {
                 recentEventsByTeams={reg.recentEventsByTeams}
                 targetScore={reg.targetScore ?? 0}
                 totalBalls={regTotalBalls}
+                firstInningsBalls={reg.rain?.firstBalls}
                 ballsPerOver={regBallsPerOver}
                 playerRosterByTeam={regRoster}
                 winningTeam={phaseView.regulation ? "Tied" : winningTeam}
@@ -1175,6 +1215,7 @@ const ViewCricketScorer: React.FC = () => {
                 <PlayerScorecardPanel
                   teams={reg.teams}
                   targetScore={reg.targetScore}
+                  targetNote={revisedTargetText(reg)}
                   matchLengthMode={reg.matchLengthMode}
                   playerRosterByTeam={regRoster}
                   playerScorecardByTeam={reg.playerScorecardByTeam ?? {}}
@@ -1230,6 +1271,7 @@ const ViewCricketScorer: React.FC = () => {
             onClose={onClosePlayerScorecardModal}
             teams={teams}
             targetScore={targetScore}
+            targetNote={revisedTargetText(scoreState)}
             matchLengthMode={matchLengthMode}
             playerRosterByTeam={playerRosterByTeam}
             playerScorecardByTeam={playerScorecardByTeam}
@@ -1250,6 +1292,7 @@ const ViewCricketScorer: React.FC = () => {
             open={isOpenMatchWinnerModal}
             teamName={winningTeam}
             resultText={winningResultText}
+            endsHere={Boolean(scoreState.rain?.stopped)}
             onClose={dismissWinner}
             onViewScorecard={hasPlayerRoster ? viewFullScorecard : undefined}
             onShare={
@@ -1268,7 +1311,8 @@ const ViewCricketScorer: React.FC = () => {
           <TargetScoreModal
             open={isOpenTargetScoreModal}
             teamName={teams[1]}
-            targetScore={score + 1}
+            targetScore={nextChase.targetScore}
+            note={revisedTargetText(nextChase)}
           />
         )}
 

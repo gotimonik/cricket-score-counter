@@ -164,7 +164,7 @@ const LearnHub: React.FC = () => {
           fullWidth
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search guides, e.g. wide, LBW, net run rate"
+          placeholder="Search guides, e.g. LBW"
           inputProps={{ "aria-label": "Search cricket guides" }}
           InputProps={{
             startAdornment: (

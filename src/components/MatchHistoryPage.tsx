@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import AdSenseBanner from "./AdSenseBanner";
+import { revisedTargetText } from "../utils/rain";
 import { formatInningsOvers, getCompletedMatches } from "../utils/completedMatches";
 import PageTitleWithBack from "./PageTitleWithBack";
 import AuthService from "../services/AuthService";
@@ -39,7 +40,8 @@ const isLegalDelivery = (event: BallEvent) =>
   event.type !== "no-ball" &&
   event.type !== "no-ball-extra" &&
   event.type !== "penalty" &&
-  event.extra_type !== "no-ball-extra";
+  event.extra_type !== "no-ball-extra" &&
+  event.extra_type !== "wide";
 
 const toOvers = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 
@@ -437,8 +439,8 @@ const MatchHistoryPage: React.FC = () => {
                                   color: "#8a5a00",
                                 },
                                 "& .MuiChip-label": {
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
+                                  whiteSpace: "normal",
+                                  overflowWrap: "break-word",
                                 },
                               }}
                             />
@@ -517,6 +519,11 @@ const MatchHistoryPage: React.FC = () => {
                           }}
                         />
                       </Box>
+                      {match.snapshot && revisedTargetText(match.snapshot) && (
+                        <Typography sx={{ mt: 0.8, color: "var(--app-accent-text, #185a9d)", fontWeight: 700, fontSize: "calc(13px * var(--app-font-scale, 1))" }}>
+                          {revisedTargetText(match.snapshot)}
+                        </Typography>
+                      )}
 
                       <Stack
                         direction={{ xs: "column", sm: "row" }}

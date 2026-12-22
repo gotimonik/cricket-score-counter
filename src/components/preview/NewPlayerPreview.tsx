@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { PlayerPreview } from "../../services/PlayerStatsService";
 import type { BallEvent } from "../../types/cricket";
 import { bowlerRunsOf, isLegalBall } from "../../utils/matchStats";
+import { LIVE_BOARD, goldGlow } from "../../utils/brand";
 
 const SHOW_MS = 12000;
 const n1 = (v: number | null | undefined) => (v === null || v === undefined ? "–" : v.toFixed(1));
@@ -138,19 +139,19 @@ const NewPlayerPreview: React.FC<Props> = ({ battingTeam, bowlingTeam, striker, 
         p: compact ? 0.9 : 1.25,
         borderRadius: 2.5,
         color: "#fff",
-        background: "linear-gradient(135deg, #1a4638 0%, #0F2E25 65%, #0A1F1A 100%)",
-        border: "1px solid rgba(217,180,90,0.55)",
+        background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 65%, ${LIVE_BOARD.greenDeep} 100%)`,
+        border: `1px solid ${goldGlow(55)}`,
         boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
         animation: "previewIn 260ms ease-out",
         "@keyframes previewIn": { from: { opacity: 0, transform: "translateY(-6px)" }, to: { opacity: 1, transform: "none" } },
         "@media (prefers-reduced-motion: reduce)": { animation: "none" },
       }}
     >
-      <Box sx={{ width: 36, height: 36, borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: "linear-gradient(180deg, #F1D68A 0%, #D9B45A 100%)", color: "#0F2E25" }}>
+      <Box sx={{ width: 36, height: 36, borderRadius: "50%", display: "grid", placeItems: "center", flex: "none", background: `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`, color: LIVE_BOARD.onGold }}>
         {card.kind === "batter" ? <SportsCricketRounded fontSize="small" /> : <SportsBaseballRounded fontSize="small" />}
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ color: "#F1D68A", fontWeight: 900, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.6 }}>
+        <Typography sx={{ color: LIVE_BOARD.goldLight, fontWeight: 900, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.6 }}>
           {card.kind === "batter" ? t("New batter") : t("New bowler")}
           {style ? ` · ${style}` : ""}
         </Typography>

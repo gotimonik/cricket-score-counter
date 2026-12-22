@@ -3,7 +3,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import { InsightsRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { computeInnings, type OversMap } from "../../utils/matchStats";
-import { BOARD } from "../../utils/brand";
+import { goldGlow, LIVE_BOARD } from "../../utils/brand";
 
 const SCOREBOARD_FONT = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 /** Most overs drawn in the runs-per-over chart (the latest ones). */
@@ -88,13 +88,13 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
         borderRadius: 3,
         color: "#fff",
         background: "linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%)",
-        border: "1px solid rgba(241,214,138,0.22)",
+        border: `1px solid ${goldGlow(22)}`,
         boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)",
       }}
     >
       <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 1.25 }}>
-        <InsightsRounded sx={{ fontSize: 18, color: BOARD.goldLight }} />
-        <Typography sx={{ fontWeight: 900, letterSpacing: 1.2, textTransform: "uppercase", fontSize: "calc(11px * var(--app-font-scale, 1))", color: BOARD.goldLight }}>
+        <InsightsRounded sx={{ fontSize: 18, color: LIVE_BOARD.goldLight }} />
+        <Typography sx={{ fontWeight: 900, letterSpacing: 1.2, textTransform: "uppercase", fontSize: "calc(11px * var(--app-font-scale, 1))", color: LIVE_BOARD.goldLight }}>
           {t("Innings snapshot")}
         </Typography>
       </Stack>
@@ -107,7 +107,7 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
         }}
       >
         {tiles.map((tile) => (
-          <Box key={tile.label} sx={{ minWidth: 0, p: 1.1, borderRadius: 2, background: "rgba(0,0,0,0.2)", border: "1px solid rgba(241,214,138,0.14)" }}>
+          <Box key={tile.label} sx={{ minWidth: 0, p: 1.1, borderRadius: 2, background: "rgba(0,0,0,0.2)", border: `1px solid ${goldGlow(14)}` }}>
             <Typography sx={{ fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", fontSize: "calc(9.5px * var(--app-font-scale, 1))", color: "rgba(255,255,255,0.6)" }}>
               {tile.label}
             </Typography>
@@ -119,14 +119,14 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
                 fontWeight: 800,
                 lineHeight: 1.15,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
-                color: BOARD.goldLight,
-                textShadow: "0 0 10px rgba(241,214,138,0.3)",
+                color: LIVE_BOARD.goldLight,
+                textShadow: `0 0 10px ${goldGlow(30)}`,
               }}
             >
               {tile.value}
             </Typography>
             {tile.hint && (
-              <Typography sx={{ mt: 0.2, fontWeight: 700, fontSize: "calc(11px * var(--app-font-scale, 1))", color: "rgba(255,255,255,0.65)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ mt: 0.2, fontWeight: 700, fontSize: "calc(11px * var(--app-font-scale, 1))", color: "rgba(255,255,255,0.65)", whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {tile.hint}
               </Typography>
             )}
@@ -156,7 +156,7 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
             gap: { xs: "4px", sm: "6px" },
             height: 96,
             pt: 1.5,
-            borderBottom: "1px solid rgba(241,214,138,0.25)",
+            borderBottom: `1px solid ${goldGlow(25)}`,
           }}
         >
           {bars.map((o, i) => {
@@ -165,7 +165,7 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
               <Box key={o.over} sx={{ position: "relative", height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", minWidth: 0 }}>
                 <Typography
                   component="span"
-                  sx={{ fontFamily: SCOREBOARD_FONT, fontWeight: 800, fontSize: 10, lineHeight: 1, mb: 0.3, color: latest ? BOARD.goldLight : "rgba(255,255,255,0.7)" }}
+                  sx={{ fontFamily: SCOREBOARD_FONT, fontWeight: 800, fontSize: 10, lineHeight: 1, mb: 0.3, color: latest ? LIVE_BOARD.goldLight : "rgba(255,255,255,0.7)" }}
                 >
                   {o.runs}
                 </Typography>
@@ -178,8 +178,8 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
                     maxHeight: "calc(100% - 14px)",
                     borderRadius: "4px 4px 0 0",
                     background: latest
-                      ? `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`
-                      : "linear-gradient(180deg, rgba(241,214,138,0.6) 0%, rgba(217,180,90,0.35) 100%)",
+                      ? `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`
+                      : `linear-gradient(180deg, ${goldGlow(60)} 0%, ${goldGlow(35)} 100%)`,
                     transition: "height 400ms ease",
                   }}
                 >

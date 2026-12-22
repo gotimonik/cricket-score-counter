@@ -11,6 +11,7 @@ import {
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
+import PanToolIcon from "@mui/icons-material/PanTool";
 import PersonOffIcon from "@mui/icons-material/PersonOff";
 import SportsBaseballIcon from "@mui/icons-material/SportsBaseball";
 import SportsCricketIcon from "@mui/icons-material/SportsCricket";
@@ -79,6 +80,10 @@ interface WicketDetailsModalProps {
   striker: string;
   nonStriker: string;
   fieldingPlayers: string[];
+  /** Bowling this ball, so not the wicketkeeper. */
+  bowler?: string;
+  /** Who made the last stumping, chosen first for the next one. */
+  lastKeeper?: string;
   availableIncomingBatters: string[];
   allowSinglePlayerMode?: boolean;
   initialWicketType?: WicketType;
@@ -92,6 +97,8 @@ interface WicketDetailsModalProps {
     dismissalBy?: string;
     runOutRuns?: number;
     runOutEnd?: RunOutEnd;
+    /** The ball was a wide: one extra run, and it isn't a legal ball. */
+    offWide?: boolean;
   }) => void;
   onClose?: () => void;
 }
@@ -101,6 +108,8 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   striker,
   nonStriker,
   fieldingPlayers,
+  bowler = "",
+  lastKeeper = "",
   availableIncomingBatters,
   allowSinglePlayerMode = false,
   initialWicketType,
@@ -122,6 +131,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   const [runOutEnd, setRunOutEnd] = useState<RunOutEnd | "">("");
   const [dismissalBy, setDismissalBy] = useState("");
   const [runOutRuns, setRunOutRuns] = useState(0);
+  const [offWide, setOffWide] = useState(false);
   const [error, setError] = useState("");
   // The run-out "which end" section can be off-screen when Continue is
   // tapped; we scroll it into view and outline it when it's what's missing.
@@ -135,6 +145,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
     setDismissalBy(fieldingPlayers[0] ?? "");
     setRunOutRuns(0);
     setRunOutEnd("");
+    setOffWide(false);
     setError("");
   }, [
     open,
@@ -154,6 +165,23 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   const noIncomingBatter = availableIncomingBatters.length === 0;
   const isRetiring = wicketType === "retired-hurt";
   const isRunOut = wicketType === "run-out";
+  const isStumped = wicketType === "stumped";
+  // Only the batter on strike can be stumped or hit their own wicket.
+  const strikerOnly = isStumped || wicketType === "hit-wicket";
+  const needsFielder = wicketType === "caught" || isRunOut || isStumped;
+  const fielderOptions = isStumped ? fieldingPlayers.filter((name) => name !== bowler) : fieldingPlayers;
+  // These can also happen off a wide (a run out off a no-ball has its own key).
+  const canBeWide = (isStumped || isRunOut || wicketType === "hit-wicket") && !lockWicketType;
+  const wide = canBeWide && offWide;
+
+  const pickWicketType = (next: WicketChoice) => {
+    setError("");
+    setWicketType(next);
+    if (next === "stumped" || next === "hit-wicket") setOutBatsman(striker);
+    // The keeper has to be chosen: guessing would credit the wrong player.
+    if (next === "stumped") setDismissalBy(fieldingPlayers.includes(lastKeeper) && lastKeeper !== bowler ? lastKeeper : "");
+    else if (isStumped) setDismissalBy(fieldingPlayers[0] ?? "");
+  };
   // Retiring with nobody to replace them only works in single-batter mode.
   const cannotRetire = isRetiring && hasPlayerDetails && noIncomingBatter && !allowSinglePlayerMode;
   const canSubmit = useMemo(
@@ -163,7 +191,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
           (outBatsman &&
             (noIncomingBatter ||
               (incomingBatsman && outBatsman !== incomingBatsman)))) &&
-        (!["caught", "run-out"].includes(wicketType) ||
+        (!needsFielder ||
           !hasFieldingPlayers ||
           dismissalBy.trim()) &&
         (!isRunOut || !hasPlayerDetails || runOutEnd) &&
@@ -176,10 +204,10 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
       hasPlayerDetails,
       incomingBatsman,
       isRunOut,
+      needsFielder,
       noIncomingBatter,
       outBatsman,
       runOutEnd,
-      wicketType,
     ],
   );
 
@@ -195,9 +223,9 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
       incoming: noIncomingBatter ? undefined : incomingBatsman,
       end: runOutEnd,
     });
-    const facing = overEndsAfterThisBall && placed.nonStriker ? placed.nonStriker : placed.striker;
+    const facing = overEndsAfterThisBall && !wide && placed.nonStriker ? placed.nonStriker : placed.striker;
     return { atStrikerEnd: placed.striker, atOtherEnd: placed.nonStriker, facing };
-  }, [hasPlayerDetails, incomingBatsman, isRunOut, noIncomingBatter, nonStriker, outBatsman, overEndsAfterThisBall, runOutEnd, striker]);
+  }, [hasPlayerDetails, incomingBatsman, isRunOut, noIncomingBatter, nonStriker, outBatsman, overEndsAfterThisBall, runOutEnd, striker, wide]);
 
   return (
     <Dialog
@@ -266,6 +294,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
                   return (
                     <Button
                       key={`out-${name}`}
+                      disabled={strikerOnly && name !== striker}
                       variant={selected ? "contained" : "outlined"}
                       startIcon={
                         selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />
@@ -328,6 +357,16 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
                 icon: <GavelIcon />,
               },
               {
+                value: "stumped",
+                label: t("Stumped"),
+                icon: <PanToolIcon />,
+              },
+              {
+                value: "hit-wicket",
+                label: t("Hit wicket"),
+                icon: <SportsCricketIcon />,
+              },
+              {
                 value: "run-out",
                 label: t("Run Out"),
                 icon: <PersonOffIcon />,
@@ -351,8 +390,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
                   startIcon={option.icon}
                   onClick={() => {
                     if (lockWicketType) return;
-                    setError("");
-                    setWicketType(option.value as WicketChoice);
+                    pickWicketType(option.value as WicketChoice);
                   }}
                   sx={{
                     ...optionButtonSx,
@@ -401,7 +439,35 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
                 : t("Not a wicket and no ball is bowled. The new batter takes their place at the same end, and they can come back in later.")}
             </Typography>
           )}
-          {(wicketType === "caught" || wicketType === "run-out") &&
+          {canBeWide && (
+            <Box sx={sectionSx}>
+              <Button
+                role="switch"
+                aria-checked={offWide}
+                fullWidth
+                variant={offWide ? "contained" : "outlined"}
+                startIcon={offWide ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
+                onClick={() => {
+                  setError("");
+                  setOffWide((v) => !v);
+                }}
+                sx={{
+                  ...optionButtonSx,
+                  color: offWide ? "#1f2933" : "var(--app-accent-text, #185a9d)",
+                  background: offWide ? "linear-gradient(120deg, #fde047 0%, #facc15 100%)" : "#fff",
+                  "&:hover": { background: offWide ? "#facc15" : "#f6fbf9" },
+                }}
+              >
+                <Box component="span" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.2 }}>
+                  <span>{t("The ball was a wide")}</span>
+                  <Box component="span" sx={{ fontSize: "calc(11px * var(--app-font-scale, 1))", fontWeight: 700, opacity: 0.8 }}>
+                    {t("Adds 1 run and the ball is bowled again")}
+                  </Box>
+                </Box>
+              </Button>
+            </Box>
+          )}
+          {needsFielder &&
             hasFieldingPlayers && (
             <Box sx={{ ...sectionSx, display: "flex", flexDirection: "column", gap: 0.8 }}>
               <Typography
@@ -415,13 +481,15 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
               >
                 {wicketType === "caught" ? (
                   <SportsBaseballIcon fontSize="small" />
+                ) : isStumped ? (
+                  <PanToolIcon fontSize="small" />
                 ) : (
                   <PersonOffIcon fontSize="small" />
                 )}
-                {wicketType === "caught" ? t("Caught by") : t("Run out by")}
+                {wicketType === "caught" ? t("Caught by") : isStumped ? t("Stumped by (wicketkeeper)") : t("Run out by")}
               </Typography>
               <Box sx={selectionGridSx}>
-                {fieldingPlayers.map((name) => {
+                {fielderOptions.map((name) => {
                   const selected = dismissalBy === name;
                   return (
                     <Button
@@ -430,6 +498,8 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
                       startIcon={
                         wicketType === "caught" ? (
                           <SportsBaseballIcon />
+                        ) : isStumped ? (
+                          <PanToolIcon />
                         ) : (
                           <PersonOffIcon />
                         )
@@ -712,6 +782,8 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
               setError(
                 missingRunOutEnd
                   ? t("Choose the end where the run out happened.")
+                  : isStumped && hasFieldingPlayers && !dismissalBy
+                  ? t("Choose the wicketkeeper who made the stumping.")
                   : t(
                       "Please complete wicket details. Striker/non-striker replacement must be valid.",
                     ),
@@ -725,9 +797,10 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
               outBatsman,
               incomingBatsman: noIncomingBatter ? undefined : incomingBatsman,
               wicketType,
-              dismissalBy: dismissalBy.trim(),
+              dismissalBy: needsFielder ? dismissalBy.trim() : undefined,
               runOutRuns: wicketType === "run-out" ? runOutRuns : 0,
               runOutEnd: isRunOut && runOutEnd ? runOutEnd : undefined,
+              offWide: wide,
             });
           }}
           sx={{ ...primaryButtonSx, alignSelf: "flex-end", ml: "0 !important" }}

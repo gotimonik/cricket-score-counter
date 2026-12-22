@@ -1,3 +1,4 @@
+import { isRevisedTarget, methodSuffix } from "../../utils/rain";
 import { getBallsPerOver, type BallEvent, type ScoreState } from "../../types/cricket";
 import { computeInnings, normalizeName, type InningsStats, type OversMap } from "../../utils/matchStats";
 
@@ -97,6 +98,10 @@ export const dismissalText = (b: InningsStats["batting"][number]): string => {
     case "caught":
       if (b.fielder && b.fielder === bowler) return `c & b ${bowler}`;
       return b.fielder ? `c ${b.fielder} b ${bowler}` : `caught b ${bowler}`;
+    case "stumped":
+      return b.fielder ? `st ${b.fielder} b ${bowler}` : `stumped b ${bowler}`;
+    case "hit-wicket":
+      return `hit wicket b ${bowler}`;
     case "run-out":
       return b.fielder ? `run out (${b.fielder})` : "run out";
     default:
@@ -118,7 +123,7 @@ const isBowlerWicket = (e: BallEvent) =>
   e.type === "wicket" && e.wicketType !== "run-out" && e.extra_type !== "no-ball-extra";
 
 const isLegal = (e: BallEvent) =>
-  e.type !== "wide" && e.type !== "no-ball" && e.type !== "penalty" && e.extra_type !== "no-ball-extra";
+  e.type !== "wide" && e.type !== "no-ball" && e.type !== "penalty" && e.extra_type !== "no-ball-extra" && e.extra_type !== "wide";
 
 /**
  * Moments between two score updates. Nothing for the first update, a new
@@ -257,6 +262,22 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
       return true;
     });
   }
+  // Rain: a new target or fewer overs, in the middle of the chase.
+  if (
+    next.targetScore > 0 &&
+    !next.winningTeam &&
+    isRevisedTarget(next) &&
+    (next.targetScore !== prev.targetScore || next.totalBalls !== prev.totalBalls)
+  ) {
+    const left = Math.max((next.totalBalls ?? 0) - after.legalBalls, 0);
+    const need = Math.max(next.targetScore - after.runs, 0);
+    moments.push({
+      kind: "milestone",
+      title: `Revised target ${next.targetScore}`,
+      name: team,
+      detail: `Need ${need} from ${left} ball${left === 1 ? "" : "s"}${next.rain?.method === "umpires" ? "" : methodSuffix(next)}`,
+    });
+  }
   if (next.targetScore > 0 && !next.winningTeam) {
     const total = next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
     const need = next.targetScore - after.runs;
@@ -294,7 +315,7 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
         const total = next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
         const need = Math.max(next.targetScore - after.runs, 0);
         const left = Math.max(total - after.legalBalls, 0);
-        context = total ? `Need ${need} from ${left} balls` : `Target ${next.targetScore}`;
+        context = total ? `Need ${need} from ${left} balls` : `Target ${next.targetScore}${methodSuffix(next)}`;
       }
       moments.push({ kind: "newBatter", name, team, position, teamScore, context });
     });

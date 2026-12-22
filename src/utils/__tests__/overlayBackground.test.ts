@@ -17,7 +17,7 @@ test("overlayBgParam writes the shortest value", () => {
 
 test("buildOverlayUrl adds bg only when a colour is picked", () => {
   const base = "https://cricket-score-counter.com/overlay/ABC123?key=k";
-  const opts = { x: 50, y: 100, scale: 1, light: false, players: true, balls: true };
+  const opts = { x: 50, y: 100, scale: 1, theme: "", players: true, balls: true };
   expect(buildOverlayUrl(base, { ...opts, bg: "transparent" })).not.toContain("bg=");
   expect(buildOverlayUrl(base, { ...opts, bg: "#00b140" })).toContain("bg=green");
   expect(buildOverlayUrl(base, { ...opts, bg: "#1e3a5f" })).toContain("bg=1e3a5f");

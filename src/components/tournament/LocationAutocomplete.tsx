@@ -159,11 +159,11 @@ export default function LocationAutocomplete({ value, onChange, onPlaceSelected,
           <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
             <PlaceRounded sx={{ color: BOARD.gold, flex: "none" }} />
             <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 850, color: BOARD.green, fontSize: 14.5 }} noWrap>
+              <Typography sx={{ fontWeight: 850, color: BOARD.green, fontSize: 14.5 }}>
                 {o.main}
               </Typography>
               {o.secondary && (
-                <Typography sx={{ color: "#6b7a74", fontSize: 12.5, fontWeight: 600 }} noWrap>
+                <Typography sx={{ color: "#6b7a74", fontSize: 12.5, fontWeight: 600 }}>
                   {o.secondary}
                 </Typography>
               )}

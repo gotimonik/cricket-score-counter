@@ -25,7 +25,9 @@ import {
   LockRounded,
   InsightsRounded,
 } from "@mui/icons-material";
+import SponsorStrip from "./tournament/SponsorStrip";
 import TournamentHero from "./tournament/TournamentHero";
+import { readSponsors } from "../utils/sponsors";
 import VenueMapCard from "./tournament/VenueMapCard";
 import GroundInsightsCard from "./insights/GroundInsightsCard";
 import TeamInsightsDialog from "./insights/TeamInsightsDialog";
@@ -65,6 +67,8 @@ const dismissalText = (b: { out?: boolean; wicketType?: string; fielder?: string
     return [b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "caught";
   }
   if (type === "lbw") return b.bowler ? `lbw b ${b.bowler}` : "lbw";
+  if (type === "stumped") return [b.fielder ? `st ${b.fielder}` : "stumped", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
+  if (type === "hit-wicket") return ["hit wicket", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
   if (type === "run-out" || type === "run out") return b.fielder ? `run out (${b.fielder})` : "run out";
   if (type.startsWith("retired")) return "retired hurt";
   return [type.replace(/-/g, " "), b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "out";
@@ -145,7 +149,7 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
                     value={String(i)}
                     label={
                       <Box component="span" sx={{ display: "block", textAlign: "center", minWidth: 0, maxWidth: "100%" }}>
-                        <Box component="span" sx={{ display: "block", fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <Box component="span" sx={{ display: "block", fontSize: 13.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
                           {inn.battingTeam}
                         </Box>
                         <Box component="span" sx={{ display: "block", fontSize: 12.5, fontWeight: 700, opacity: 0.85 }}>
@@ -171,7 +175,7 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
                   spacing={1}
                   sx={{ px: { xs: 1.5, sm: 2 }, py: 1, bgcolor: "#dfe8ee", borderRadius: { xs: 0, sm: "12px 12px 0 0" } }}
                 >
-                  <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                     {inn.battingTeam}
                   </Typography>
                   <Typography sx={{ fontWeight: 900, color: ink, fontSize: 16, whiteSpace: "nowrap" }}>
@@ -352,6 +356,7 @@ const PublicTournamentPage: React.FC = () => {
       ? data?.teams.find((team) => team.id === finalMatch.winnerTeamId)
       : undefined;
   const manOfTheTournament = data?.tournament.manOfTheTournament;
+  const sponsors = React.useMemo(() => readSponsors(data?.tournament.sponsors), [data]);
 
   const share = () => {
     if (t) setShareOpen(true);
@@ -404,6 +409,7 @@ const PublicTournamentPage: React.FC = () => {
                 onShare={share}
                 onManage={() => navigate(`/tournaments/${t.id}`)}
               />
+              {sponsors.length > 0 && <SponsorStrip sponsors={sponsors} />}
 
               {live.length > 0 && (
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.5 } }}>
@@ -456,7 +462,7 @@ const PublicTournamentPage: React.FC = () => {
                         </Box>
                         <Box sx={{ minWidth: 0 }}>
                           <Typography sx={{ color: "#7a5300", fontWeight: 800, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.5 }}>Champions</Typography>
-                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }} noWrap>{champion.name}</Typography>
+                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }}>{champion.name}</Typography>
                         </Box>
                       </Stack>
                     )}
@@ -465,8 +471,8 @@ const PublicTournamentPage: React.FC = () => {
                         <PlayerAvatar name={manOfTheTournament.name} size={44} />
                         <Box sx={{ minWidth: 0 }}>
                           <Typography sx={{ color: "#7a5300", fontWeight: 800, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.5 }}>Man of the Tournament</Typography>
-                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }} noWrap>{manOfTheTournament.name}</Typography>
-                          <Typography sx={{ color: muted, fontWeight: 650, fontSize: 12.5 }} noWrap>
+                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }}>{manOfTheTournament.name}</Typography>
+                          <Typography sx={{ color: muted, fontWeight: 650, fontSize: 12.5 }}>
                             {[manOfTheTournament.teamName, manOfTheTournament.summary].filter(Boolean).join(" · ")}
                           </Typography>
                         </Box>
@@ -490,7 +496,7 @@ const PublicTournamentPage: React.FC = () => {
                   label={
                     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
                       Matches
-                      <Box component="span" sx={{ px: 0.6, borderRadius: 99, bgcolor: "#eef2f4", fontSize: 11, fontWeight: 900, lineHeight: "18px" }}>
+                      <Box component="span" sx={{ px: 0.6, borderRadius: 99, bgcolor: "#eef2f4", color: "#0F2E25", fontSize: 11, fontWeight: 900, lineHeight: "18px" }}>
                         {data.matches.length}
                       </Box>
                     </Box>
@@ -580,7 +586,7 @@ const PublicTournamentPage: React.FC = () => {
                             {f.number}
                           </Box>
                           <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
                               {f.team1.name}{" "}
                               <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
                               {f.team2.name}
@@ -617,7 +623,7 @@ const PublicTournamentPage: React.FC = () => {
                               {isFinal ? <EmojiEventsRounded sx={{ fontSize: 19 }} /> : p.slot}
                             </Box>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
                                 {p.team1?.name ?? p.seed1}{" "}
                                 <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
                                 {p.team2?.name ?? p.seed2}
@@ -666,7 +672,7 @@ const PublicTournamentPage: React.FC = () => {
                           }}
                         >
                           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mb: 0.75 }}>
-                            <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                               {m.playoffSlot ? (
                                 <Box component="span" sx={{ color: m.playoffSlot === "F" ? "#7a5300" : "#185a9d", fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.3 }}>
                                   {playoffLabel(m.playoffSlot)}
@@ -693,7 +699,7 @@ const PublicTournamentPage: React.FC = () => {
                             const lost = Boolean(winnerName) && !won;
                             return (
                               <Stack key={name} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1.5} sx={{ py: 0.2 }}>
-                                <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                                   {name}
                                 </Typography>
                                 <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "nowrap", flex: "none", fontVariantNumeric: "tabular-nums" }}>
@@ -711,7 +717,7 @@ const PublicTournamentPage: React.FC = () => {
                             {m.status === "completed" ? m.resultText || "Completed" : isLive ? "Live now · tap to watch" : "Scheduled"}
                           </Typography>
                           {m.manOfTheMatch && (
-                            <Typography sx={{ color: "#7a5300", fontSize: 12.5, fontWeight: 750, mt: 0.35, lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <Typography sx={{ color: "#7a5300", fontSize: 12.5, fontWeight: 750, mt: 0.35, lineHeight: 1.3, whiteSpace: "normal", overflowWrap: "break-word" }}>
                               🏅 Man of the Match:{" "}
                               <Box component="span" sx={{ fontWeight: 900 }}>{m.manOfTheMatch.name}</Box>
                               {m.manOfTheMatch.summary ? ` · ${m.manOfTheMatch.summary}` : ""}
@@ -770,7 +776,7 @@ const PublicTournamentPage: React.FC = () => {
                               sx={{ py: 0.4, px: 0.5, borderRadius: 1.5, cursor: p.player ? "pointer" : "default", "&:hover": p.player ? { background: "#f6f9fb" } : undefined }}
                             >
                               <PlayerAvatar name={p.name} avatarUrl={p.player?.avatarUrl} size={28} />
-                              <Typography sx={{ fontWeight: 800, color: p.player ? "#185a9d" : ink, fontSize: 14, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</Typography>
+                              <Typography sx={{ fontWeight: 800, color: p.player ? "#185a9d" : ink, fontSize: 14, flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>{p.name}</Typography>
                               {p.role && <Typography sx={{ color: muted, fontSize: 12, fontWeight: 700, flex: "none", textTransform: "capitalize" }}>{p.role}</Typography>}
                             </Stack>
                           ))}

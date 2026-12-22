@@ -8,7 +8,7 @@ export type BallEventType =
   | "leg-bye"
   | "penalty";
 
-export type WicketType = "bowled" | "caught" | "lbw" | "run-out";
+export type WicketType = "bowled" | "caught" | "lbw" | "run-out" | "stumped" | "hit-wicket";
 export type RetiredByTeam = { [team: string]: string[] };
 
 // "overs" is the classic mode (targetOvers is a whole number of 6-ball
@@ -28,6 +28,8 @@ export const getBallsPerOver = (mode?: MatchLengthMode): number =>
 
 export interface BallEvent {
   type: BallEventType;
+  /** "no-ball-extra": off a no-ball (1 run on top of `value`). "wide": a wicket
+   *  off a wide (`value` already has the wide run, as for a plain wide). */
   extra_type?: BallEventType;
   value: number;
   striker?: string;
@@ -38,6 +40,8 @@ export interface BallEvent {
   outBatsman?: string;
   wicketType?: WicketType;
   dismissalBy?: string;
+  /** The fielder who put a catch down off this ball. */
+  dropped?: string;
   /** Run outs only: the end where the wicket was broken. The new batter
    *  comes in at this end; the surviving batter is at the other one. */
   runOutEnd?: RunOutEnd;
@@ -125,6 +129,35 @@ export interface SuperOverPhase {
   winningTeam: string;
 }
 
+/** How a revised target was set. DLS = Duckworth-Lewis-Stern Standard Edition. */
+export type TargetMethod = "dls" | "run-rate" | "umpires";
+
+/** Rain made an innings shorter (or ended it: `after` = `bowled`). Lengths in legal balls. */
+export interface RainCut {
+  innings: 1 | 2;
+  /** Length of the innings before and after. */
+  before: number;
+  after: number;
+  /** Where the innings was: legal balls bowled, wickets down, all deliveries logged. */
+  bowled: number;
+  wickets: number;
+  events: number;
+  /** What to go back to when the scorer takes the change back. */
+  undo?: { kept: number; targetScore?: number; method?: TargetMethod; g50?: number };
+}
+
+export interface RainState {
+  cuts: RainCut[];
+  method?: TargetMethod;
+  /** Average 50-over score, used by DLS when the chasing side gets more resources. */
+  g50?: number;
+  /** Set when the chase starts: what the first side made, and its innings length. */
+  firstRuns?: number;
+  firstBalls?: number;
+  /** Rain ended the chase: the result is by the par score (the target minus one). */
+  stopped?: boolean;
+}
+
 export interface ScoreState {
   score: number;
   targetScore: number;
@@ -153,10 +186,15 @@ export interface ScoreState {
    *  "Select Next Bowler" Confirm. The stream overlay shows its bowler card
    *  when this changes, never for a bowler filled in automatically. */
   bowlerPick?: number;
+  /** Colours of the stream overlay and TV view, picked by the scorer (utils/overlayThemes.ts). */
+  overlayTheme?: string;
   /** The scorer records where each scoring shot went (wagon wheel). */
   shotTracking?: boolean;
   /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */
   ballType?: "tennis" | "leather" | "other";
+  /** Only when rain made the match shorter. `targetScore` and `totalBalls` are
+   *  always the current ones; the first innings score is in here. */
+  rain?: RainState;
   // Present only when the regulation match (the fields above) ended tied
   // and the match was decided by one or more super overs. The base fields
   // above always stay frozen as the regulation match's own result — only

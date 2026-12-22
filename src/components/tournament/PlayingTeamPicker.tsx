@@ -11,7 +11,8 @@ interface Props {
   onChange: (ids: string[]) => void;
   /** Save this pick as the team's default in the tournament. */
   keep: boolean;
-  onKeepChange: (keep: boolean) => void;
+  /** Missing: the team's default can't be changed (invited scorers). */
+  onKeepChange?: (keep: boolean) => void;
 }
 
 const DARK = "#0F2E25";
@@ -37,7 +38,7 @@ const PlayingTeamPicker: React.FC<Props> = ({ team, selected, onChange, keep, on
         sx={{ width: "100%", display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 1.1, textAlign: "left" }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography noWrap sx={{ fontWeight: 900, fontSize: 15, color: `${DARK} !important` }}>
+          <Typography sx={{ fontWeight: 900, fontSize: 15, color: `${DARK} !important` }}>
             {team.name}
           </Typography>
           <Typography sx={{ fontWeight: 650, fontSize: 12.5, color: selected.length < MIN_PLAYING ? "#b3261e !important" : "#52635c !important" }}>
@@ -95,7 +96,7 @@ const PlayingTeamPicker: React.FC<Props> = ({ team, selected, onChange, keep, on
         </Box>
       </Collapse>
 
-      {canKeepLineup(team, selected) && (
+      {onKeepChange && canKeepLineup(team, selected) && (
         <FormControlLabel
           control={<Checkbox size="small" checked={keep} onChange={(event) => onKeepChange(event.target.checked)} />}
           label={team.defaultLineup?.length ? "Make this the new default team for this tournament" : "Use this team for every match in this tournament"}

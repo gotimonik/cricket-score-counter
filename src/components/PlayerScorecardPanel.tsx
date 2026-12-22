@@ -30,6 +30,8 @@ import SlideTabs from "./ui/SlideTabs";
 interface PlayerScorecardPanelProps {
   teams: string[];
   targetScore: number;
+  /** Rain: "Revised target 120 from 12 overs (DLS method)". */
+  targetNote?: string;
   matchLengthMode?: MatchLengthMode;
   playerRosterByTeam: PlayerRosterByTeam;
   playerScorecardByTeam: { [team: string]: PlayerScorecard };
@@ -95,7 +97,8 @@ const isLegalDelivery = (event: BallEvent) =>
   event.type !== "no-ball" &&
   event.type !== "no-ball-extra" &&
   event.type !== "penalty" &&
-  event.extra_type !== "no-ball-extra";
+  event.extra_type !== "no-ball-extra" &&
+  event.extra_type !== "wide";
 
 const getEventTotalRuns = (event: BallEvent) =>
   event.extra_type === "no-ball-extra" ? event.value + 1 : event.value;
@@ -137,6 +140,7 @@ const primaryButtonSx = {
 const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
   teams,
   targetScore,
+  targetNote,
   matchLengthMode,
   playerRosterByTeam,
   playerScorecardByTeam,
@@ -566,9 +570,8 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                     },
                     fontWeight: 900,
                     lineHeight: 1.1,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                   title={card.value}
                 >
@@ -580,9 +583,8 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                     color: "color-mix(in srgb, var(--app-accent-text, #185a9d) 78%, #202124 22%)",
                     fontSize: "calc(10px * var(--app-font-scale, 1))",
                     fontWeight: 700,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                   title={card.helper}
                 >
@@ -855,6 +857,14 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
             ) : null}
           </SlideTabs>
         </Box>
+      )}
+
+      {!preferencesOnly && targetNote && (
+        <Typography
+          sx={{ mb: 0.8, fontWeight: 800, color: "var(--app-accent-text, #185a9d)", fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}
+        >
+          {targetNote}
+        </Typography>
       )}
 
       {!preferencesOnly && renderInningScorecard(selectedInning)}

@@ -110,7 +110,7 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "When you are added to a team, or someone responds to a request you made, we show you a notification in the app.",
+                "When you are added to a team, or someone responds to a request you made, we show you a notification in the app. If you follow a player, a tournament or a match, we save what you follow and tell you about it: in the app and, if you allow notifications in our iOS or Android app, on your phone. To do that we store a notification token for your phone and send the message through Apple or Google (Firebase Cloud Messaging). You can unfollow or switch alerts off in Account Settings, turn notifications off in your phone's settings, and signing out removes the token. Deleting your account deletes all of this.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
@@ -132,6 +132,11 @@ const PrivacyPolicy: React.FC = () => {
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
                 "Every tournament match has a permanent watch link the organizer can share. Anyone with the link can see the tournament name, team names and logos, the score, the scorecard and the result, without logging in. While a match is being scored, the latest score is saved at the end of every over so the link keeps working if the scorer goes offline. Phone numbers and email addresses are not included.",
+              )}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "Organizers can invite people to score their tournament's matches. Invited scorers can see the tournament, its teams, squads and scores, even if it is Private, but not phone numbers. The organizer sees the account name of each scorer and can remove them at any time. A live match can also be handed to another phone with a one-time link. To make sure only one phone scores a match at a time, the scoring phone sends us a random id, which we never show to anyone.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

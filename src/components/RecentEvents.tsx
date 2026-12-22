@@ -33,6 +33,8 @@ const RecentEvents: React.FC<RecentEventsProps> = ({ events, statusMessage, labe
     if (event.type === "wicket") {
       if (event.extra_type === "no-ball-extra") {
         label = "NB + W";
+      } else if (event.extra_type === "wide") {
+        label = "WD + W";
       } else if (event.value > 0) {
         label = `W + ${event.value}`;
       } else {
@@ -98,7 +100,7 @@ const RecentEvents: React.FC<RecentEventsProps> = ({ events, statusMessage, labe
           {getWicketIcon(event)}
           {event.value > 0 ? (
             <Box sx={{ fontSize: "0.58rem", lineHeight: 0.9 }}>
-              +{event.value}
+              {event.extra_type === "wide" ? `WD${event.value > 1 ? `+${event.value - 1}` : ""}` : `+${event.value}`}
             </Box>
           ) : null}
         </Box>
@@ -116,6 +118,7 @@ const RecentEvents: React.FC<RecentEventsProps> = ({ events, statusMessage, labe
         key={index}
         p={0}
         sx={{
+          position: "relative",
           width: { xs: 34, sm: 38, md: 42 },
           height: { xs: 34, sm: 38, md: 42 },
           padding: 0.45,
@@ -133,6 +136,15 @@ const RecentEvents: React.FC<RecentEventsProps> = ({ events, statusMessage, labe
         }}
       >
         {content}
+        {event.dropped && (
+          <Box
+            component="span"
+            title={`Dropped: ${event.dropped}`}
+            sx={{ position: "absolute", right: -5, bottom: -4, px: 0.4, borderRadius: 1, background: "#0F2E25", color: "#fff", fontSize: 9, fontWeight: 900, lineHeight: "13px" }}
+          >
+            DC
+          </Box>
+        )}
       </Box>
     );
   };

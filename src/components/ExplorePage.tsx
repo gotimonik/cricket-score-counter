@@ -80,10 +80,10 @@ const PlayerCard: React.FC<{ p: PublicPlayer; onOpen: () => void }> = ({ p, onOp
       <PlayerAvatar name={p.name} avatarUrl={p.avatarUrl} size={52} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15.5, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</Typography>
+          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15.5, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>{p.name}</Typography>
           {p.registered && <RegisteredBadge />}
         </Stack>
-        <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
           @{p.username}
           {p.city ? ` · ${p.city}` : ""}
         </Typography>
@@ -113,20 +113,20 @@ const TournamentCard: React.FC<{ t: PublicTournamentSummary; onOpen: () => void 
       </Avatar>
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 900, color: ink, fontSize: { xs: 15, sm: 15.5 }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</Typography>
+          <Typography sx={{ fontWeight: 900, color: ink, fontSize: { xs: 15, sm: 15.5 }, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>{t.name}</Typography>
           <Box sx={{ flex: "none" }}>{whenChip(t)}</Box>
         </Stack>
         <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: muted, minWidth: 0 }}>
           <PlaceRounded sx={{ fontSize: 14, flex: "none" }} />
-          <Typography sx={{ fontWeight: 700, fontSize: 12.5, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ fontWeight: 700, fontSize: 12.5, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
             {t.location} · {formatDate(t.startDate, false)} – {formatDate(t.endDate)}
           </Typography>
         </Stack>
-        <Typography sx={{ color: "#526274", fontWeight: 700, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Typography sx={{ color: "#526274", fontWeight: 700, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
           {t.teamsCount ?? 0} teams · {t.matchesCompleted ?? 0} played · {t.oversPerMatch} ov
         </Typography>
         {t.organizerName && (
-          <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12, whiteSpace: "normal", overflowWrap: "break-word" }}>
             by {t.organizerName}
           </Typography>
         )}
@@ -367,7 +367,7 @@ const ExplorePage: React.FC = () => {
                   ? "Search by name, @username or city"
                   : kind === "live"
                     ? "Search by team, tournament or city"
-                    : "Search by tournament, city or organizer"
+                    : "Tournament, city or organizer"
               }
               InputProps={{
                 startAdornment: (

@@ -6,6 +6,7 @@ import { summarizeInning } from "../../utils/completedMatches";
 import { superOverLabel } from "../../utils/superOverView";
 import { BOARD } from "../../utils/brand";
 import { statCardBackground } from "../../utils/cardSurface";
+import { LIVE_BOARD, goldGlow } from "../../utils/brand";
 
 type Events = ScoreState["recentEventsByTeams"];
 
@@ -45,10 +46,10 @@ const Row: React.FC<{ label: string; tone: "match" | "so"; innings: Array<Return
     {innings.map((inn) =>
       inn ? (
         <Box key={inn.team} sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
-          <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 14.5, color: "#1f2d3a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 14.5, color: "#1f2d3a", whiteSpace: "normal", overflowWrap: "break-word" }}>
             {inn.team}
           </Typography>
-          <Typography sx={{ fontWeight: 900, fontSize: 15.5, color: "#0F2E25" }}>{inn.text}</Typography>
+          <Typography sx={{ fontWeight: 900, fontSize: 15.5, color: LIVE_BOARD.green }}>{inn.text}</Typography>
           <Typography sx={{ fontWeight: 700, fontSize: 12.5, color: "#5b6976", minWidth: 44, textAlign: "right" }}>({inn.overs})</Typography>
         </Box>
       ) : null,
@@ -68,7 +69,7 @@ const SuperOverSummary: React.FC<{ regulation: ScoreState; superOvers: SuperOver
   return (
     <Box
       data-testid="super-over-summary"
-      sx={{ p: { xs: 1.25, sm: 1.5 }, borderRadius: 3, background: statCardBackground, border: "1.5px solid rgba(217,180,90,0.55)" }}
+      sx={{ p: { xs: 1.25, sm: 1.5 }, borderRadius: 3, background: statCardBackground, border: `1.5px solid ${goldGlow(55)}` }}
     >
       <Row
         label={t("Match")}

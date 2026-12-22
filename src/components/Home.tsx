@@ -512,7 +512,7 @@ const Home: React.FC = () => {
             <Typography
               key={liveIndex}
               sx={{
-                height: 22,
+                minHeight: 22,
                 width: "100%",
                 minWidth: 0,
                 display: "flex",
@@ -531,9 +531,8 @@ const Home: React.FC = () => {
                 sx={{
                   display: "block",
                   width: "100%",
-                  overflow: "hidden",
-                  whiteSpace: "nowrap",
-                  textOverflow: "ellipsis",
+                  whiteSpace: "normal",
+                  overflowWrap: "break-word",
                   textAlign: "center",
                 }}
               >

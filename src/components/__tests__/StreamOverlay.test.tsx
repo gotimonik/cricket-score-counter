@@ -519,70 +519,105 @@ describe("TV view", () => {
     expect(document.body.style.background).not.toBe("transparent");
   });
 
-  const pickCard = (section: string, label: string) => {
-    act(() => screen.getByRole("button", { name: /Cards/ }).click());
-    const group = within(screen.getByRole("dialog", { name: "Choose what to show" })).getByRole("group", { name: section });
-    act(() => within(group).getByRole("button", { name: label }).click());
-  };
+  const scene = (payload: Record<string, unknown>) =>
+    act(() => {
+      mockListeners.OVERLAY_SCENE?.(JSON.stringify({ id: String(Math.random()), remainingMs: 20000, ...payload }));
+    });
+  // The score bar stays on screen too, so look inside the card.
+  const inCard = () => within(screen.getByTestId("tv-card"));
 
-  test("Cards: both squads, one team's squad, and either side's bowling", async () => {
+  test("viewers can't pick or close cards", () => {
     mockSearch = "";
     render(<StreamOverlay tv />);
     push(live);
+    scene({ kind: "summary" });
+    expect(inCard().getByText("Match summary")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Scorecard|Cards|Close/ })).not.toBeInTheDocument();
+  });
 
-    pickCard("Squads", "Both teams");
-    expect(screen.getByText("Squads")).toBeInTheDocument();
-    expect(screen.getByText("Rohit")).toBeInTheDocument();
-    expect(screen.getByText("Starc")).toBeInTheDocument();
-    // The menu closes after a pick.
-    expect(screen.queryByRole("dialog", { name: "Choose what to show" })).not.toBeInTheDocument();
-
-    pickCard("Squads", "Tigers");
-    expect(screen.getByText("Tigers · Squad")).toBeInTheDocument();
+  test("the scorer puts up squads and either side's cards; hide goes back to the bar", () => {
+    mockSearch = "";
+    render(<StreamOverlay tv />);
+    push(live);
+    scene({ kind: "squads" });
+    expect(inCard().getByText("Squads")).toBeInTheDocument();
+    expect(inCard().getByText("Starc")).toBeInTheDocument();
+    scene({ kind: "squad", team: "Tigers" });
+    expect(inCard().getByText("Tigers · Squad")).toBeInTheDocument();
     // Today's figures come from the ball log (Gill: 4, 6, 0).
-    expect(screen.getByText("10* (3)")).toBeInTheDocument();
-
-    pickCard("Bowling", "Lions");
-    expect(screen.getByText("Lions · Bowling")).toBeInTheDocument();
-
-    // Tigers' bowling: Lions haven't batted, so no overs yet.
-    pickCard("Bowling", "Tigers");
-    expect(screen.getByText("Tigers · Bowling")).toBeInTheDocument();
-    expect(screen.getByText("No overs bowled yet")).toBeInTheDocument();
-
-    pickCard("Mode", "Score bar only");
+    expect(inCard().getByText("10* (3)")).toBeInTheDocument();
+    scene({ kind: "bowling", team: "Lions" });
+    expect(inCard().getByText("Lions · Bowling")).toBeInTheDocument();
+    scene({ kind: "bowling", team: "Tigers" });
+    expect(inCard().getByText("No overs bowled yet")).toBeInTheDocument();
+    scene({ kind: "hide" });
+    expect(screen.queryByTestId("tv-card")).not.toBeInTheDocument();
     expect(screen.getByText("128/3")).toBeInTheDocument();
   });
 
-  test("Cards: head to head of the batters at the crease", () => {
+  test("the scorer puts up a head to head, in the stream overlay too", () => {
+    const players = [{ name: "Rohit", team: "Tigers" }, { name: "Gill", team: "Tigers" }];
     mockSearch = "";
-    render(<StreamOverlay tv />);
+    const view = render(<StreamOverlay tv />);
     push(live);
-    pickCard("Compare players", "Batters at the crease");
+    scene({ kind: "compare", players });
+    expect(inCard().getByText("Head to head")).toBeInTheDocument();
+    expect(inCard().getByText("10")).toBeInTheDocument();
+    view.unmount();
+    mockSearch = "?key=test-key";
+    render(<StreamOverlay />);
+    push(live);
+    scene({ kind: "compare", players });
     expect(screen.getByText("Head to head")).toBeInTheDocument();
-    expect(screen.getByText("Strike rate")).toBeInTheDocument();
-    expect(screen.getByText("Rohit")).toBeInTheDocument();
-    expect(screen.getByText("Gill")).toBeInTheDocument();
-    // Gill's 4 and 6 from the ball log.
-    expect(screen.getByText("Runs")).toBeInTheDocument();
-    expect(screen.getByText("10")).toBeInTheDocument();
   });
 
-  test("Auto shows a card after the score bar, then goes back", () => {
+  test("no card opens by itself during the overs", () => {
     jest.useFakeTimers();
     try {
       mockSearch = "";
       render(<StreamOverlay tv />);
       push(live);
-      expect(screen.getByText("128/3")).toBeInTheDocument();
-      act(() => jest.advanceTimersByTime(7000 * 3));
-      expect(screen.getByText("Match summary")).toBeInTheDocument();
-      act(() => jest.advanceTimersByTime(7000 * 2));
-      expect(screen.queryByText("Match summary")).not.toBeInTheDocument();
+      for (let i = 0; i < 40; i += 1) {
+        act(() => jest.advanceTimersByTime(7000));
+        expect(screen.queryByTestId("tv-card")).not.toBeInTheDocument();
+      }
       expect(screen.getByText("128/3")).toBeInTheDocument();
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test("graphics already in the stream: the video alone, no second score", () => {
+    mockSearch = "?video=abcdefghijk&graphics=stream";
+    render(<StreamOverlay tv />);
+    push(live);
+    scene({ kind: "summary" });
+    expect(screen.getByTestId("tv-live-video")).toBeInTheDocument();
+    expect(screen.queryByText("128/3")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tv-card")).not.toBeInTheDocument();
+  });
+
+  test("stream overlay: a card opens with the score bar still on", () => {
+    mockSearch = "?key=test-key";
+    render(<StreamOverlay />);
+    push(live);
+    scene({ kind: "bowling", team: "Lions" });
+    expect(within(screen.getByTestId("overlay-card")).getByText("Lions · Bowling")).toBeInTheDocument();
+    expect(screen.getByText("128/3")).toBeInTheDocument();
+  });
+
+  test("with a live video, nothing is drawn over the player", () => {
+    mockSearch = "?video=abcdefghijk";
+    render(<StreamOverlay tv />);
+    push(live);
+    const px = (el: HTMLElement, k: "left" | "top" | "width" | "height") => parseFloat(el.style[k]);
+    const alone = px(screen.getByTestId("tv-live-video"), "left");
+    scene({ kind: "bowling" });
+    const video = screen.getByTestId("tv-live-video");
+    const card = screen.getByTestId("tv-card");
+    expect(px(video, "left")).toBeLessThan(alone);
+    expect(px(card, "left")).toBeGreaterThanOrEqual(px(video, "left") + px(video, "width"));
+    expect(screen.getByText("128/3")).toBeInTheDocument();
   });
 
   test("Rotate lays the stage out sideways; Live score goes back", () => {

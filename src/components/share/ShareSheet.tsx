@@ -8,8 +8,11 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   Typography,
+  TextField,
 } from "@mui/material";
 import {
   CheckRounded,
@@ -84,6 +87,22 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
   </Box>
 );
 
+/** Accept public YouTube watch, live, shorts and youtu.be links. */
+export const getYouTubeVideoId = (raw: string): string | null => {
+  try {
+    const url = new URL(raw.trim());
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+    let id = "";
+    if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] ?? "";
+    else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+      id = url.searchParams.get("v") ?? (url.pathname.match(/^\/(?:live|embed|shorts)\/([^/?]+)/)?.[1] ?? "");
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * One place to share anything: a story-sized image (Instagram / WhatsApp
  * stories and posts), the link through the system share sheet, or a copy of
@@ -92,6 +111,10 @@ const OptionIcon: React.FC<{ children: React.ReactNode; bg: string }> = ({ child
 const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId }) => {
   const navigate = useNavigate();
   const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
+  const [youtubeLink, setYoutubeLink] = React.useState("");
+  const youtubeVideoId = getYouTubeVideoId(youtubeLink);
+  const [graphicsInVideo, setGraphicsInVideo] = React.useState(false);
+  const publicTvUrl = youtubeVideoId ? `${tvUrl}?video=${youtubeVideoId}${graphicsInVideo ? "&graphics=stream" : ""}` : tvUrl;
   const [tvCopied, setTvCopied] = React.useState(false);
   // Live-stream overlay tools: every device (desktop, phone and tablet
   // browsers, and the apps). Phone streaming apps take the same link.
@@ -142,6 +165,8 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
       setCopied(false);
       setOverlayCopied(false);
       setTvCopied(false);
+      setYoutubeLink("");
+      setGraphicsInVideo(false);
       setOverlayHelpOpen(false);
       setMessage("");
       setBusy("");
@@ -350,12 +375,27 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 <TvRounded sx={{ color: "#F1D68A" }} />
               </OptionIcon>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("TV view")}</Typography>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Watch live with scorecard")}</Typography>
                 <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>
-                  {t("The live score in broadcast style, full screen. Great on a TV, a projector or a phone turned sideways.")}
+                  {t("Add a YouTube Live link so everyone can watch the video and follow the live score.")}
                 </Typography>
               </Box>
             </Box>
+            <TextField
+              fullWidth size="small" label={t("YouTube Live link (optional)")}
+              placeholder="https://www.youtube.com/watch?v=…"
+              value={youtubeLink} onChange={(event) => setYoutubeLink(event.target.value)}
+              error={Boolean(youtubeLink.trim()) && !youtubeVideoId}
+              helperText={youtubeLink.trim() && !youtubeVideoId ? t("Enter a valid public YouTube video or live link.") : t("The link is included in the public TV page you share.")}
+              sx={{ mt: 1.5, background: "#fff" }}
+            />
+            {youtubeVideoId && (
+              <FormControlLabel
+                control={<Checkbox size="small" checked={graphicsInVideo} onChange={(e) => setGraphicsInVideo(e.target.checked)} />}
+                label={t("My video already shows the score (OBS, Streamlabs or Prism)")}
+                sx={{ mt: 0.5, "& .MuiFormControlLabel-label": { fontSize: 13, fontWeight: 700, color: "#0c3558" } }}
+              />
+            )}
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
               <Button
                 data-ga-click="share_tv_view_open"
@@ -363,11 +403,11 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                   // Web: a new tab, so the live score page stays open. The
                   // apps can't open tabs, so they show it in the app.
                   if (!native) {
-                    window.open(`${window.location.origin}/tv/${encodeURIComponent(tvGameId)}`, "_blank", "noopener");
+                    window.open(publicTvUrl, "_blank", "noopener");
                     return;
                   }
                   onClose();
-                  navigate(`/tv/${encodeURIComponent(tvGameId)}`, { state: { from: "viewer" } });
+                  navigate(publicTvUrl.replace(APP_URL, ""), { state: { from: "viewer" } });
                 }}
                 size="small"
                 variant="contained"
@@ -380,7 +420,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
               <Button
                 data-ga-click="share_tv_view_copy"
                 onClick={async () => {
-                  const ok = await copyText(tvUrl);
+                  const ok = await copyText(publicTvUrl);
                   setTvCopied(ok);
                   if (ok) window.setTimeout(() => setTvCopied(false), 1800);
                   else setMessage(t("Copy the link below to share it."));
@@ -502,9 +542,10 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 <li>{t("Copy the overlay link above and send it to the device that runs your stream. Keep it private: anyone with this link can show your match's score.")}</li>
                 <li>{t("OBS or Streamlabs: add a source, choose \"Browser\", paste the link, and set width 1920 and height 1080.")}</li>
                 <li>{t("Put the browser source above your camera. The background is transparent, so only the score bar shows.")}</li>
-                <li>{t("Phone streaming apps: add a web or browser overlay with the same link. If the app can't show transparency, add ?bg=green to the link and use its chroma key.")}</li>
+                <li>{t("Phone streaming apps: add a web or browser overlay with the same link. If the app can't show transparency, add &bg=green to the end of the link and use its chroma key.")}</li>
                 <li>{t("Want it somewhere else or bigger? Tap \"Adjust position & size\", drag the bar where you want it, and copy that link instead.")}</li>
                 <li>{t("Keep scoring in this app as usual. The overlay updates on every ball.")}</li>
+                <li>{t("Tap \"Show on stream\" on the scoring screen to put scorecards, squads or player cards on the video, like on TV.")}</li>
               </Box>
             )}
             </>

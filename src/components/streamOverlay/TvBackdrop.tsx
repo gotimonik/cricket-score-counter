@@ -29,11 +29,10 @@ type Props = {
   onFullscreen: () => void;
   /** A card is on screen: hide the title so it doesn't show around it. */
   quiet?: boolean;
-  cardsOpen?: boolean;
-  /** Opens the "Show on screen" menu. */
-  onCards?: () => void;
   /** Narrow screen (upright phone): Rotate and Full screen show icons only. */
   compact?: boolean;
+  /** A live video fills the middle: plain stage, no pitch strip. */
+  hasVideo?: boolean;
 };
 
 const iconButton: React.CSSProperties = {
@@ -55,7 +54,7 @@ const iconButton: React.CSSProperties = {
   flex: "none",
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFullscreen, onClose, onRotate, onFullscreen, quiet, cardsOpen, onCards, compact }) => (
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFullscreen, onClose, onRotate, onFullscreen, quiet, compact, hasVideo }) => (
   <div
     data-testid="tv-backdrop"
     style={{
@@ -68,7 +67,7 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
     }}
   >
     {/* pitch strip */}
-    <div
+    {!hasVideo && <div
       style={{
         position: "absolute",
         left: "50%",
@@ -80,7 +79,7 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
         background: "linear-gradient(180deg, rgba(201,169,107,0.55) 0%, rgba(201,169,107,0.25) 100%)",
         boxShadow: "0 0 60px rgba(217,180,90,0.18)",
       }}
-    />
+    />}
     {/* gold rule */}
     <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 3, background: "linear-gradient(90deg, transparent, #D9B45A, transparent)" }} />
 
@@ -101,17 +100,6 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
         <span aria-hidden style={{ fontSize: 18, lineHeight: 1 }}>‹</span> Live score
       </button>
       <div style={{ display: "flex", gap: 8 }}>
-        {onCards && (
-          <button
-            type="button"
-            data-ga-click="tv_view_cards"
-            aria-expanded={Boolean(cardsOpen)}
-            onClick={onCards}
-            style={{ ...iconButton, ...(cardsOpen ? { background: "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)", color: "#0F2E25" } : {}) }}
-          >
-            <span aria-hidden style={{ fontSize: 15, lineHeight: 1 }}>▦</span> Cards
-          </button>
-        )}
         <button
           type="button"
           data-ga-click="tv_view_rotate"

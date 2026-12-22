@@ -23,13 +23,16 @@ import {
   SportsCricketRounded,
   SportsBaseballRounded,
   PersonRounded,
+  GroupsRounded,
+  CompareArrowsRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
-import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneKind } from "../utils/streamOverlay";
+import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 /**
- * Scorer → stream overlay: put a card on the live stream (match summary,
- * batting / bowling card, partnership, up next) for a while, or go back to
+ * Scorer → stream overlay and TV view: put a card on screen for everyone
+ * (match summary, batting / bowling card, partnership, squads, comparison,
+ * player, up next) for a while, or go back to
  * the score bar. Automatic cards (match starting, innings break, result)
  * show by themselves; this is for everything else.
  */
@@ -41,7 +44,7 @@ const DURATIONS = [
   { value: 3600, label: "Until hidden" },
 ];
 
-const CARDS: { kind: Exclude<OverlaySceneKind, "hide" | "next">; label: string; hint: string; icon: React.ReactNode; color: string }[] = [
+const CARDS: { kind: "summary" | "batting" | "bowling" | "partnership"; label: string; hint: string; icon: React.ReactNode; color: string }[] = [
   { kind: "summary", label: "Match summary", hint: "Both innings, top batters & bowlers", icon: <ScoreboardRounded />, color: "#185a9d" },
   { kind: "batting", label: "Batting card", hint: "Every batter's runs, balls & dismissal", icon: <SportsCricketRounded />, color: "#2e7d32" },
   { kind: "bowling", label: "Bowling card", hint: "Overs, runs, wickets & economy", icon: <SportsBaseballRounded />, color: "#7b3fe4" },
@@ -61,7 +64,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
-  onSend: (scene: { kind: OverlaySceneKind; seconds: number; next?: OverlayNextMatch; player?: OverlayPlayerPick }) => void;
+  onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => void;
   /** Squads for the "Player card" (matches scored with players). */
   squads?: Array<{ team: string; players: string[] }>;
   /** Players on the field now, listed first. */
@@ -80,6 +83,8 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
   const [sent, setSent] = React.useState("");
   const [playerOpen, setPlayerOpen] = React.useState(false);
   const [playerTeam, setPlayerTeam] = React.useState(0);
+  const [compare, setCompare] = React.useState(["", ""]);
+  const teams = squads.map((s) => s.team).filter(Boolean);
   const squadsWithPlayers = squads.filter((s) => s.players.length > 0);
 
   React.useEffect(() => {
@@ -88,10 +93,22 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
     return () => window.clearTimeout(timer);
   }, [sent]);
 
-  const send = (kind: OverlaySceneKind, label: string, extra?: { next?: OverlayNextMatch; player?: OverlayPlayerPick }) => {
+  const send = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
     onSend({ kind, seconds, ...extra });
-    setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on stream", { card: t(label) }));
+    setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: t(label) }));
   };
+
+  // Players for the comparison, as "team index:player index".
+  const pickOf = (value: string): OverlayPlayerPick | null => {
+    const [ti, pi] = value.split(":").map(Number);
+    const squad = value ? squadsWithPlayers[ti] : undefined;
+    const name = squad?.players[pi];
+    return squad && name ? { team: squad.team, name } : null;
+  };
+  const pickA = pickOf(compare[0]);
+  const pickB = pickOf(compare[1]);
+  // Striker against the other batter and the bowler (onField: striker first).
+  const pairs = onField.length > 1 ? onField.slice(1).map((p) => [onField[0], p]) : [];
 
   const cardSx = {
     width: "100%",
@@ -125,7 +142,7 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
       </DialogTitle>
       <DialogContent sx={{ pt: "4px !important", pb: 2.5, bgcolor: "#f3f6f8" }}>
         <Typography sx={{ fontWeight: 600, fontSize: 13, color: "#526274 !important", mb: 1.25 }}>
-          {t("Puts a card on your live stream's score overlay. \"Match starting\", \"Innings break\" and \"Result\" cards show by themselves.")}
+          {t("Puts a card on your live stream's score overlay and in TV view, for everyone watching. \"Match starting\", \"Innings break\" and \"Result\" cards show by themselves.")}
         </Typography>
 
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1.25, flexWrap: "wrap" }}>
@@ -149,6 +166,102 @@ const StreamControlsDialog: React.FC<Props> = ({ open, onClose, onSend, onGetOve
               </Box>
             </ButtonBase>
           ))}
+
+          {teams.length === 2 && (
+            <Box sx={{ ...cardSx, flexDirection: "column", alignItems: "stretch", cursor: "default", "&:hover": undefined }}>
+              <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Pick a team")}</Typography>
+              {([
+                { kind: "batting", label: "Batting card" },
+                { kind: "bowling", label: "Bowling card" },
+                ...(squadsWithPlayers.length ? [{ kind: "squad", label: "Squad" }] : []),
+              ] as { kind: "batting" | "bowling" | "squad"; label: string }[]).map((row) => (
+                <Box key={row.kind} role="group" aria-label={t(row.label)} sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+                  <Typography sx={{ width: 92, flex: "none", fontWeight: 700, fontSize: 13, color: "#6b7785 !important" }}>{t(row.label)}</Typography>
+                  {teams.map((team) => (
+                    <Chip
+                      key={team}
+                      label={team}
+                      variant="outlined"
+                      onClick={() => send(row.kind, `${team} · ${t(row.label)}`, { team })}
+                      data-ga-click={`stream_card_${row.kind}_team`}
+                      sx={{ fontWeight: 800, background: "#fff", maxWidth: 150 }}
+                    />
+                  ))}
+                </Box>
+              ))}
+            </Box>
+          )}
+
+          {squadsWithPlayers.length === 2 && (
+            <ButtonBase data-ga-click="stream_card_squads" onClick={() => send("squads", "Both squads")} sx={cardSx}>
+              {icon(<GroupsRounded />, "#0F2E25")}
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Both squads")}</Typography>
+                <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>{t("The two teams side by side")}</Typography>
+              </Box>
+            </ButtonBase>
+          )}
+
+          {squadsWithPlayers.length > 0 && (
+            <Box role="group" aria-label={t("Compare players")} sx={{ ...cardSx, flexDirection: "column", alignItems: "stretch", cursor: "default", "&:hover": undefined }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                {icon(<CompareArrowsRounded />, "#c2410c")}
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 15 }}>{t("Compare players")}</Typography>
+                  <Typography sx={{ fontWeight: 600, color: "#6b7785 !important", fontSize: 12.5 }}>{t("Head to head: today and career")}</Typography>
+                </Box>
+              </Box>
+              {pairs.length > 0 && (
+                <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
+                  {pairs.map(([a, b]) => (
+                    <Chip
+                      key={`${a.name}-${b.team}-${b.name}`}
+                      label={`${a.name} v ${b.name}`}
+                      onClick={() => send("compare", `${a.name} v ${b.name}`, { players: [a, b] })}
+                      data-ga-click="stream_card_compare_pair"
+                      sx={{ fontWeight: 800, background: "#0F2E25", color: "#fff", "&:hover": { background: "#1a4638" } }}
+                    />
+                  ))}
+                </Box>
+              )}
+              <Box sx={{ display: "flex", gap: 1 }}>
+                {[0, 1].map((i) => (
+                  <TextField
+                    key={i}
+                    select
+                    size="small"
+                    fullWidth
+                    label={t(i ? "Player 2" : "Player 1")}
+                    value={compare[i]}
+                    onChange={(e) => setCompare((c) => (i ? [c[0], e.target.value] : [e.target.value, c[1]]))}
+                    SelectProps={{ native: true }}
+                    InputLabelProps={{ shrink: true }}
+                  >
+                    <option value="" />
+                    {squadsWithPlayers.map((s, ti) => (
+                      <optgroup key={s.team} label={s.team}>
+                        {s.players.map((name, pi) => (
+                          <option key={name} value={`${ti}:${pi}`}>
+                            {name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </TextField>
+                ))}
+              </Box>
+              <Button
+                data-ga-click="stream_card_compare"
+                variant="contained"
+                disableElevation
+                disabled={!pickA || !pickB || compare[0] === compare[1]}
+                onClick={() => pickA && pickB && send("compare", `${pickA.name} v ${pickB.name}`, { players: [pickA, pickB] })}
+                sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+              >
+                {t("Compare")}
+              </Button>
+            </Box>
+          )}
 
           <Box sx={{ ...cardSx, flexDirection: "column", alignItems: "stretch", cursor: "default", "&:hover": undefined }}>
             <ButtonBase

@@ -24,8 +24,8 @@ import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQ
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
-import TvMenu, { type TvPick } from "./streamOverlay/TvMenu";
-import { CompareCard, SquadsCard, teamLists, TeamSquadCard, type TvPlayer } from "./streamOverlay/TvCards";
+import { CompareCard, SquadsCard, TeamSquadCard } from "./streamOverlay/TvCards";
+import { tvVideoLayout } from "./streamOverlay/tvVideoLayout";
 import {
   OVERLAY_PREVIEW_MESSAGE,
   OVERLAY_PREVIEW_READY,
@@ -78,12 +78,17 @@ import {
  * full screen on the web. URL options other than ?players=0 / ?balls=0 are
  * ignored. Opened by turning a phone sideways on the live score page, it
  * goes back when the phone is turned upright again.
+ * Viewers can't pick cards: TV view shows the ones the scorer pushes, the
+ * same as the stream overlay. With ?video=<YouTube id> the live video plays
+ * in its own area and nothing is drawn over it (see tvVideoLayout). Adding
+ * &graphics=stream means the stream already carries this overlay (OBS,
+ * Prism...): the page then shows the video alone, as big as it fits.
  *
  * Cards: besides the score bar the overlay shows bigger cards, like a TV
  * graphic. Automatic ones come from the score itself (before the first
  * ball, at the innings break, at the result). The scorer can also push one
- * from the app (OVERLAY_SCENE: summary, batting, bowling, partnership, up
- * next, or hide) for a set time.
+ * from the app's "Show on stream" (OVERLAY_SCENE: summary, batting, bowling,
+ * partnership, squads, comparison, player, up next, or hide) for a set time.
  *
  * It listens on the same live socket as the /join-game viewer page. It
  * stays connected while hidden (OBS sources are often "not visible" in the
@@ -132,6 +137,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const { gameId: rawGameId = "" } = useParams();
   const gameId = normalizeGameId(rawGameId);
   const { search, state: routeState } = useLocation();
+  const youtubeVideoId = tv ? new URLSearchParams(search).get("video") : null;
+  const validYoutubeVideoId = youtubeVideoId && /^[a-zA-Z0-9_-]{11}$/.test(youtubeVideoId) ? youtubeVideoId : null;
+  // The score and cards are already part of the video: don't show them twice.
+  const graphicsInVideo = Boolean(validYoutubeVideoId) && new URLSearchParams(search).get("graphics") === "stream";
   const navigate = useNavigate();
   const urlOpts = useMemo<OverlayOptions>(() => {
     const q = new URLSearchParams(search);
@@ -256,9 +265,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     kind: Exclude<OverlaySceneKind, "hide">;
     next?: OverlayNextMatch;
     player?: OverlayPlayerPick;
+    team?: string;
+    players?: OverlayPlayerPick[];
     until: number;
   } | null>(null);
-  // Career previews for the "player" card, loaded the first time one is shown.
+  // Career previews for the "player" and "compare" cards, loaded the first time one is shown.
   const [previews, setPreviews] = useState<Record<string, OverlayPlayerPreview> | null>(null);
   // An automatic card the scorer hid with "Back to score bar"; it stays
   // hidden until the next automatic moment (e.g. hid the innings-break card,
@@ -300,17 +311,21 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   // Tournament matches: the tournament's upcoming matches, for the
   // "Upcoming matches" card. Fetched with the overlay key (works for private
-  // tournaments too) and refreshed every minute and when a match finishes.
+  // tournaments too) and refreshed every minute and when a match finishes. TV
+  // view has no key: it asks only when the scorer puts that card up, and the
+  // server answers unless the tournament is private.
   const [fixturesData, setFixturesData] = useState<LiveFixturesResponse | null>(null);
   const upcoming = useMemo(() => upcomingMatches(fixturesData), [fixturesData]);
+  const wantTvFixtures = tv && manualScene?.kind === "fixtures";
   const finishedFlag = Boolean(state?.winningTeam);
   useEffect(() => {
-    if (!gameId || !isTournamentCode(gameId) || !overlayKey || keyValid === false) return undefined;
+    if (!gameId || !isTournamentCode(gameId) || keyValid === false) return undefined;
+    if (tv ? !wantTvFixtures : !overlayKey) return undefined;
     let cancelled = false;
     const load = async () => {
       try {
         const res = await fetch(
-          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/fixtures?key=${encodeURIComponent(overlayKey)}`,
+          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/fixtures${tv ? "" : `?key=${encodeURIComponent(overlayKey)}`}`,
         );
         if (!res.ok) return;
         const data = (await res.json()) as LiveFixturesResponse;
@@ -325,7 +340,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [gameId, overlayKey, keyValid, finishedFlag]);
+  }, [gameId, overlayKey, keyValid, finishedFlag, tv, wantTvFixtures]);
 
   const socket = useMemo(() => new WebSocketService(), []);
   useEffect(() => () => socket.close(), [socket]);
@@ -379,11 +394,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           setDismissedAuto(autoKeyRef.current);
           return;
         }
+        if (p.kind === "compare" && (p.players?.length ?? 0) < 2) return;
         setManualScene({
           id: p.id || String(Date.now()),
           kind: p.kind,
           next: p.next,
           player: p.player,
+          team: p.team,
+          players: p.players,
           until: Date.now() + Math.max(Number(p.remainingMs) || 0, 0),
         });
       } catch {
@@ -438,8 +456,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   }, [gameId]);
 
   const previewTeams = (state?.teams ?? []).slice(0, 2).join("|");
-  // TV view loads them straight away, for "Compare players".
-  const wantPreviews = (manualScene?.kind === "player" || tv) && previews === null;
+  const wantPreviews = (manualScene?.kind === "player" || manualScene?.kind === "compare") && previews === null;
   useEffect(() => {
     if (!wantPreviews || !gameId || !previewTeams) return undefined;
     let cancelled = false;
@@ -467,10 +484,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   // TV view: "Rotate" lays the stage out sideways on an upright screen.
   const [rotated, setRotated] = useState(false);
-  // TV view: what the viewer picked from "Cards" (Auto = broadcast mode).
-  const [tvPick, setTvPick] = useState<TvPick>({ kind: "auto" });
-  const [tvMenuOpen, setTvMenuOpen] = useState(false);
   const screenSize = useViewportSize();
+  const insets = useSafeInsets(tv);
   const viewport = tv && rotated ? { w: screenSize.h, h: screenSize.w } : screenSize;
   const fromRotate = Boolean((routeState as { fromRotate?: boolean } | null)?.fromRotate);
   const fromViewer = Boolean((routeState as { from?: string } | null)?.from === "viewer");
@@ -501,6 +516,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // The score bar alone (without a moment panel above/below it), so a moment
   // can grow away from the bar instead of shifting it.
   const [barOnlyRef, barOnlyH] = useMeasuredHeight();
+  // The card, which sits next to the bar.
+  const [tvCardRef, tvCardH] = useMeasuredHeight();
   // Landscape frames (OBS 16:9, 4:3) get one wide bar; portrait and square
   // frames (phone streams, Shorts, 1:1) get a stacked card that fits the width.
   const stacked =
@@ -516,71 +533,49 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // between that card and the upcoming matches (about 20s each).
   const rotateFixtures =
     (autoScene === "pre" || autoScene === "result") && upcoming.length > 0 && statTick % 6 >= 3;
-  // TV view. Auto: the score bar for three stat ticks (~21s), then a card
-  // for two (~14s), going round summary, batting, bowling, partnership,
-  // squads and the batters head to head. Waits while a moment is showing.
-  const tvLists = tv && shownState ? teamLists(shownState, squads) : [];
-  const tvTeams = (shownState?.teams ?? []).slice(0, 2).filter(Boolean);
-  const tvBatTeam = (shownState?.targetScore ? tvTeams[1] : tvTeams[0]) ?? "";
-  const tvBowlTeam = tvTeams.find((t) => t !== tvBatTeam) ?? "";
-  const tvHasBalls = Object.values(shownState?.recentEventsByTeams ?? {}).some((overs) =>
-    Object.values(overs ?? {}).some((events) => (events ?? []).length > 0),
-  );
-  const tvHasPlayers = tvLists.some((l) => l.players.length > 0);
-  const tvPairs: { label: string; a: TvPlayer; b: TvPlayer }[] = [];
-  if (tv && shownState && !shownState.winningTeam) {
-    const { striker = "", nonStriker = "", bowler = "" } = shownState.activePlayers ?? {};
-    if (striker && nonStriker)
-      tvPairs.push({ label: "Batters at the crease", a: { name: striker, team: tvBatTeam }, b: { name: nonStriker, team: tvBatTeam } });
-    if (striker && bowler)
-      tvPairs.push({ label: "Striker vs bowler", a: { name: striker, team: tvBatTeam }, b: { name: bowler, team: tvBowlTeam } });
-  }
-  const tvAutoList: TvPick[] = [{ kind: "summary" }];
-  if (tvHasBalls && tvBatTeam) {
-    tvAutoList.push({ kind: "batting", team: tvBatTeam }, { kind: "bowling", team: tvBowlTeam }, { kind: "partnership" });
-  }
-  if (tvHasPlayers) tvAutoList.push({ kind: "squads" });
-  if (tvPairs[0]) tvAutoList.push({ kind: "compare", a: tvPairs[0].a, b: tvPairs[0].b });
-  let tvShown: TvPick | null = null;
-  if (tv && shownState) {
-    if (tvPick.kind === "auto") {
-      const slot = statTick % (tvAutoList.length * 5);
-      if (slot % 5 >= 3 && !currentMoment) tvShown = tvAutoList[Math.floor(slot / 5)] ?? null;
-    } else if (tvPick.kind !== "bar") {
-      tvShown = tvPick;
-    }
-  }
-  const tvChosen = tvPick.kind !== "auto" && tvPick.kind !== "bar";
-  const scene: SceneKind | TvSceneKind | "bar" = manualScene
-    ? manualScene.kind
-    : tvChosen && tvShown && tvShown.kind !== "auto" && tvShown.kind !== "bar"
-      ? tvShown.kind
-      : rotateFixtures
-        ? "fixtures"
-        : autoScene !== "bar"
-          ? autoScene
-          : tvShown && tvShown.kind !== "auto" && tvShown.kind !== "bar"
-            ? tvShown.kind
-            : "bar";
-  // The TV card on screen, when the TV view (not the scorer or an automatic
-  // card) chose it.
-  const tvCard = !manualScene && tvShown && scene === tvShown.kind ? tvShown : null;
+  const autoOrBar: SceneKind | "bar" = rotateFixtures ? "fixtures" : autoScene;
+  // Upcoming matches in TV view wait for the list (never for a private
+  // tournament); until then the bar stays on its own.
+  const scene: SceneKind | "bar" =
+    manualScene && !(wantTvFixtures && !fixturesData) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
   const showingCard = Boolean(shownState) && scene !== "bar";
-  const designW = stacked ? STACKED_W : showingCard ? CARD_W : WIDE_W;
+  // TV view with a video: video, bar and card each get their own area.
+  const videoLayout =
+    tv && validYoutubeVideoId
+      ? tvVideoLayout({
+          width: viewport.w,
+          height: viewport.h,
+          top: 52 + Math.max(insets.top, 12),
+          bottom: rotated ? 0 : insets.bottom,
+          stacked,
+          barWidth: stacked ? STACKED_W : WIDE_W,
+          barHeight: graphicsInVideo ? 0 : barOnlyH,
+          hasCard: showingCard && !graphicsInVideo,
+        })
+      : null;
+  // A card beside a video is a narrow column, so it uses the upright design.
+  const cardStacked = stacked || Boolean(videoLayout);
+  // TV view keeps the score bar on screen and opens the card above it, except
+  // on short screens (a phone held sideways), where the card needs the room.
+  const tvBarHidden = tv && !videoLayout && showingCard && viewport.h < 560;
+  const designW = stacked ? STACKED_W : WIDE_W;
   // Everything inside is laid out in fixed design pixels and then scaled as
   // one piece, so the bar never changes size between balls and looks the
   // same at 720p, 1080p, 4K or on a phone-sized source.
   // Wide: 1:1 on a 1920px source. Stacked: fills ~92% of a portrait width.
   const fit = (viewport.w * 0.96) / designW;
   const base = stacked ? (viewport.w * 0.92) / designW : viewport.w / 1920;
-  // TV view: cards are the main thing on screen, so they get as big as the
-  // width and the height below the stage's buttons allow; a tall card
-  // (squads, head to head) still fits the height. The bar keeps its size.
   const tvRoom = Math.max(viewport.h - TV_TOP - 2 * Math.round(Math.min(viewport.w, viewport.h) * 0.025), 100);
-  const scale = tv
-    ? showingCard
-      ? Math.min(fit, tvRoom / Math.max(barH, 1), 1.6)
-      : Math.min(base * opts.scale, fit, tvRoom / Math.max(barH, 1))
+  const scale = videoLayout
+    ? // A moment (FOUR, WICKET, ...) on a wide screen takes the bar's place, so
+      // it's fitted to the bar's height instead of growing over the video.
+      stacked
+      ? videoLayout.bar.scale
+      : Math.min(videoLayout.bar.scale, (barOnlyH * videoLayout.bar.scale) / Math.max(barH, 1))
+    : tv
+    ? // Never narrower than ~760px where the screen has the room, so the names
+      // stay readable on small landscape screens.
+      Math.min(Math.max(base * opts.scale, TV_BAR_MIN_W / designW), fit, tvRoom / Math.max(barH, 1))
     : Math.min(base * opts.scale, fit);
 
   const dark = !opts.light;
@@ -612,7 +607,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     viewport.w,
   );
   // Moments sit on the side of the bar that faces the middle of the frame.
-  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top;
+  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top || Boolean(videoLayout && stacked);
   const showingMoment = Boolean(currentMoment) && !showingCard && Boolean(shownState) && keyValid !== false;
   // Placement of the bar itself (cards: the whole card). In the lower half
   // the overlay is anchored by its bottom edge, so a moment shown above the
@@ -630,13 +625,59 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   const titleTeams = shownState?.teams ?? [];
   const tvTitle = titleTeams[0] && titleTeams[1] ? `${titleTeams[0]} vs ${titleTeams[1]}` : `Match ${gameId}`;
-  const frame = (children: React.ReactNode) => {
-    const bar = barFrame(children);
-    if (!tv) return bar;
+  // TV view: the card the scorer (or the match itself) put up, a compact panel
+  // just under half the screen wide, centred above the score bar. With a
+  // video it goes in its own area next to the video.
+  const tvCardPanel = (content: React.ReactNode) => {
+    const cardW = cardStacked ? STACKED_W : CARD_W;
+    const gap = 12;
+    const below = Math.max(margin, 14) + (tvBarHidden ? 0 : barH * scale + gap);
+    const area = videoLayout?.card;
+    const room = area ? area.height : Math.max(viewport.h - TV_TOP - below - gap, 100);
+    const width = area ? area.width : Math.min(viewport.w * 0.92, Math.max(viewport.w * 0.46, TV_CARD_MIN_W));
+    const cardScale = Math.min(width / cardW, room / Math.max(tvCardH, 1), 1.6);
+    const w = cardW * cardScale;
+    const h = tvCardH * cardScale;
+    const lift = Math.max((room - h) / 2, 0);
+    return (
+      <div
+        data-testid="tv-card"
+        style={{
+          position: "fixed",
+          ...(area
+            ? { left: area.left + (area.width - w) / 2, top: area.top + (stacked ? 0 : lift) }
+            : {
+                left: (viewport.w - w) / 2,
+                bottom: rotated ? below + lift : `calc(${below + lift}px + env(safe-area-inset-bottom))`,
+              }),
+          width: w,
+          height: h,
+          pointerEvents: "none",
+        }}
+      >
+        <div
+          ref={tvCardRef}
+          style={{
+            width: cardW,
+            transform: `scale(${cardScale})`,
+            transformOrigin: "top left",
+            fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+            fontVariantNumeric: "tabular-nums",
+            color: ink,
+          }}
+        >
+          {content}
+        </div>
+      </div>
+    );
+  };
+  const frame = (children: React.ReactNode, tvCardContent?: React.ReactNode) => {
+    if (!tv) return barFrame(children);
     const stage = (
       <>
         <Helmet>
           <title>{`${tvTitle} · TV view`}</title>
+          <meta name="robots" content="noindex,nofollow" />
         </Helmet>
         <TvBackdrop
           title={tvTitle}
@@ -647,23 +688,32 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           onClose={closeTv}
           onRotate={() => setRotated((r) => !r)}
           onFullscreen={toggleFullscreen}
-          quiet={showingCard}
+          quiet={showingCard || Boolean(videoLayout)}
           compact={viewport.w < 520}
-          cardsOpen={tvMenuOpen}
-          onCards={() => setTvMenuOpen((o) => !o)}
+          hasVideo={Boolean(videoLayout)}
         />
-        {bar}
-        <TvMenu
-          open={tvMenuOpen}
-          pick={tvPick}
-          teams={tvTeams}
-          lists={tvLists}
-          pairs={tvPairs}
-          hasBalls={tvHasBalls}
-          rotated={rotated}
-          onPick={setTvPick}
-          onClose={() => setTvMenuOpen(false)}
-        />
+        {videoLayout && (
+          <iframe
+            title="Live match video"
+            data-testid="tv-live-video"
+            // fs=0: YouTube's own full screen would show the video without
+            // the score (unless the score is part of the video); the page's
+            // Full screen button keeps both.
+            src={`https://www.youtube-nocookie.com/embed/${validYoutubeVideoId}?autoplay=1&mute=1&playsinline=1&rel=0&fs=${graphicsInVideo ? 1 : 0}`}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            referrerPolicy="strict-origin-when-cross-origin"
+            style={{
+              position: "fixed",
+              ...videoLayout.video,
+              border: 0,
+              borderRadius: stacked ? 0 : 10,
+              background: "#000",
+              transition: "left 350ms ease, top 350ms ease, width 350ms ease, height 350ms ease",
+            }}
+          />
+        )}
+        {!graphicsInVideo && barFrame(children)}
+        {!graphicsInVideo && tvCardContent && tvCardPanel(tvCardContent)}
       </>
     );
     if (!rotated) return stage;
@@ -703,16 +753,17 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
               position: "fixed",
               left: 0,
               right: 0,
-              // TV view: a card sits in the middle of the room below the
-              // buttons; the bar stays clear of the phone's home indicator.
-              [opts.top ? "top" : "bottom"]:
-                tv && showingCard
-                  ? Math.max((viewport.h - TV_TOP - barH * scale) / 2, Math.max(margin, 14))
+              // TV view: stay clear of the phone's home indicator.
+              [barOnTop ? "top" : "bottom"]:
+                videoLayout
+                  ? stacked
+                    ? videoLayout.bar.top
+                    : 14 + (rotated ? 0 : insets.bottom)
                   : tv && !rotated
-                    ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))`
-                    : tv
-                      ? Math.max(margin, 14)
-                      : margin,
+                  ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))`
+                  : tv
+                    ? Math.max(margin, 14)
+                    : margin,
               display: "flex",
               justifyContent: "center",
               pointerEvents: "none",
@@ -735,7 +786,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             ? anchorBottom
               ? "bottom left"
               : "top left"
-            : opts.top
+            : barOnTop
               ? "top center"
               : "bottom center",
           fontFamily:
@@ -1270,42 +1321,41 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     boxShadow: `inset 0 3px 0 ${gold}, 0 10px 32px rgba(0,0,0,0.4)`,
   };
 
-  if (showingCard && tvCard && shownState && (tvCard.kind === "squads" || tvCard.kind === "squad" || tvCard.kind === "compare")) {
+  let cardNode: React.ReactNode = null;
+  if (showingCard && manualScene && (scene === "squads" || scene === "squad" || scene === "compare")) {
     const colors = { ink, sub, strip, line, accent };
-    const previewOf = (p: TvPlayer) => previews?.[`${p.team.trim().toLowerCase()}|${p.name.trim().toLowerCase()}`];
-    const photoOf = (p: TvPlayer) => {
+    const previewOf = (p: OverlayPlayerPick) => previews?.[`${p.team.trim().toLowerCase()}|${p.name.trim().toLowerCase()}`];
+    const photoOf = (p: OverlayPlayerPick) => {
       const path = previewOf(p)?.avatarUrl ?? "";
       return path ? (path.startsWith("http") ? path : `${API_ROOT_URL}${path}`) : undefined;
     };
-    const key =
-      tvCard.kind === "compare" ? `compare-${tvCard.a.name}-${tvCard.b.name}` : tvCard.kind === "squad" ? `squad-${tvCard.team}` : "squads";
-    return frame(
-      <div key={key} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
-        {tvCard.kind === "squads" && (
-          <SquadsCard state={shownState} squads={squads} stacked={stacked} tournamentName={tournamentName} colors={colors} />
+    const [a, z] = manualScene.players ?? [];
+    const squadTeam = scene === "squad" ? manualScene.team : "";
+    cardNode = (
+      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
+        {scene !== "compare" && !squadTeam && (
+          <SquadsCard state={shownState} squads={squads} stacked={cardStacked} tournamentName={tournamentName} colors={colors} />
         )}
-        {tvCard.kind === "squad" && <TeamSquadCard state={shownState} squads={squads} team={tvCard.team} stacked={stacked} colors={colors} />}
-        {tvCard.kind === "compare" && (
+        {squadTeam && <TeamSquadCard state={shownState} squads={squads} team={squadTeam} stacked={cardStacked} colors={colors} />}
+        {scene === "compare" && a && z && (
           <CompareCard
             state={shownState}
-            a={tvCard.a}
-            b={tvCard.b}
+            a={a}
+            b={z}
             previewOf={previewOf}
             photoOf={photoOf}
-            stacked={stacked}
+            stacked={cardStacked}
             tournamentName={tournamentName}
             colors={colors}
           />
         )}
-      </div>,
+      </div>
     );
-  }
-
-  if (showingCard && scene === "player" && manualScene?.player && shownState) {
+  } else if (showingCard && scene === "player" && manualScene?.player && shownState) {
     const pick = manualScene.player;
     const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
     const photoPath = preview?.avatarUrl ?? "";
-    return frame(
+    cardNode = (
       <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 420ms ease-out" }}>
         <PlayerCard
           name={pick.name}
@@ -1313,18 +1363,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           state={shownState}
           preview={preview}
           photoUrl={photoPath ? (photoPath.startsWith("http") ? photoPath : `${API_ROOT_URL}${photoPath}`) : undefined}
-          stacked={stacked}
+          stacked={cardStacked}
           tournamentName={tournamentName}
           colors={{ ink, sub, strip, line, accent }}
         />
-      </div>,
+      </div>
     );
-  }
-
-  if (showingCard) {
-    return frame(
+  } else if (showingCard) {
+    cardNode = (
       <div
-        key={`${manualScene?.id ?? autoKey ?? ""}-${scene}-${tvCard && "team" in tvCard ? tvCard.team : ""}`}
+        key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`}
         style={{ ...card, animation: "cscCardIn 420ms ease-out" }}
       >
         <style>{"@keyframes cscCardIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}"}</style>
@@ -1332,25 +1380,59 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           scene: scene as SceneKind,
           state: shownState,
           next: manualScene?.next,
-          stacked,
+          stacked: cardStacked,
+          compact: true,
           tournamentName,
           statusLine,
           upcoming,
           colors: { ink, sub, strip, line, accent },
-          // TV view: batting / bowling card of the innings the viewer picked.
+          // Batting / bowling card of the innings the scorer picked, if any.
           inningsBatting:
-            tvCard?.kind === "batting"
-              ? tvCard.team
-              : tvCard?.kind === "bowling"
-                ? (shownState.teams ?? []).find((t) => t !== tvCard.team)
+            scene === "batting"
+              ? manualScene?.team
+              : scene === "bowling" && manualScene?.team
+                ? (shownState.teams ?? []).find((t) => t !== manualScene.team)
                 : undefined,
         })}
-      </div>,
+      </div>
     );
   }
+  // Stream overlay: like a TV broadcast, a compact card opens on the inner side
+  // of the score bar, which stays on. TV view: see tvCardPanel.
+  const overlayCard = () => {
+    const cardW = stacked ? STACKED_W : CARD_W;
+    const room = (viewport.h - 2 * margin) / scale - barOnlyH - CARD_GAP;
+    const cardScale = Math.min(stacked ? 1 : OVERLAY_CARD_SCALE, Math.max(room, 100) / Math.max(tvCardH, 1));
+    return (
+      <div
+        data-testid="overlay-card"
+        style={{
+          width: cardW * cardScale,
+          height: tvCardH * cardScale,
+          margin: barOnTop ? `${CARD_GAP}px auto 0` : `0 auto ${CARD_GAP}px`,
+        }}
+      >
+        <div ref={tvCardRef} style={{ width: cardW, transform: `scale(${cardScale})`, transformOrigin: "top left" }}>
+          {cardNode}
+        </div>
+      </div>
+    );
+  };
+  // Before the first ball there's no score to show: the card is on its own.
+  if (cardNode && !tv && scene === "pre") return frame(overlayCard());
+  if (tvBarHidden) return frame(null, cardNode);
 
-  const withMoment = (bar: React.ReactNode) => (
+  const withMoment = (bar: React.ReactNode) => videoLayout && !stacked && showingMoment && currentMoment ? (
+    <MomentView
+      key={currentMoment.id}
+      moment={currentMoment.moment}
+      squads={squads}
+      stacked={false}
+      colors={{ ink, sub, panel, strip, line, accent }}
+    />
+  ) : (
     <div style={{ display: "flex", flexDirection: barOnTop ? "column-reverse" : "column" }}>
+      {cardNode && !tv && overlayCard()}
       {showingMoment && currentMoment && (
         <MomentView
           key={currentMoment.id}
@@ -1413,7 +1495,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         )}
         {statusStrip}
       </div>,
-    ));
+    ), cardNode);
   }
 
   const ROW = 84;
@@ -1439,7 +1521,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       </div>
       {statusStrip}
     </div>,
-  ));
+  ), cardNode);
 };
 
 const percentParam = (value: string | null): number | null => {
@@ -1496,7 +1578,13 @@ const SAMPLE_STATE: ScoreState = {
 const WIDE_W = 1394;
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
+/** TV view: smallest widths (screen px) of the bar and a card, room permitting. */
+const TV_BAR_MIN_W = 760;
+const TV_CARD_MIN_W = 620;
 const CARD_W = 1120;
+/** Stream overlay: cards are ~46% of the frame wide, a little above the bar. */
+const OVERLAY_CARD_SCALE = 0.79;
+const CARD_GAP = 14;
 const STACKED_W = 760;
 
 /** Natural (unscaled) height of an element, kept up to date with a ResizeObserver. */
@@ -1538,20 +1626,43 @@ function useViewportSize() {
   return size;
 }
 
+/** Notch / home indicator sizes in px (TV view lays the video out in numbers). */
+function useSafeInsets(enabled: boolean) {
+  const [insets, setInsets] = useState({ top: 0, bottom: 0 });
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+    document.body.appendChild(probe);
+    const read = () => {
+      const css = window.getComputedStyle(probe);
+      setInsets({ top: parseFloat(css.paddingTop) || 0, bottom: parseFloat(css.paddingBottom) || 0 });
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => {
+      window.removeEventListener("resize", read);
+      probe.remove();
+    };
+  }, [enabled]);
+  return insets;
+}
+
 export default StreamOverlay;
 
 // ---- Cards ---------------------------------------------------------------
 
 type SceneKind = Exclude<OverlaySceneKind, "hide"> | "pre" | "break" | "result";
-/** Cards only the TV view shows. */
-type TvSceneKind = "squads" | "squad" | "compare";
 
 /** Automatic card for this moment of the match, if any. */
 function autoSceneKey(s: ScoreState): string | null {
   const ballsPerOver = getBallsPerOver(s.matchLengthMode);
   const balls = (s.currentOver ?? 0) * ballsPerOver + (s.currentBallOfOver ?? 0);
   if (s.winningTeam) return `result:${s.winningTeam}`;
-  if (s.targetScore > 0 && balls === 0) return `break:${s.targetScore}`;
+  // A wide or no-ball first up starts the chase too, though no ball counts yet.
+  const chaseStarted = Object.values(s.recentEventsByTeams?.[s.teams?.[1] ?? ""] ?? {}).some((events) => (events ?? []).length > 0);
+  if (s.targetScore > 0 && balls === 0 && !chaseStarted) return `break:${s.targetScore}`;
   const anyBall = Object.values(s.recentEventsByTeams ?? {}).some((overs) =>
     Object.values(overs ?? {}).some((events) => (events ?? []).length > 0),
   );
@@ -1579,8 +1690,11 @@ function renderCard({
   upcoming,
   colors,
   inningsBatting,
+  compact = false,
 }: {
-  /** Batting / bowling card of the innings this team batted in (TV view). */
+  /** Shorter rows, dismissals beside the name instead of under it. */
+  compact?: boolean;
+  /** Batting / bowling card of the innings this team batted in. */
   inningsBatting?: string;
   scene: SceneKind;
   state: ScoreState;
@@ -1609,6 +1723,7 @@ function renderCard({
 
   const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
   const pad = stacked ? 24 : 30;
+  const inlineNotes = compact && !stacked;
 
   const header = (title: string, right?: string) => (
     <div
@@ -1616,7 +1731,7 @@ function renderCard({
         display: "flex",
         alignItems: "center",
         gap: 16,
-        height: 58,
+        height: compact ? 48 : 58,
         padding: `0 ${pad}px`,
         background: accent,
         color: "#fff",
@@ -1635,8 +1750,8 @@ function renderCard({
       <div
         style={{
           ...cell,
-          height: 46,
-          lineHeight: "46px",
+          height: compact ? 38 : 46,
+          lineHeight: compact ? "38px" : "46px",
           padding: `0 ${pad}px`,
           background: strip,
           fontSize: 19,
@@ -1653,8 +1768,8 @@ function renderCard({
     widths: number[],
     rows: { cells: React.ReactNode[]; strong?: boolean; dim?: boolean; note?: React.ReactNode }[],
   ) => (
-    <div style={{ padding: `8px ${pad}px 12px` }}>
-      <div style={{ display: "flex", height: 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
+    <div style={{ padding: compact ? `4px ${pad}px 6px` : `8px ${pad}px 12px` }}>
+      <div style={{ display: "flex", height: compact ? 30 : 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
         {headers.map((h, i) => (
           <span key={h} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
             {h}
@@ -1667,7 +1782,7 @@ function renderCard({
           style={{
             display: "flex",
             alignItems: "center",
-            height: r.note ? 58 : 40,
+            height: r.note && !inlineNotes ? 58 : compact ? 36 : 40,
             borderTop: `1px solid ${line}`,
             fontSize: 20,
             fontWeight: r.strong ? 800 : 600,
@@ -1676,7 +1791,12 @@ function renderCard({
         >
           {r.cells.map((c, i) => (
             <span key={i} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
-              {i === 0 && r.note ? (
+              {i === 0 && r.note && inlineNotes ? (
+                <span style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
+                  <span style={{ ...cell, flex: "none", maxWidth: "50%" }}>{c}</span>
+                  <span style={{ ...cell, flex: 1, fontSize: 16, fontWeight: 600, color: sub }}>{r.note}</span>
+                </span>
+              ) : i === 0 && r.note ? (
                 <>
                   <span style={{ ...cell, display: "block" }}>{c}</span>
                   <span style={{ ...cell, display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</span>

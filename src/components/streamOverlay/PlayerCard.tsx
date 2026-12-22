@@ -1,6 +1,7 @@
 import type React from "react";
 import { getBallsPerOver, type ScoreState } from "../../types/cricket";
 import Fit from "./Fit";
+import { cutRight, HI as GOLD, HI_BAR as GOLD_BAR, HI_INK, ON_HI } from "./look";
 import { getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
 
 /** Career preview from /players/squad-previews (same shape as the app's PlayerPreview). */
@@ -36,8 +37,6 @@ interface Props {
   colors: { ink: string; sub: string; strip: string; line: string; accent: string };
 }
 
-const GOLD = "#D9B45A";
-const GOLD_BAR = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
 const n1 = (v: number | null | undefined) => (v === null || v === undefined ? "–" : v.toFixed(1));
 
 const initials = (name: string) =>
@@ -64,13 +63,13 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
 
   const figure = (label: string, value: string, big = false) => (
     <div key={label} style={{ flex: "none", padding: stacked ? "0 13px" : "0 15px", borderLeft: `1px solid ${line}` }}>
-      <div style={{ fontSize: big ? (stacked ? 40 : 50) : stacked ? 27 : 31, lineHeight: 1.05, fontWeight: 900, color: big ? "#F1D68A" : ink }}>{value}</div>
+      <div style={{ fontSize: big ? (stacked ? 40 : 50) : stacked ? 27 : 31, lineHeight: 1.05, fontWeight: 900, color: big ? HI_INK : ink }}>{value}</div>
       <div style={{ marginTop: 3, fontSize: 13, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase", color: sub }}>{label}</div>
     </div>
   );
   const row = (label: string, body: React.ReactNode, dark = false) => (
     <div style={{ display: "flex", alignItems: "center", minHeight: stacked ? 78 : 86, background: dark ? strip : undefined, borderTop: `1px solid ${line}` }}>
-      <span style={{ flex: "none", width: stacked ? 92 : 112, boxSizing: "border-box", paddingLeft: stacked ? 18 : 24, fontSize: 14, fontWeight: 900, letterSpacing: "0.12em", textTransform: "uppercase", color: GOLD }}>{label}</span>
+      <span style={{ flex: "none", width: stacked ? 92 : 112, boxSizing: "border-box", paddingLeft: stacked ? 18 : 24, fontSize: 14, fontWeight: 900, letterSpacing: "0.12em", textTransform: "uppercase", color: HI_INK }}>{label}</span>
       {/* As many figures as there are: the row gets smaller, nothing is left out. */}
       <Fit as="div" row style={{ flex: 1, paddingRight: 12 }}>
         {body}
@@ -123,9 +122,9 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
         overflow: "hidden",
         display: "grid",
         placeItems: "center",
-        background: "radial-gradient(circle at 50% 30%, #2f7a62 0%, #123a2b 60%, #0a2318 100%)",
+        background: `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.2) 75%), ${accent}`,
         borderRight: `5px solid ${GOLD}`,
-        color: "#F1D68A",
+        color: "rgba(255,255,255,0.92)",
         fontSize: photo * 0.42,
         fontWeight: 900,
       }}
@@ -149,8 +148,8 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
         fontWeight: 900,
         textTransform: "uppercase",
         background: GOLD_BAR,
-        color: "#0F2E25",
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%)",
+        color: ON_HI,
+        clipPath: cutRight(26),
       }}
     >
       {name}

@@ -17,6 +17,7 @@ import {
   type WicketType,
 } from "../types/cricket";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
+import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
 import { encodeScoreStateForWire } from "../utils/scoreStateWire";
 import { encodeSuperOverContext, type SuperOverContext } from "../utils/superOverView";
 import { battersAfterRunOut } from "../utils/runOut";
@@ -723,6 +724,7 @@ const CricketScorer: React.FC = () => {
   const [teamNameModalOpen, setTeamNameModalOpen] = useState(false);
   // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
   const [streamControlsOpen, setStreamControlsOpen] = useState(false);
+  const [streamTheme, setStreamTheme] = useState(loadStreamTheme);
   // Tell the live server which signed-in account is scoring: only that
   // account (on any device) can get this match's private overlay link.
   // Re-sent after reconnects, and when the user signs in or out.
@@ -2107,6 +2109,7 @@ const CricketScorer: React.FC = () => {
       const superOverContext = superOverBroadcastRef.current;
       const payload = {
         ...encodeScoreStateForWire(data),
+        ...(streamTheme ? { overlayTheme: streamTheme } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
         gameId,
       };
@@ -2116,7 +2119,7 @@ const CricketScorer: React.FC = () => {
       webSocketService.send(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
       webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
     },
-    [gameId, webSocketService],
+    [gameId, webSocketService, streamTheme],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -3423,6 +3426,11 @@ const CricketScorer: React.FC = () => {
           open={streamControlsOpen}
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
+          theme={streamTheme}
+          onTheme={(theme) => {
+            setStreamTheme(theme);
+            saveStreamTheme(theme);
+          }}
           squads={teams.slice(0, 2).map((team) => ({ team, players: playerRosterByTeam[team] ?? [] }))}
           onField={[
             ...(activePlayers.striker ? [{ team: battingTeam, name: activePlayers.striker }] : []),

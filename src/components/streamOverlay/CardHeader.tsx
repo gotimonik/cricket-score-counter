@@ -1,5 +1,6 @@
 import type React from "react";
 import Fit from "./Fit";
+import { cutRight, HI_BAR, ON_HI } from "./look";
 
 /**
  * Title bar of every broadcast card: the title on a gold tab with a slanted
@@ -24,9 +25,9 @@ const CardHeader: React.FC<{ title: string; right?: string; background: string; 
         fontWeight: 900,
         letterSpacing: "0.05em",
         textTransform: "uppercase",
-        background: "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)",
-        color: "#0F2E25",
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%)",
+        background: HI_BAR,
+        color: ON_HI,
+        clipPath: cutRight(22),
       }}
     >
       {title}

@@ -16,6 +16,7 @@ import { rankMatchMvp } from "../../utils/mvpPoints";
 import type { OverlayMessage, OverlayPlayerPick, OverlaySceneKind, OverlayTournamentStats } from "../../utils/streamOverlay";
 import CardHeader from "./CardHeader";
 import Fit from "./Fit";
+import { HI as GOLD, HI_BAR as GOLD_BAR, HI_INK, ON_HI, SECOND } from "./look";
 
 /**
  * Match analysis and tournament cards the scorer can put on screen. All are
@@ -36,10 +37,8 @@ export const isMatchCard = (kind: string): kind is MatchCardKind => (MATCH_CARD_
 export const needsTournamentStats = (kind: OverlaySceneKind | undefined): boolean =>
   kind === "points" || kind === "topRuns" || kind === "topWickets" || kind === "topSixes" || kind === "toss";
 
-const GOLD = "#D9B45A";
-const GOLD_BAR = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
-/** First and second innings in charts: gold, then mint. */
-const SIDE = ["#F1D68A", "#43cea2"];
+/** First and second innings in charts: the theme's highlight, then its second colour. */
+const SIDE = [HI_INK, SECOND];
 const WICKET = "#ff5a52";
 const caps: React.CSSProperties = { fontSize: 14, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase" };
 
@@ -132,7 +131,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
                   {p.batter1} <span style={{ color: sub, fontSize: 16 }}>{`${p.batter1Runs} (${p.batter1Balls})`}</span>
                 </Fit>
                 <span style={{ width: stacked ? 110 : 260, flex: "none" }}>
-                  <span style={{ display: "block", textAlign: "center", fontSize: 19, lineHeight: "22px", fontWeight: 900, color: p.unbroken ? "#F1D68A" : ink }}>
+                  <span style={{ display: "block", textAlign: "center", fontSize: 19, lineHeight: "22px", fontWeight: 900, color: p.unbroken ? HI_INK : ink }}>
                     {`${p.runs}${p.unbroken ? "*" : ""} `}
                     <span style={{ fontSize: 14, fontWeight: 700, color: sub }}>({p.balls})</span>
                   </span>
@@ -162,7 +161,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
         <div style={{ display: "grid", gridTemplateColumns: stacked || inn.fallOfWickets.length < 4 ? "1fr" : "1fr 1fr", columnGap: 36 }}>
           {inn.fallOfWickets.map((f) => (
             <div key={f.wicket} style={{ display: "flex", alignItems: "center", gap: 14, height: 44, borderTop: `1px solid ${line}`, fontSize: 20, fontWeight: 700, color: ink }}>
-              <span style={{ width: 74, flex: "none", fontSize: 23, fontWeight: 900, color: "#F1D68A" }}>{`${f.score}/${f.wicket}`}</span>
+              <span style={{ width: 74, flex: "none", fontSize: 23, fontWeight: 900, color: HI_INK }}>{`${f.score}/${f.wicket}`}</span>
               <Fit style={{ flex: 1 }}>{f.batter}</Fit>
               <span style={{ flex: "none", fontSize: 17, color: sub }}>{f.overs} ov</span>
             </div>
@@ -254,7 +253,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
                 <text key={o} x={kind === "manhattan" ? x(o - 0.5) : x(o)} y={H - 10} textAnchor="middle" fontSize="16" fontWeight="700" fill={sub}>{o}</text>
               ))}
             {kind === "worm" && chasing && !state.winningTeam && (
-              <line x1={left} x2={W - 8} y1={y(state.targetScore)} y2={y(state.targetScore)} stroke="#fff" strokeWidth="2" strokeDasharray="8 6" />
+              <line x1={left} x2={W - 8} y1={y(state.targetScore)} y2={y(state.targetScore)} stroke={ink} strokeWidth="2" strokeDasharray="8 6" />
             )}
             {both.map((i, n) =>
               kind === "manhattan" ? (
@@ -408,7 +407,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
     const need = Math.max(state.targetScore - (state.score ?? 0), 0);
     const crr = bowled ? ((state.score ?? 0) * bpo) / bowled : 0;
     const box = (label: string, value: string, strong = false) => (
-      <div key={label} style={{ flex: 1, minWidth: 0, padding: "14px 10px", textAlign: "center", background: strong ? GOLD_BAR : strip, color: strong ? "#0F2E25" : ink, borderRadius: 4 }}>
+      <div key={label} style={{ flex: 1, minWidth: 0, padding: "14px 10px", textAlign: "center", background: strong ? GOLD_BAR : strip, color: strong ? ON_HI : ink, borderRadius: 4 }}>
         <Fit as="div" style={{ fontSize: 42, lineHeight: 1.05, fontWeight: 900 }}>{value}</Fit>
         <Fit as="div" style={{ ...caps, opacity: 0.8 }}>{label}</Fit>
       </div>
@@ -445,12 +444,12 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
   const ranking = (rows: { name: string; team: string; detail: string; value: string }[], unit: string) =>
     rows.map((r, i) => (
       <div key={`${r.team}-${r.name}`} style={{ display: "flex", alignItems: "center", gap: 16, height: 58, margin: "0 -10px", padding: "0 10px", borderTop: `1px solid ${line}`, background: i === 0 ? strip : undefined, boxShadow: i === 0 ? `inset 4px 0 0 ${GOLD}` : undefined }}>
-        <span style={{ width: 30, flex: "none", fontSize: 22, fontWeight: 900, color: i === 0 ? "#F1D68A" : sub }}>{i + 1}</span>
+        <span style={{ width: 30, flex: "none", fontSize: 22, fontWeight: 900, color: i === 0 ? HI_INK : sub }}>{i + 1}</span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <Fit style={{ display: "block", fontSize: 22, lineHeight: "26px", fontWeight: 900, color: ink }}>{r.name}</Fit>
           <Fit style={{ display: "block", fontSize: 15, fontWeight: 700, color: sub }}>{[r.team, r.detail].filter(Boolean).join(" · ")}</Fit>
         </span>
-        <span style={{ flex: "none", fontSize: 30, fontWeight: 900, color: i === 0 ? "#F1D68A" : ink }}>
+        <span style={{ flex: "none", fontSize: 30, fontWeight: 900, color: i === 0 ? HI_INK : ink }}>
           {r.value} <span style={{ ...caps, fontSize: 13, color: sub }}>{unit}</span>
         </span>
       </div>
@@ -488,7 +487,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
                 <span style={{ width: 36, flex: "none", fontSize: 17, color: sub }}>{i + 1}</span>
                 <Fit style={{ flex: 1 }}>{r.team}</Fit>
                 {[r.played, r.won, r.lost, r.points, `${r.netRunRate > 0 ? "+" : ""}${r.netRunRate.toFixed(3)}`].map((v, n) => (
-                  <span key={n} style={{ width: widths[n], textAlign: "right", color: n === 3 ? "#F1D68A" : undefined, fontWeight: n === 3 ? 900 : undefined }}>{v}</span>
+                  <span key={n} style={{ width: widths[n], textAlign: "right", color: n === 3 ? HI_INK : undefined, fontWeight: n === 3 ? 900 : undefined }}>{v}</span>
                 ))}
               </div>
             );
@@ -509,7 +508,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
   const big = (title: string, detail: string) => (
     <div style={{ padding: "10px 0 14px", textAlign: "center" }}>
       <div style={{ fontSize: title.length > 24 ? 34 : 46, lineHeight: 1.1, fontWeight: 900, textTransform: "uppercase", color: ink }}>{title}</div>
-      {detail && <div style={{ marginTop: 8, fontSize: 24, fontWeight: 700, color: "#F1D68A" }}>{detail}</div>}
+      {detail && <div style={{ marginTop: 8, fontSize: 24, fontWeight: 700, color: HI_INK }}>{detail}</div>}
     </div>
   );
   if (kind === "toss") {

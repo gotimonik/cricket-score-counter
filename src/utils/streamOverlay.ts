@@ -6,7 +6,8 @@ export type OverlayOptions = {
   y: number | null;
   preview: boolean;
   top: boolean;
-  light: boolean;
+  /** Theme id, "#rrggbb", or "" to follow the scorer's choice (overlayThemes.ts). */
+  theme: string;
   scale: number;
   bg: string;
   players: boolean;

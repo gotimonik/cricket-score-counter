@@ -21,6 +21,8 @@ import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
 import Fit from "./streamOverlay/Fit";
+import { CARD_IN, cutLeft, cutRight, LOOK_KEYFRAMES } from "./streamOverlay/look";
+import { overlayLook, overlayLookVars, parseOverlayTheme } from "../utils/overlayThemes";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
@@ -56,7 +58,7 @@ import {
  *   ?x=0..100&y=0..100     exact spot for the bar's centre, in % of the
  *                          frame (set by the drag-to-place editor in the
  *                          share sheet); kept inside the frame edges
- *   ?theme=dark|light      bar colours (default dark)
+ *   ?theme=<id>|<hex>      colours (utils/overlayThemes.ts; default: the scorer's choice)
  *   ?scale=0.6..2          make the whole bar bigger or smaller (default 1)
  *   ?bg=green|blue|black|pitch|navy|white or a hex colour (?bg=1e3a5f)
  *                          solid background: for apps that can't do
@@ -155,7 +157,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       y: percentParam(q.get("y")),
       preview: q.get("preview") === "1",
       top: q.get("pos") === "top",
-      light: q.get("theme") === "light",
+      theme: parseOverlayTheme(q.get("theme")),
       scale,
       bg: parseOverlayBg(q.get("bg")),
       players: q.get("players") !== "0",
@@ -167,7 +169,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       anim: q.get("anim") !== "0",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, light: false, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true }
+        ? { x: null, y: null, preview: false, top: false, theme: "", scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true }
         : {}),
     };
   }, [search, tv]);
@@ -226,6 +228,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       return null;
     }
   });
+  // A theme fixed in the link wins; otherwise the one the scorer picked.
+  const themeId = opts.theme || parseOverlayTheme(state?.overlayTheme);
+  const look = useMemo(() => overlayLook(themeId), [themeId]);
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    const vars = overlayLookVars(look);
+    Object.entries(vars).forEach(([k, v]) => root.setProperty(k, v));
+    return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
+  }, [look]);
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [tournamentName, setTournamentName] = useState("");
   const liveReceivedRef = useRef(false);
@@ -632,19 +643,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     ? viewport.w / WIDE_W
     : Math.min(stacked ? base * opts.scale : ((viewport.w * 0.8) / WIDE_W) * opts.scale, fit);
 
-  const dark = !opts.light;
+  const dark = !look.light;
   const ink = dark ? "#ffffff" : "#0c2a1f";
   const sub = dark ? "rgba(255,255,255,0.72)" : "rgba(12,42,31,0.68)";
-  // Broadcast look in the app's Pavilion colours: deep board green, gold leaf.
-  const panel = dark
-    ? "linear-gradient(180deg, rgba(20,52,41,0.97) 0%, rgba(8,24,19,0.97) 100%)"
-    : "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(243,240,230,0.98) 100%)";
+  const panel = look.panel;
   const strip = dark ? "rgba(255,255,255,0.08)" : "rgba(12,42,31,0.06)";
   const line = dark ? "rgba(255,255,255,0.12)" : "rgba(12,42,31,0.12)";
-  const accent = "linear-gradient(135deg, #1f5443 0%, #0F2E25 100%)";
-  const gold = "#D9B45A";
-  const goldInk = dark ? "#F1D68A" : "#8a6412";
-  const goldBar = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
+  const { accent, hi: gold, hiInk: goldInk, hiBar: goldBar, onHi } = look;
   const band = dark ? "rgba(0,0,0,0.32)" : "rgba(12,42,31,0.07)";
 
   const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
@@ -828,7 +833,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <Helmet>
         {!tv && <title>Live score overlay</title>}
         <meta name="robots" content="noindex,nofollow" />
-        <style>{CARD_KEYFRAMES}</style>
+        <style>{LOOK_KEYFRAMES}</style>
       </Helmet>
       <div
         data-testid="stream-overlay"
@@ -1024,7 +1029,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <img
         src={src.startsWith("http") ? src : `${API_ROOT_URL}${src}`}
         alt=""
-        style={{ width: size, height: size, flex: "none", borderRadius: "50%", objectFit: "cover", background: "#fff", border: "2px solid #0F2E25", boxSizing: "border-box" }}
+        style={{ width: size, height: size, flex: "none", borderRadius: "50%", objectFit: "cover", background: "#fff", border: `2px solid ${onHi}`, boxSizing: "border-box" }}
       />
     ) : null;
   };
@@ -1035,14 +1040,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         height,
         flex: "none",
         background: goldBar,
-        color: "#0F2E25",
+        color: onHi,
         padding: "0 32px 0 20px",
         boxSizing: "border-box",
         display: "flex",
         alignItems: "center",
         gap: 10,
         // Slanted right edge, like a TV graphic.
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%)",
+        clipPath: cutRight(20),
       }}
     >
       {teamLogo(battingTeam, 50)}
@@ -1091,7 +1096,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           padding: "5px 10px",
           borderRadius: 8,
           background: band,
-          border: `1px solid ${dark ? "rgba(241,214,138,0.35)" : "rgba(138,100,18,0.3)"}`,
+          border: `1px solid ${line}`,
           textTransform: "uppercase",
         }}
       >
@@ -1338,13 +1343,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           style={{
             flex: "none",
             maxWidth: stacked ? "48%" : "34%",
-            color: "#0F2E25",
+            color: onHi,
             background: goldBar,
             padding: "3px 12px",
             borderRadius: 99,
             fontSize: 15,
             fontWeight: 900,
-            animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)",
+            animation: CARD_IN,
           }}
         >
           {extraStat}
@@ -1389,7 +1394,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         <Fit
           key={extraStat}
           data-testid="overlay-extra-stat"
-          style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+          style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: CARD_IN }}
         >
           {extraStat}
         </Fit>
@@ -1428,7 +1433,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const [a, z] = manualScene.players ?? [];
     const squadTeam = scene === "squad" ? manualScene.team : "";
     cardNode = (
-      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
         {scene !== "compare" && !squadTeam && (
           <SquadsCard state={shownState} squads={squads} stacked={cardStacked} tournamentName={tournamentName} colors={colors} />
         )}
@@ -1452,7 +1457,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const preview = previews?.[`${pick.team.trim().toLowerCase()}|${pick.name.trim().toLowerCase()}`];
     const photoPath = preview?.avatarUrl ?? "";
     cardNode = (
-      <div key={`${manualScene.id}-player`} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={`${manualScene.id}-player`} style={{ ...card, animation: CARD_IN }}>
         <PlayerCard
           name={pick.name}
           team={pick.team}
@@ -1467,7 +1472,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     );
   } else if (showingCard && manualScene && isMatchCard(scene)) {
     cardNode = (
-      <div key={manualScene.id} style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
         <MatchCard
           kind={scene}
           state={shownState}
@@ -1485,9 +1490,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     cardNode = (
       <div
         key={`${manualScene?.id ?? autoKey ?? ""}-${scene}`}
-        style={{ ...card, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+        style={{ ...card, animation: CARD_IN }}
       >
-        <style>{CARD_KEYFRAMES}</style>
+        <style>{LOOK_KEYFRAMES}</style>
         {renderCard({
           scene: scene as SceneKind,
           state: shownState,
@@ -1627,9 +1632,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             fontSize: 14,
             fontWeight: 900,
             letterSpacing: "0.05em",
-            background: dark ? "rgba(8,24,19,0.95)" : "rgba(255,255,255,0.96)",
+            background: panel,
             color: goldInk,
-            clipPath: "polygon(16px 0, 100% 0, 100% 100%, 0 100%)",
+            clipPath: cutLeft(16),
           }}
         >
           {tournamentName || "cricket-score-counter.com"}
@@ -1723,9 +1728,6 @@ const barName = (name: string): string => {
 
 // Design widths in px, before scaling (see `scale` above).
 const WIDE_W = 1600;
-/** Cards and stats wipe up into place, like broadcast graphics. */
-const CARD_KEYFRAMES =
-  "@keyframes cscCardIn{from{opacity:0;transform:translateY(22px);clip-path:inset(100% -40px -40px -40px)}to{opacity:1;transform:none;clip-path:inset(-40px)}}";
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
 /** TV view: smallest widths (screen px) of the bar and a card, room permitting. */
@@ -2000,8 +2002,8 @@ function renderCard({
                     fontWeight: 900,
                     letterSpacing: "0.08em",
                     textTransform: "uppercase",
-                    color: i === 0 ? "#2a1f05" : sub,
-                    background: i === 0 ? "linear-gradient(180deg,#f1d68a,#d9b45a)" : "transparent",
+                    color: i === 0 ? "var(--csc-on-hi)" : sub,
+                    background: i === 0 ? "var(--csc-hi-bar)" : "transparent",
                     border: i === 0 ? "none" : `1px solid ${line}`,
                     borderRadius: 99,
                     padding: "5px 0",

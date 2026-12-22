@@ -5,6 +5,7 @@ import type { OverlayPlayerPreview } from "./PlayerCard";
 import type { Squad } from "./MomentView";
 import CardHeader from "./CardHeader";
 import Fit from "./Fit";
+import { ACCENT, HI as GOLD, HI_BAR as GOLD_BAR, HI_INK as GOLD_INK, ON_HI } from "./look";
 
 /**
  * Extra cards for the TV view (/tv/:code): both squads together, one team's
@@ -15,9 +16,6 @@ import Fit from "./Fit";
 export type TvPlayer = { name: string; team: string };
 type Colors = { ink: string; sub: string; strip: string; line: string; accent: string };
 
-const GOLD = "#D9B45A";
-const GOLD_INK = "#F1D68A";
-const GOLD_BAR = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
 
 /**
  * Everyone in each team: the scorer's roster (else the tournament squad)
@@ -262,8 +260,8 @@ export const CompareCard: React.FC<{
               overflow: "hidden",
               display: "grid",
               placeItems: "center",
-              background: "linear-gradient(135deg, #1f5443 0%, #0F2E25 100%)",
-              color: GOLD_INK,
+              background: ACCENT,
+              color: GOLD,
               fontSize: photo * 0.36,
               fontWeight: 900,
             }}
@@ -273,7 +271,7 @@ export const CompareCard: React.FC<{
         </div>
         <div style={{ minWidth: 0, textAlign: align }}>
           <Fit as="div" lines={2} style={{ fontSize: stacked ? 24 : 32, fontWeight: 900, color: ink, textTransform: "uppercase", lineHeight: 1.05 }}>{p.name}</Fit>
-          <Fit as="div" style={{ fontSize: stacked ? 15 : 18, fontWeight: 800, color: GOLD }}>{p.team}</Fit>
+          <Fit as="div" style={{ fontSize: stacked ? 15 : 18, fontWeight: 800, color: GOLD_INK }}>{p.team}</Fit>
         </div>
       </div>
     );
@@ -282,7 +280,7 @@ export const CompareCard: React.FC<{
   const block = (title: string, rows: Row[]) =>
     rows.length === 0 ? null : (
       <div style={{ padding: `4px ${pad}px 8px` }}>
-        <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD, textAlign: "center", margin: "10px 0 6px" }}>{title}</div>
+        <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD_INK, textAlign: "center", margin: "10px 0 6px" }}>{title}</div>
         {rows.map((r) => {
           const both = r.a !== null && r.b !== null && Boolean(r.better) && r.a !== r.b;
           const aWins = both && (r.better === "high" ? (r.a as number) > (r.b as number) : (r.a as number) < (r.b as number));
@@ -298,7 +296,7 @@ export const CompareCard: React.FC<{
                   fontWeight: 900,
                   fontVariantNumeric: "tabular-nums",
                   background: win ? GOLD_BAR : "transparent",
-                  color: win ? "#0F2E25" : v === null ? sub : ink,
+                  color: win ? ON_HI : v === null ? sub : ink,
                 }}
               >
                 {r.show(v)}

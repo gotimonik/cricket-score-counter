@@ -42,6 +42,7 @@ import {
   WorkspacePremiumRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import StreamThemePicker from "./share/StreamThemePicker";
 import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 /**
@@ -64,6 +65,9 @@ interface Props {
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
   onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => void;
+  /** Colours of the overlay and TV view, for this match (and remembered). */
+  theme?: string;
+  onTheme?: (theme: string) => void;
   /** Teams (batting first, first) and their players (empty when not used). */
   squads?: Array<{ team: string; players: string[] }>;
   /** Players on the field now, listed first. */
@@ -102,6 +106,8 @@ const StreamControlsDialog: React.FC<Props> = ({
   onField = [],
   chasing = false,
   hasShots = false,
+  theme = "",
+  onTheme,
 }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
@@ -220,6 +226,15 @@ const StreamControlsDialog: React.FC<Props> = ({
             ))}
           </ToggleButtonGroup>
         </Box>
+
+        {onTheme && (
+          <Section title={t("Theme")}>
+            <StreamThemePicker value={theme} onChange={onTheme} />
+            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+              {t("Changes the score bar, cards and animations right away, on your stream and in TV view.")}
+            </Typography>
+          </Section>
+        )}
 
         <Section title={t("Match")}>
           <Box sx={grid}>

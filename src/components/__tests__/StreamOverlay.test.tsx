@@ -129,6 +129,21 @@ test("bg accepts any hex colour for showing the score without a video", () => {
   expect(document.body.style.background).toMatch(/rgb\(30, 58, 95\)|#1e3a5f/);
 });
 
+test("the scorer's theme colours the overlay; one fixed in the link wins", () => {
+  const hiInk = () => document.documentElement.style.getPropertyValue("--csc-hi-ink");
+  const { unmount } = render(<StreamOverlay />);
+  push({ ...live, overlayTheme: "royal" });
+  expect(hiInk()).toBe("#FFD665");
+  push({ ...live, overlayTheme: "violet" });
+  expect(hiInk()).toBe("#ffa6db");
+  unmount();
+  expect(hiInk()).toBe("");
+  mockSearch = "?key=test-key&theme=ocean";
+  render(<StreamOverlay />);
+  push({ ...live, overlayTheme: "royal" });
+  expect(hiInk()).toBe("#7df0ea");
+});
+
 test("an unknown bg stays transparent", () => {
   mockSearch = "?key=test-key&bg=url(evil)";
   render(<StreamOverlay />);

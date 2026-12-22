@@ -47,3 +47,13 @@ test("sends players, squads, comparisons, tournament cards and messages", () => 
   fireEvent.click(screen.getByRole("button", { name: "Back to score bar" }));
   expect(onSend).toHaveBeenLastCalledWith({ kind: "hide", seconds: 20 });
 });
+
+test("offers the themes and any team colour", () => {
+  const onTheme = jest.fn();
+  render(<StreamControlsDialog open onClose={() => undefined} onSend={jest.fn()} theme="royal" onTheme={onTheme} />);
+  expect(screen.getByRole("radio", { name: /Royal blue/ })).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(screen.getByRole("radio", { name: /Crimson/ }));
+  expect(onTheme).toHaveBeenLastCalledWith("crimson");
+  fireEvent.change(screen.getByLabelText("Your colour", { selector: "input" }), { target: { value: "#112233" } });
+  expect(onTheme).toHaveBeenLastCalledWith("#112233");
+});

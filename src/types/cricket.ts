@@ -153,6 +153,8 @@ export interface ScoreState {
    *  "Select Next Bowler" Confirm. The stream overlay shows its bowler card
    *  when this changes, never for a bowler filled in automatically. */
   bowlerPick?: number;
+  /** Colours of the stream overlay and TV view, picked by the scorer (utils/overlayThemes.ts). */
+  overlayTheme?: string;
   /** The scorer records where each scoring shot went (wagon wheel). */
   shotTracking?: boolean;
   /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */

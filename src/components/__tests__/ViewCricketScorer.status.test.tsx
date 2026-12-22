@@ -78,6 +78,21 @@ test("viewers are told when the scorer closes a casual match without ending it",
   await waitFor(() => expect(screen.queryByTestId("live-status-card")).not.toBeInTheDocument());
 });
 
+test("the page follows the theme the scorer picks, and keeps it while the scorer is offline", async () => {
+  const board = () => document.body.style.getPropertyValue("--board-green");
+  const { unmount } = renderAt("ABC123");
+  push("GAME_SCORE_UPDATED", casualState);
+  expect(board()).toBe("");
+  push("GAME_SCORE_UPDATED", { ...casualState, overlayTheme: "mono" });
+  expect(board()).toBe("#26292e");
+  push("GAME_SCORE_UPDATED", { ...casualState, overlayTheme: "royal" });
+  expect(board()).toBe("#12306b");
+  push("GAME_STATUS", { gameId: "ABC123", status: "scorer_offline" });
+  expect(board()).toBe("#12306b");
+  unmount();
+  expect(board()).toBe("");
+});
+
 test("an unknown or finished code says it isn't live instead of waiting forever", async () => {
   renderAt("ZZZ999");
   push("GAME_STATUS", { gameId: "ZZZ999", status: "not_found" });

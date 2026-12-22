@@ -1,3 +1,5 @@
+import { goldGlow, LIVE_BOARD } from "./brand";
+
 // Shared "scoreboard" backgrounds for every card that shows scores or player
 // statistics (live scoreboard, scorecards, partnerships, profile and
 // tournament stats). Built from the theme's accent colours, so they follow
@@ -9,7 +11,7 @@ const E = "var(--app-accent-end, #185a9d)";
 
 /** Thin gold rule across the top, like the trim on a pavilion board. */
 const goldHairline =
-  "linear-gradient(90deg, rgba(217,180,90,0) 0%, rgba(217,180,90,0.8) 50%, rgba(217,180,90,0) 100%) top center / 72% 2px no-repeat";
+  `linear-gradient(90deg, ${goldGlow(0)} 0%, ${goldGlow(80)} 50%, ${goldGlow(0)} 100%) top center / 72% 2px no-repeat`;
 
 /** Faint diagonal stripes, like a freshly mown outfield. */
 const outfieldStripes = "repeating-linear-gradient(100deg, rgba(12,53,88,0.028) 0 22px, rgba(12,53,88,0) 22px 44px)";
@@ -19,7 +21,7 @@ const outfieldStripesOnDark = "repeating-linear-gradient(100deg, rgba(255,255,25
 export const statCardBackground = [
   goldHairline,
   `radial-gradient(110% 85% at 100% 0%, color-mix(in srgb, ${S} 20%, transparent 80%) 0%, transparent 62%)`,
-  "radial-gradient(90% 70% at 0% 100%, rgba(217,180,90,0.16) 0%, rgba(217,180,90,0) 62%)",
+  `radial-gradient(90% 70% at 0% 100%, ${goldGlow(16)} 0%, ${goldGlow(0)} 62%)`,
   outfieldStripes,
   `linear-gradient(165deg, #ffffff 0%, color-mix(in srgb, ${S} 6%, #ffffff 94%) 55%, color-mix(in srgb, ${E} 9%, #ffffff 91%) 100%)`,
 ].join(", ");
@@ -34,15 +36,15 @@ export const statPanelBackground = [
 /** Small stat tiles (Score, Overs, Top batter, Runs, Average...). */
 export const statTileBackground = [
   `radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, ${S} 16%, transparent 84%) 0%, transparent 70%)`,
-  "radial-gradient(80% 80% at 100% 100%, rgba(217,180,90,0.14) 0%, rgba(217,180,90,0) 70%)",
+  `radial-gradient(80% 80% at 100% 100%, ${goldGlow(14)} 0%, ${goldGlow(0)} 70%)`,
   `linear-gradient(150deg, rgba(255,255,255,0.96) 0%, color-mix(in srgb, ${E} 7%, #ffffff 93%) 100%)`,
 ].join(", ");
 
 /** Highlighted (dark board-green) tiles. */
 export const statBoardBackground = [
-  "radial-gradient(90% 90% at 100% 0%, rgba(241,214,138,0.2) 0%, rgba(241,214,138,0) 60%)",
+  `radial-gradient(90% 90% at 100% 0%, ${goldGlow(20)} 0%, ${goldGlow(0)} 60%)`,
   outfieldStripesOnDark,
-  "linear-gradient(160deg, #1a4638 0%, #0F2E25 60%, #0A1F1A 100%)",
+  `linear-gradient(160deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 60%, ${LIVE_BOARD.greenDeep} 100%)`,
 ].join(", ");
 
 /**
@@ -51,7 +53,7 @@ export const statBoardBackground = [
  * gradient after these.
  */
 export const scoreHeaderOverlay = [
-  "radial-gradient(80% 130% at 100% 0%, rgba(241,214,138,0.24) 0%, rgba(241,214,138,0) 60%)",
+  `radial-gradient(80% 130% at 100% 0%, ${goldGlow(24)} 0%, ${goldGlow(0)} 60%)`,
   "radial-gradient(70% 130% at 0% 100%, rgba(181,56,43,0.22) 0%, rgba(181,56,43,0) 60%)",
   outfieldStripesOnDark,
 ].join(", ");

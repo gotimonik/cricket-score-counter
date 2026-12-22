@@ -231,7 +231,7 @@ const StreamControlsDialog: React.FC<Props> = ({
           <Section title={t("Theme")}>
             <StreamThemePicker value={theme} onChange={onTheme} />
             <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
-              {t("Changes the score bar, cards and animations right away, on your stream and in TV view.")}
+              {t("Changes the score bar, cards and animations right away, on your stream, in TV view and on the live score page.")}
             </Typography>
           </Section>
         )}

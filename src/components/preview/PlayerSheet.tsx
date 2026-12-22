@@ -7,6 +7,7 @@ import PlayerAvatar from "../player/PlayerAvatar";
 import { PlayerStatsService, type PlayerCareerResponse, type PlayerPreview } from "../../services/PlayerStatsService";
 import { fieldingText, formatOvers, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
 import { BOARD } from "../../utils/brand";
+import { LIVE_BOARD } from "../../utils/brand";
 
 export interface PlayerSheetTarget {
   name: string;
@@ -29,7 +30,7 @@ const n = (v: number | null | undefined, d = 1) => (v === null || v === undefine
 
 const Tile: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
   <Box sx={{ p: 1, borderRadius: 2, background: "#f3f6f8", textAlign: "center", minWidth: 0 }}>
-    <Typography sx={{ fontWeight: 900, fontSize: 17, color: "#0F2E25", lineHeight: 1.2 }}>{value}</Typography>
+    <Typography sx={{ fontWeight: 900, fontSize: 17, color: LIVE_BOARD.green, lineHeight: 1.2 }}>{value}</Typography>
     <Typography sx={{ fontWeight: 800, fontSize: 10.5, color: "#5b6976", textTransform: "uppercase", letterSpacing: 0.3 }}>{label}</Typography>
   </Box>
 );
@@ -86,7 +87,7 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" fullScreen={fullScreen} PaperProps={{ sx: { borderRadius: fullScreen ? 0 : 4, overflow: "hidden" } }}>
-      <Box sx={{ position: "relative", px: 2, pt: 2.5, pb: 2, color: "#fff", background: "linear-gradient(135deg, #1a4638 0%, #0F2E25 60%, #0A1F1A 100%)", textAlign: "center" }}>
+      <Box sx={{ position: "relative", px: 2, pt: 2.5, pb: 2, color: "#fff", background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 60%, ${LIVE_BOARD.greenDeep} 100%)`, textAlign: "center" }}>
         <IconButton aria-label={t("Close")} onClick={onClose} sx={{ position: "absolute", right: 8, top: 8, color: "rgba(255,255,255,0.8)" }}>
           <CloseRounded />
         </IconButton>
@@ -144,7 +145,7 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
                     <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                       {t("vs {{team}}", { team: m.opponent })}
                     </Typography>
-                    <Typography sx={{ fontSize: 14, fontWeight: 900, color: "#0F2E25", flex: "none" }}>
+                    <Typography sx={{ fontSize: 14, fontWeight: 900, color: LIVE_BOARD.green, flex: "none" }}>
                       {m.batting!.runs}
                       {m.batting!.out ? "" : "*"} <Box component="span" sx={{ fontWeight: 600, color: "#7a8794" }}>({m.batting!.balls})</Box>
                     </Typography>
@@ -160,7 +161,7 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
                     <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                       {t("vs {{team}}", { team: m.opponent })}
                     </Typography>
-                    <Typography sx={{ fontSize: 14, fontWeight: 900, color: "#0F2E25", flex: "none" }}>
+                    <Typography sx={{ fontSize: 14, fontWeight: 900, color: LIVE_BOARD.green, flex: "none" }}>
                       {m.bowling!.wickets}/{m.bowling!.runs}{" "}
                       <Box component="span" sx={{ fontWeight: 600, color: "#7a8794" }}>({formatOvers(m.bowling!.balls)} ov)</Box>
                     </Typography>

@@ -10,6 +10,7 @@ import {
   type ShotZone,
   type WagonShot,
 } from "../../utils/matchStats";
+import { LIVE_BOARD } from "../../utils/brand";
 
 /** A point on the ground (svg units) at `deg` from straight, as the shots are drawn. */
 const groundPoint = (deg: number, r: number) => {
@@ -90,9 +91,9 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
             data-ga-click={`wagon_filter_${f.key}`}
             sx={{
               fontWeight: 800,
-              background: filter === f.key ? "#0F2E25" : "#eef2f0",
+              background: filter === f.key ? LIVE_BOARD.green : "#eef2f0",
               color: filter === f.key ? "#fff" : "#26343f",
-              "&:hover": { background: filter === f.key ? "#0F2E25" : "#e2e9e5" },
+              "&:hover": { background: filter === f.key ? LIVE_BOARD.green : "#e2e9e5" },
             }}
           />
         ))}

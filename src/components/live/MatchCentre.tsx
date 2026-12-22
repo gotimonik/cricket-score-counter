@@ -19,6 +19,7 @@ import { statCardBackground } from "../../utils/cardSurface";
 import { getBallsPerOver, type SuperOverPhase } from "../../types/cricket";
 import { superOverLabel } from "../../utils/superOverView";
 import SlideTabs from "../ui/SlideTabs";
+import { LIVE_BOARD } from "../../utils/brand";
 
 const TEAM_COLORS = ["#c79a2a", "#1f7a5c"] as const;
 const WICKET_COLOR = "#d6334a";
@@ -447,7 +448,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
           px: 1.25,
           py: 0.9,
           borderRadius: 2,
-          background: "#0F2E25",
+          background: LIVE_BOARD.green,
           color: "#fff",
         }}
       >
@@ -464,7 +465,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
             End of over {item.over} · {item.runs} run
             {item.runs === 1 ? "" : "s"}
             {item.wickets ? ` · ${item.wickets} wkt` : ""} ·{" "}
-            <Box component="span" sx={{ color: "#F1D68A" }}>
+            <Box component="span" sx={{ color: LIVE_BOARD.goldLight }}>
               {item.total}
             </Box>
           </Typography>
@@ -490,7 +491,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
         )}
         {item.chase && (
           <Typography
-            sx={{ fontSize: 12.5, fontWeight: 800, color: "#F1D68A", mt: 0.3 }}
+            sx={{ fontSize: 12.5, fontWeight: 800, color: LIVE_BOARD.goldLight, mt: 0.3 }}
           >
             {item.chase}
           </Typography>
@@ -990,9 +991,9 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
                     sx={{
                       fontWeight: 800,
                       maxWidth: "100%",
-                      background: on ? "#0F2E25" : g.key.startsWith("s") ? "#fbf3dc" : "#eef2f0",
+                      background: on ? LIVE_BOARD.green : g.key.startsWith("s") ? "#fbf3dc" : "#eef2f0",
                       color: on ? "#fff" : "#26343f",
-                      "&:hover": { background: on ? "#0F2E25" : "#e2e9e5" },
+                      "&:hover": { background: on ? LIVE_BOARD.green : "#e2e9e5" },
                     }}
                   />
                 );
@@ -1067,12 +1068,12 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
                     fontWeight: 800,
                     maxWidth: "100%",
                     background: on
-                      ? "#0F2E25"
+                      ? LIVE_BOARD.green
                       : inn.key.startsWith("s")
                         ? "#fbf3dc"
                         : "#eef2f0",
                     color: on ? "#fff" : "#26343f",
-                    "&:hover": { background: on ? "#0F2E25" : "#e2e9e5" },
+                    "&:hover": { background: on ? LIVE_BOARD.green : "#e2e9e5" },
                   }}
                 />
               );
@@ -1093,8 +1094,8 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
                 fontWeight: 800,
                 ...(highlightsOnly
                   ? {
-                      background: "#D9B45A",
-                      color: "#0F2E25",
+                      background: LIVE_BOARD.gold,
+                      color: LIVE_BOARD.onGold,
                       "&:hover": { background: "#c79a2a" },
                     }
                   : {}),
@@ -1155,10 +1156,10 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
                 data-ga-click={`match_graph_${g.key}`}
                 sx={{
                   fontWeight: 800,
-                  background: activeGraph === g.key ? "#0F2E25" : "#eef2f0",
+                  background: activeGraph === g.key ? LIVE_BOARD.green : "#eef2f0",
                   color: activeGraph === g.key ? "#fff" : "#26343f",
                   "&:hover": {
-                    background: activeGraph === g.key ? "#0F2E25" : "#e2e9e5",
+                    background: activeGraph === g.key ? LIVE_BOARD.green : "#e2e9e5",
                   },
                 }}
               />

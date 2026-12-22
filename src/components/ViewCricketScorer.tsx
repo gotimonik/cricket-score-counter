@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Snackbar, Tab, Typography } from "@mui/material";
 import {
   EmojiEventsRounded,
@@ -12,7 +12,8 @@ import {
   WifiOffRounded,
 } from "@mui/icons-material";
 import { API_ROOT_URL } from "../services/AuthService";
-import { BOARD } from "../utils/brand";
+import { LIVE_BOARD } from "../utils/brand";
+import { matchThemeVars } from "../utils/matchTheme";
 
 import LoadingOverlay from "./LoadingOverlay";
 import BackToListButton from "./BackToListButton";
@@ -73,9 +74,9 @@ const ScorecardHeading: React.FC<{ children: React.ReactNode; gold?: boolean }> 
       fontSize: "calc(12.5px * var(--app-font-scale, 1))",
       letterSpacing: 0.5,
       textTransform: "uppercase",
-      color: gold ? BOARD.green : "#fff",
+      color: gold ? LIVE_BOARD.onGold : "#fff",
       background: gold
-        ? `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`
+        ? `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`
         : "rgba(255,255,255,0.14)",
     }}
   >
@@ -157,6 +158,20 @@ const ViewCricketScorer: React.FC = () => {
   // under way), the regulation match, and every super over.
   const phaseView = useMemo(() => splitSuperOvers(rawScoreState), [rawScoreState]);
   const scoreState = phaseView.current;
+  // The page wears the theme the scorer picked in "Show on stream", like the
+  // stream and TV view. Kept while the scorer is offline (the saved score has
+  // no theme). On <body>, so dialogs opened from here match too.
+  const [matchTheme, setMatchTheme] = useState("");
+  useEffect(() => {
+    if (rawScoreState.overlayTheme) setMatchTheme(rawScoreState.overlayTheme);
+  }, [rawScoreState.overlayTheme]);
+  useLayoutEffect(() => {
+    const vars = matchThemeVars(matchTheme);
+    if (!vars) return undefined;
+    const body = document.body.style;
+    Object.entries(vars).forEach(([key, value]) => body.setProperty(key, value));
+    return () => Object.keys(vars).forEach((key) => body.removeProperty(key));
+  }, [matchTheme]);
 
   const { gameId: rawGameId } = useParams();
   const navigate = useNavigate();
@@ -935,8 +950,8 @@ const ViewCricketScorer: React.FC = () => {
               fontSize: "calc(12px * var(--app-font-scale, 1))",
               letterSpacing: 0.6,
               textTransform: "uppercase",
-              color: BOARD.green,
-              background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+              color: LIVE_BOARD.onGold,
+              background: `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`,
               boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
             }}
           >
@@ -1013,11 +1028,11 @@ const ViewCricketScorer: React.FC = () => {
                   textTransform: "none",
                   fontWeight: 900,
                   fontSize: "calc(14px * var(--app-font-scale, 1))",
-                  color: `${BOARD.goldLight} !important`,
-                  background: `linear-gradient(135deg, #1f5443 0%, ${BOARD.green} 100%)`,
-                  border: `1px solid ${BOARD.gold}`,
+                  color: `${LIVE_BOARD.goldLight} !important`,
+                  background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)`,
+                  border: `1px solid ${LIVE_BOARD.gold}`,
                   boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
-                  "&:hover": { background: `linear-gradient(135deg, #24604d 0%, ${BOARD.green} 100%)` },
+                  "&:hover": { background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)` },
                 }}
               >
                 {t("Watch in TV view")}

@@ -483,7 +483,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         );
         const snap = match.snapshot as ScoreState | null;
         if (snap && Array.isArray(snap.teams) && !liveReceivedRef.current)
-          setState(snap);
+          // The saved score has no theme: keep the one the scorer picked.
+          setState((prev) => ({ ...snap, overlayTheme: snap.overlayTheme ?? prev?.overlayTheme }));
       } catch {
         // offline: live socket / cached score still apply
       }

@@ -21,6 +21,11 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // RootEncoder (Go live from the phone) only.
+        maven {
+            url 'https://jitpack.io'
+            content { includeGroupByRegex "com\\.github\\.pedroSG94.*" }
+        }
     }
     configurations.configureEach {
         resolutionStrategy {

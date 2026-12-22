@@ -64,7 +64,7 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
-              {t("Last updated: December 17, 2026.")}
+              {t("Last updated: December 22, 2026.")}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Information Collection")}
@@ -140,6 +140,14 @@ const PrivacyPolicy: React.FC = () => {
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
                 "Profile photos, team logos and tournament logos you upload are resized on your device before they are sent. They are stored by our image storage provider (Vercel Blob) and served from a public web address, so anyone with that address can open the image. Do not upload images you do not have the right to share.",
+              )}
+            </Typography>
+            <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+              {t("Live Streaming From the App")}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "If you choose to go live from the Android app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

@@ -71,7 +71,7 @@ import type {
   TournamentScorerSetup,
 } from "../types/tournament";
 import StreamControlsDialog from "./StreamControlsDialog";
-import type { OverlayNextMatch, OverlaySceneKind } from "../utils/streamOverlay";
+import type { OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 const defaultTeams = ["", ""];
 const defaultState = {
@@ -2748,12 +2748,7 @@ const CricketScorer: React.FC = () => {
     setShareUrl(`${shareBaseUrl}/join-game/${gameId}`);
     setShareModalOpen(true);
   };
-  const sendOverlayScene = (scene: {
-    kind: OverlaySceneKind;
-    seconds: number;
-    next?: OverlayNextMatch;
-    player?: { name: string; team: string };
-  }) => {
+  const sendOverlayScene = (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => {
     if (!gameId) return;
     webSocketService.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId, ...scene });
   };

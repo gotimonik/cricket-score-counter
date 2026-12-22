@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import {
   CheckRounded,
+  VideocamRounded,
   CloseRounded,
   ContentCopyRounded,
   DownloadRounded,
@@ -32,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
 import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
+import { canGoLiveFromPhone, openGoLive } from "../../utils/liveStream";
 import { AuthService } from "../../services/AuthService";
 
 export interface ShareSheetProps {
@@ -228,6 +230,15 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
       window.clearTimeout(timer);
     };
   }, [open, overlayEnabled, loadOverlayLink]);
+
+  const goLive = async () => {
+    if (!streamOverlayUrl) return;
+    try {
+      await openGoLive(streamOverlayUrl);
+    } catch {
+      setMessage(t("Couldn't open the camera screen. Please try again."));
+    }
+  };
 
   const copyOverlay = async () => {
     if (!streamOverlayUrl) return;
@@ -497,6 +508,24 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                     </Button>
                   </Box>
                 )}
+              </Box>
+            )}
+            {streamOverlayUrl && canGoLiveFromPhone() && (
+              <Box sx={{ mt: 1.25 }}>
+                <Button
+                  data-ga-click="stream_go_live_phone"
+                  onClick={goLive}
+                  variant="contained"
+                  disableElevation
+                  fullWidth
+                  startIcon={<VideocamRounded />}
+                  sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none", background: "#d32f2f", color: "#fff", "&:hover": { background: "#b71c1c" } }}
+                >
+                  {t("Go live from this phone")}
+                </Button>
+                <Typography sx={{ mt: 0.75, fontWeight: 600, fontSize: 12.5, color: "#6b7785 !important" }}>
+                  {t("Films the match with the score on the video and streams it to your YouTube channel. Score on another phone.")}
+                </Typography>
               </Box>
             )}
             {streamOverlayUrl && (

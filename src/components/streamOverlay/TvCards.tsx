@@ -4,6 +4,7 @@ import { extractInnings, getPlayerPerformance, normalizeName, type SnapshotLike 
 import type { OverlayPlayerPreview } from "./PlayerCard";
 import type { Squad } from "./MomentView";
 import CardHeader from "./CardHeader";
+import Fit from "./Fit";
 
 /**
  * Extra cards for the TV view (/tv/:code): both squads together, one team's
@@ -17,7 +18,6 @@ type Colors = { ink: string; sub: string; strip: string; line: string; accent: s
 const GOLD = "#D9B45A";
 const GOLD_INK = "#F1D68A";
 const GOLD_BAR = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
-const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
 
 /**
  * Everyone in each team: the scorer's roster (else the tournament squad)
@@ -102,9 +102,9 @@ export const SquadsCard: React.FC<{ state: ScoreState; squads: Squad[]; stacked:
       <div style={{ display: "flex", flexDirection: stacked ? "column" : "row", gap: stacked ? 18 : 30, padding: `12px ${pad}px 16px` }}>
         {lists.map(({ team, players }) => (
           <div key={team} style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...cell, height: 44, lineHeight: "44px", fontSize: stacked ? 26 : 24, fontWeight: 900, color: GOLD_INK, textTransform: "uppercase", borderBottom: `2px solid ${GOLD}` }}>
+            <Fit as="div" style={{ height: 44, lineHeight: "44px", fontSize: stacked ? 26 : 24, fontWeight: 900, color: GOLD_INK, textTransform: "uppercase", borderBottom: `2px solid ${GOLD}` }}>
               {team}
-            </div>
+            </Fit>
             {Array.from({ length: rows || players.length }, (_, i) => {
               const name = players[i];
               const f = name ? figuresFor(state, team, name) : null;
@@ -125,11 +125,11 @@ export const SquadsCard: React.FC<{ state: ScoreState; squads: Squad[]; stacked:
                 >
                   <span style={{ width: 28, flex: "none", color: sub, fontSize: 14, fontWeight: 800, textAlign: "right" }}>{name ? i + 1 : ""}</span>
                   {f?.atCrease && creaseDot}
-                  <span style={{ ...cell, flex: 1 }}>{name ?? ""}</span>
+                  <Fit style={{ flex: 1 }}>{name ?? ""}</Fit>
                   {f && (f.bat || f.bowl) && (
-                    <span style={{ ...cell, flex: "none", maxWidth: "45%", fontSize: stacked ? 19 : 16, fontWeight: 800, color: f.atCrease ? GOLD_INK : sub }}>
+                    <Fit style={{ flex: "none", maxWidth: "45%", fontSize: stacked ? 19 : 16, fontWeight: 800, color: f.atCrease ? GOLD_INK : sub }}>
                       {[f.bat, f.bowl].filter(Boolean).join(" · ")}
-                    </span>
+                    </Fit>
                   )}
                 </div>
               );
@@ -160,7 +160,7 @@ export const TeamSquadCard: React.FC<{ state: ScoreState; squads: Squad[]; team:
       {header(`${team} · Squad`, opponent ? `v ${opponent}` : "", colors, pad)}
       <div style={{ padding: `8px ${pad}px 14px` }}>
         <div style={{ display: "flex", height: 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
-          <span style={{ ...cell, flex: 1 }}>Player</span>
+          <Fit style={{ flex: 1 }}>Player</Fit>
           <span style={{ width: widths[0], textAlign: "right" }}>Batting</span>
           <span style={{ width: widths[1], textAlign: "right" }}>Bowling</span>
         </div>
@@ -185,9 +185,9 @@ export const TeamSquadCard: React.FC<{ state: ScoreState; squads: Squad[]; team:
             >
               <span style={{ width: 32, flex: "none", color: sub, fontSize: 15, fontWeight: 800 }}>{i + 1}</span>
               {f.atCrease && creaseDot}
-              <span style={{ ...cell, flex: 1 }}>{name}</span>
-              <span style={{ ...cell, width: widths[0], textAlign: "right", color: f.atCrease ? GOLD_INK : f.dnb ? sub : ink }}>{f.bat || "–"}</span>
-              <span style={{ ...cell, width: widths[1], textAlign: "right", color: f.bowl ? ink : sub }}>{f.bowl || "–"}</span>
+              <Fit style={{ flex: 1 }}>{name}</Fit>
+              <Fit style={{ width: widths[0], textAlign: "right", color: f.atCrease ? GOLD_INK : f.dnb ? sub : ink }}>{f.bat || "–"}</Fit>
+              <Fit style={{ width: widths[1], textAlign: "right", color: f.bowl ? ink : sub }}>{f.bowl || "–"}</Fit>
             </div>
           );
         })}
@@ -272,8 +272,8 @@ export const CompareCard: React.FC<{
           </div>
         </div>
         <div style={{ minWidth: 0, textAlign: align }}>
-          <div style={{ ...cell, fontSize: stacked ? 24 : 32, fontWeight: 900, color: ink, textTransform: "uppercase", lineHeight: 1.05 }}>{p.name}</div>
-          <div style={{ ...cell, fontSize: stacked ? 15 : 18, fontWeight: 800, color: GOLD }}>{p.team}</div>
+          <Fit as="div" lines={2} style={{ fontSize: stacked ? 24 : 32, fontWeight: 900, color: ink, textTransform: "uppercase", lineHeight: 1.05 }}>{p.name}</Fit>
+          <Fit as="div" style={{ fontSize: stacked ? 15 : 18, fontWeight: 800, color: GOLD }}>{p.team}</Fit>
         </div>
       </div>
     );
@@ -308,9 +308,9 @@ export const CompareCard: React.FC<{
           return (
             <div key={r.label} style={{ display: "flex", alignItems: "center", height: stacked ? 36 : 40, borderTop: `1px solid ${line}`, fontSize: stacked ? 19 : 22 }}>
               {value(r.a, aWins, "left")}
-              <span style={{ ...cell, flex: "none", width: stacked ? 160 : 220, textAlign: "center", fontSize: stacked ? 14 : 16, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: sub }}>
+              <Fit style={{ flex: "none", width: stacked ? 160 : 220, textAlign: "center", fontSize: stacked ? 14 : 16, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: sub }}>
                 {r.label}
-              </span>
+              </Fit>
               {value(r.b, bWins, "right")}
             </div>
           );

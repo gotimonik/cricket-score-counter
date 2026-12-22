@@ -126,7 +126,7 @@ const InningsSnapshot: React.FC<InningsSnapshotProps> = ({
               {tile.value}
             </Typography>
             {tile.hint && (
-              <Typography sx={{ mt: 0.2, fontWeight: 700, fontSize: "calc(11px * var(--app-font-scale, 1))", color: "rgba(255,255,255,0.65)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ mt: 0.2, fontWeight: 700, fontSize: "calc(11px * var(--app-font-scale, 1))", color: "rgba(255,255,255,0.65)", whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {tile.hint}
               </Typography>
             )}

@@ -439,8 +439,10 @@ export default function AppBar({
           sx={{
             display: { xs: "none", sm: "inline" },
             minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
+            lineHeight: 1.1,
+            textAlign: "left",
+            whiteSpace: "normal",
+            overflowWrap: "break-word",
           }}
         >
           {userName}
@@ -520,9 +522,8 @@ export default function AppBar({
               sx={{
                 fontWeight: 900,
                 fontSize: "calc(15px * var(--app-font-scale, 1))",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                whiteSpace: "normal",
+                overflowWrap: "break-word",
               }}
             >
               {userName}
@@ -533,9 +534,8 @@ export default function AppBar({
                   fontWeight: 600,
                   fontSize: "calc(12px * var(--app-font-scale, 1))",
                   color: "rgba(237,233,220,0.7)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
+                  whiteSpace: "normal",
+                  overflowWrap: "break-word",
                 }}
               >
                 {authUser.email}
@@ -835,8 +835,8 @@ export default function AppBar({
                     sm: "calc(12px * var(--app-font-scale, 1))",
                   },
                   textShadow: "0 1px 2px rgba(0,0,0,0.22)",
-                  textOverflow: "ellipsis",
-                  overflow: "hidden",
+                  whiteSpace: "normal",
+                  overflowWrap: "break-word",
                 }}
               >
                 {t("Live Local Matches")}

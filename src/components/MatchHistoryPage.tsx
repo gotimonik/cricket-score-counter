@@ -437,8 +437,8 @@ const MatchHistoryPage: React.FC = () => {
                                   color: "#8a5a00",
                                 },
                                 "& .MuiChip-label": {
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
+                                  whiteSpace: "normal",
+                                  overflowWrap: "break-word",
                                 },
                               }}
                             />

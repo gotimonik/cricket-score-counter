@@ -45,7 +45,7 @@ const Row: React.FC<{ label: string; tone: "match" | "so"; innings: Array<Return
     {innings.map((inn) =>
       inn ? (
         <Box key={inn.team} sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
-          <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 14.5, color: "#1f2d3a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: 14.5, color: "#1f2d3a", whiteSpace: "normal", overflowWrap: "break-word" }}>
             {inn.team}
           </Typography>
           <Typography sx={{ fontWeight: 900, fontSize: 15.5, color: "#0F2E25" }}>{inn.text}</Typography>

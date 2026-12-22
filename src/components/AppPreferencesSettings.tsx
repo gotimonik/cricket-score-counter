@@ -618,9 +618,8 @@ const AppPreferencesSettings: React.FC<AppPreferencesSettingsProps> = ({
               color: accentText,
               fontWeight: 700,
               fontSize: "calc(13px * var(--app-font-scale, 1))",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              whiteSpace: "normal",
+              overflowWrap: "break-word",
             }}
           >
             {isDirty ? (

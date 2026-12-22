@@ -42,7 +42,7 @@ const BoundaryTracker: React.FC<{ b: Boundaries; onOpenPlayer?: (playerId?: stri
         sx={{ display: "grid", gridTemplateColumns: "22px minmax(0,1fr) auto", gap: 1, alignItems: "center", py: 0.6, borderBottom: "1px solid #edf1f4", cursor: r.playerId ? "pointer" : "default" }}
       >
         <Typography sx={{ fontWeight: 900, color: "#5b6976", fontSize: 13 }}>{i + 1}</Typography>
-        <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#1f2d3a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#1f2d3a", whiteSpace: "normal", overflowWrap: "break-word" }}>
           {r.name} <Box component="span" sx={{ color: "#7a8794", fontWeight: 600, fontSize: 12 }}>{r.teamName}</Box>
         </Typography>
         <Typography sx={{ fontWeight: 900, fontSize: 16, color: key === "sixes" ? SIX : FOUR }}>{r[key]}</Typography>
@@ -85,7 +85,7 @@ const BoundaryTracker: React.FC<{ b: Boundaries; onOpenPlayer?: (playerId?: stri
         {b.matches.map((m) => (
           <Box key={m.matchId} sx={{ py: 0.6 }}>
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
-              <Typography sx={{ fontWeight: 700, fontSize: 13.5, color: "#1f2d3a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ fontWeight: 700, fontSize: 13.5, color: "#1f2d3a", whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {m.team1} vs {m.team2}
               </Typography>
               <Typography sx={{ fontWeight: 800, fontSize: 13.5, flex: "none" }}>

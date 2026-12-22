@@ -2,6 +2,7 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import { API_ROOT_URL } from "../../services/AuthService";
 import { normalizeName, type CareerStats } from "../../utils/matchStats";
+import Fit from "./Fit";
 import type { Moment } from "./moments";
 
 /**
@@ -118,8 +119,6 @@ const Avatar: React.FC<{ name: string; career: Career | null; size: number; acce
   );
 };
 
-const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
-
 const StatBox: React.FC<{ label: string; value: string | number; colors: Colors; strong?: boolean }> = ({ label, value, colors, strong }) => (
   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", minWidth: 64 }}>
     <span style={{ fontSize: strong ? 34 : 28, fontWeight: 900, color: colors.ink, lineHeight: 1.1 }}>{value}</span>
@@ -151,7 +150,7 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
   const header = (label: string, bg: string, right?: string) => (
     <div style={{ display: "flex", alignItems: "center", gap: 16, height: 44, padding: "0 22px", background: bg, color: "#fff" }}>
       <span style={{ fontSize: 17, fontWeight: 900, letterSpacing: "0.14em", textTransform: "uppercase" }}>{label}</span>
-      {right && <span style={{ ...cell, marginLeft: "auto", fontSize: 16, fontWeight: 700, opacity: 0.9 }}>{right}</span>}
+      {right && <Fit style={{ marginLeft: "auto", fontSize: 16, fontWeight: 700, opacity: 0.9 }}>{right}</Fit>}
     </div>
   );
 
@@ -241,8 +240,8 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
               />
             </div>
             <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-              <span style={{ ...cell, fontSize: 31, fontWeight: 900, textShadow: "0 2px 0 rgba(0,0,0,0.22)" }}>{name}</span>
-              {detail && <span style={{ ...cell, fontSize: 20, fontWeight: 700, color: "rgba(255,255,255,0.95)" }}>{detail}</span>}
+              <Fit style={{ fontSize: 31, fontWeight: 900, textShadow: "0 2px 0 rgba(0,0,0,0.22)" }}>{name}</Fit>
+              {detail && <Fit style={{ fontSize: 20, fontWeight: 700, color: "rgba(255,255,255,0.95)" }}>{detail}</Fit>}
             </div>
             <span
               style={{
@@ -272,8 +271,8 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
         {header(moment.duck ? `Out · ${moment.duck}` : "Out", "linear-gradient(100deg,#7f0000,#d32f2f)", moment.team)}
         <div style={{ display: "flex", alignItems: "center", gap: 24, padding: "16px 24px" }}>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ ...cell, fontSize: 32, fontWeight: 900 }}>{b.name}</div>
-            <div style={{ ...cell, fontSize: 19, fontWeight: 700, color: colors.sub }}>{b.dismissal}</div>
+            <Fit as="div" style={{ fontSize: 32, fontWeight: 900 }}>{b.name}</Fit>
+            <Fit as="div" style={{ fontSize: 19, fontWeight: 700, color: colors.sub }}>{b.dismissal}</Fit>
           </div>
           <StatBox label="Runs" value={b.runs} colors={colors} strong />
           <StatBox label="Balls" value={b.balls} colors={colors} />
@@ -281,9 +280,9 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
           {!stacked && <StatBox label="6s" value={b.sixes} colors={colors} />}
           <StatBox label="SR" value={sr} colors={colors} />
         </div>
-        <div style={{ ...cell, padding: "0 24px", height: 38, lineHeight: "38px", background: colors.strip, fontSize: 17, fontWeight: 700, color: colors.sub }}>
+        <Fit as="div" style={{ padding: "0 24px", height: 38, lineHeight: "38px", background: colors.strip, fontSize: 17, fontWeight: 700, color: colors.sub }}>
           {`Fall of wicket ${moment.fallScore}${moment.partnership ? ` · Partnership ${moment.partnership}` : ""}`}
-        </div>
+        </Fit>
       </div>
     );
   }
@@ -319,16 +318,16 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
         <div style={{ display: "flex", alignItems: "center", gap: 22, padding: "14px 24px" }}>
           <Avatar name={moment.name} career={career} size={76} accent={colors.accent} />
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ ...cell, fontSize: 32, fontWeight: 900 }}>{moment.name}</div>
-            <div style={{ ...cell, fontSize: 18, fontWeight: 700, color: colors.sub }}>
+            <Fit as="div" style={{ fontSize: 32, fontWeight: 900 }}>{moment.name}</Fit>
+            <Fit as="div" style={{ fontSize: 18, fontWeight: 700, color: colors.sub }}>
               {careerStats ? (stacked ? `${c!.matches} matches` : `Career · ${c!.matches} matches`) : `Walks in at ${moment.teamScore}`}
-            </div>
+            </Fit>
           </div>
           {careerStats?.map((s) => <StatBox key={s.label} label={s.label} value={s.value} colors={colors} />)}
         </div>
-        <div style={{ ...cell, padding: "0 24px", height: 38, lineHeight: "38px", background: colors.strip, fontSize: 17, fontWeight: 700, color: colors.sub }}>
+        <Fit as="div" style={{ padding: "0 24px", height: 38, lineHeight: "38px", background: colors.strip, fontSize: 17, fontWeight: 700, color: colors.sub }}>
           {[careerStats ? `Walks in at ${moment.teamScore}` : "", moment.context].filter(Boolean).join(" · ") || moment.teamScore}
-        </div>
+        </Fit>
       </div>
     );
   }
@@ -344,10 +343,10 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
           <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: "0.14em", textTransform: "uppercase", color: colors.sub }}>
             {bowler.firstOver ? "Into the attack" : "Bowling"}
           </div>
-          <div style={{ ...cell, fontSize: 28, fontWeight: 900 }}>{bowler.name}</div>
-          <div style={{ ...cell, fontSize: 17, fontWeight: 700, color: colors.sub }}>
+          <Fit as="div" style={{ fontSize: 28, fontWeight: 900 }}>{bowler.name}</Fit>
+          <Fit as="div" style={{ fontSize: 17, fontWeight: 700, color: colors.sub }}>
             {bowler.firstOver ? "First over" : `This match ${bowler.figures} · Econ ${bowler.economy}`}
-          </div>
+          </Fit>
         </div>
         {careerStats?.slice(0, stacked ? 3 : 4).map((s) => <StatBox key={s.label} label={s.label} value={s.value} colors={colors} />)}
       </div>

@@ -126,7 +126,7 @@ const CricketGlossary: React.FC = () => {
           fullWidth
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search terms, e.g. googly, bye, powerplay"
+          placeholder="Search terms, e.g. googly"
           inputProps={{ "aria-label": "Search cricket glossary" }}
           InputProps={{
             startAdornment: (

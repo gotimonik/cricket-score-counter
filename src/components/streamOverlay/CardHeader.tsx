@@ -1,6 +1,5 @@
 import type React from "react";
-
-const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+import Fit from "./Fit";
 
 /**
  * Title bar of every broadcast card: the title on a gold tab with a slanted
@@ -14,9 +13,8 @@ const CardHeader: React.FC<{ title: string; right?: string; background: string; 
   height = 50,
 }) => (
   <div style={{ display: "flex", alignItems: "stretch", gap: 16, height, background, color: "#fff" }}>
-    <span
+    <Fit
       style={{
-        ...cell,
         flex: "0 1 auto",
         maxWidth: "72%",
         boxSizing: "border-box",
@@ -32,11 +30,11 @@ const CardHeader: React.FC<{ title: string; right?: string; background: string; 
       }}
     >
       {title}
-    </span>
+    </Fit>
     {right && (
-      <span style={{ ...cell, flex: 1, paddingRight: pad, lineHeight: `${height}px`, textAlign: "right", fontSize: 17, fontWeight: 800, opacity: 0.92 }}>
+      <Fit style={{ flex: 1, paddingRight: pad, lineHeight: `${height}px`, textAlign: "right", fontSize: 17, fontWeight: 800, opacity: 0.92 }}>
         {right}
-      </span>
+      </Fit>
     )}
   </div>
 );

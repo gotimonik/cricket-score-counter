@@ -355,10 +355,7 @@ const PromoBannerCard: React.FC = () => {
                   lineHeight: 1.5,
                   mt: 0.9,
                   textShadow: "0 1px 2px rgba(0,0,0,0.35)",
-                  display: "-webkit-box",
-                  WebkitLineClamp: 3,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
+                  overflowWrap: "break-word",
                 }}
               >
                 {banner.description}

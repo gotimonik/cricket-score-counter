@@ -386,7 +386,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
           }}
         >
           <Typography
-            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "all" }}
+            sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", whiteSpace: "normal", overflowWrap: "break-word", userSelect: "all" }}
           >
             {finalUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/key=[^&]*/, "key=••••••")}
           </Typography>

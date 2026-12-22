@@ -50,7 +50,7 @@ export default function VenueMapCard({ location, mapUrl, bare }: Props) {
             <Typography sx={{ fontSize: 11, fontWeight: 850, letterSpacing: 0.6, textTransform: "uppercase", color: "#6b7a74" }}>
               Venue
             </Typography>
-            <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: 15.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: 15.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
               {location || "On Google Maps"}
             </Typography>
           </Box>

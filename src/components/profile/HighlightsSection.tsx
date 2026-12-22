@@ -32,7 +32,7 @@ const RankRow: React.FC<{ rank: number; main: React.ReactNode; sub: string; side
     </Box>
     <Box sx={{ flex: 1, minWidth: 0 }}>
       <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15.5, lineHeight: 1.2 }}>{main}</Typography>
-      <Typography sx={{ color: muted, fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</Typography>
+      <Typography sx={{ color: muted, fontSize: 12.5, fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>{sub}</Typography>
     </Box>
     {side}
   </Stack>

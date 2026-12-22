@@ -53,7 +53,7 @@ const MvpPanel: React.FC<{ rows: MvpRow[]; decided: boolean }> = ({ rows, decide
           <Typography sx={{ color: "#F1D68A", fontWeight: 900, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.6 }}>
             {decided ? t("Player of the Match") : t("MVP so far")}
           </Typography>
-          <Typography sx={{ fontWeight: 900, fontSize: 17, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ fontWeight: 900, fontSize: 17, lineHeight: 1.2, whiteSpace: "normal", overflowWrap: "break-word" }}>
             {top.name}
           </Typography>
           <Typography sx={{ fontWeight: 600, fontSize: 12.5, opacity: 0.85 }}>
@@ -71,7 +71,7 @@ const MvpPanel: React.FC<{ rows: MvpRow[]; decided: boolean }> = ({ rows, decide
           <Box key={`${r.team}-${r.name}`} sx={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) auto", gap: 1, alignItems: "center", py: 0.8, borderBottom: "1px solid #edf1f4" }}>
             <Typography sx={{ fontWeight: 900, color: "#5b6976", fontSize: 13 }}>{i + 2}</Typography>
             <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 800, color: "#1f2d3a", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ fontWeight: 800, color: "#1f2d3a", fontSize: 14, whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {r.name}{" "}
                 <Box component="span" sx={{ fontWeight: 600, color: "#7a8794", fontSize: 12 }}>
                   {r.team} · {r.summary}

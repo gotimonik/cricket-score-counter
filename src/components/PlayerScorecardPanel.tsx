@@ -566,9 +566,8 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                     },
                     fontWeight: 900,
                     lineHeight: 1.1,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                   title={card.value}
                 >
@@ -580,9 +579,8 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
                     color: "color-mix(in srgb, var(--app-accent-text, #185a9d) 78%, #202124 22%)",
                     fontSize: "calc(10px * var(--app-font-scale, 1))",
                     fontWeight: 700,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                   title={card.helper}
                 >

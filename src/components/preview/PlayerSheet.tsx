@@ -141,7 +141,7 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
                 <SubTitle>{t("Last {{n}} innings", { n: innings.length })}</SubTitle>
                 {innings.map((m) => (
                   <Box key={`bat-${m.matchId}`} sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.6, borderBottom: "1px solid #edf1f4" }}>
-                    <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                       {t("vs {{team}}", { team: m.opponent })}
                     </Typography>
                     <Typography sx={{ fontSize: 14, fontWeight: 900, color: "#0F2E25", flex: "none" }}>
@@ -157,7 +157,7 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
                 <SubTitle>{t("Last {{n}} spells", { n: spells.length })}</SubTitle>
                 {spells.map((m) => (
                   <Box key={`bowl-${m.matchId}`} sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.6, borderBottom: "1px solid #edf1f4" }}>
-                    <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <Typography sx={{ fontSize: 13.5, color: "#40505e", fontWeight: 600, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                       {t("vs {{team}}", { team: m.opponent })}
                     </Typography>
                     <Typography sx={{ fontSize: 14, fontWeight: 900, color: "#0F2E25", flex: "none" }}>

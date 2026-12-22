@@ -1700,9 +1700,8 @@ const TournamentDetail: React.FC = () => {
                       sx={{
                         color: "#0F2E25",
                         fontWeight: 900,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        whiteSpace: "normal",
+                        overflowWrap: "break-word",
                       }}
                     >
                       {row.teamName}
@@ -2945,8 +2944,8 @@ const TournamentDetail: React.FC = () => {
                                         <Typography
                                           sx={{
                                             fontWeight: 850,
-                                            overflow: "hidden",
-                                            textOverflow: "ellipsis",
+                                            whiteSpace: "normal",
+                                            overflowWrap: "break-word",
                                           }}
                                         >
                                           {team.name} ({team.players.length}{" "}
@@ -3388,7 +3387,7 @@ const TournamentDetail: React.FC = () => {
                               ))}
                             </Stack>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>
                                 {fixture.team1.name} <Box component="span" sx={{ color: "#8d9b95", fontWeight: 700 }}>vs</Box> {fixture.team2.name}
                               </Typography>
                               <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: live ? "#c0352c" : "#6b7a74" }}>
@@ -4293,9 +4292,8 @@ const TournamentDetail: React.FC = () => {
                                         sx={{
                                           color: "#0F2E25",
                                           fontWeight: 900,
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap",
+                                          whiteSpace: "normal",
+                                          overflowWrap: "break-word",
                                         }}
                                         title={team.name}
                                       >

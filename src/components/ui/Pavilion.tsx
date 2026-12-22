@@ -181,11 +181,11 @@ export const GlassChip: React.FC<{ icon?: React.ReactNode; children: React.React
       alignItems: "center",
       gap: 0.6,
       px: 1.2,
-      height: { xs: 26, sm: 28 },
-      borderRadius: 99,
+      minHeight: { xs: 26, sm: 28 },
+      borderRadius: "14px",
       fontWeight: 800,
       fontSize: { xs: "calc(12px * var(--app-font-scale, 1))", sm: "calc(13px * var(--app-font-scale, 1))" },
-      whiteSpace: "nowrap",
+      overflowWrap: "break-word",
       maxWidth: "100%",
       "& svg": { fontSize: 16 },
       ...(tone === "gold"
@@ -332,9 +332,8 @@ export const PavilionHero: React.FC<{
                 fontSize: { xs: "calc(20px * var(--app-font-scale, 1))", sm: "calc(26px * var(--app-font-scale, 1))" },
                 color: s.live ? "#ff8a7a" : BOARD.goldLight,
                 textShadow: s.live ? "0 0 12px rgba(255,90,70,0.5)" : "0 0 12px rgba(241,214,138,0.35)",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                whiteSpace: "normal",
+                overflowWrap: "break-word",
               }}
             >
               {s.value}
@@ -447,7 +446,7 @@ export const PavilionListRow: React.FC<{
   >
     <Box sx={{ flex: "none" }}>{avatar}</Box>
     <Box sx={{ minWidth: 0, flex: 1 }}>
-      <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: { xs: 15, sm: 16 }, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: { xs: 15, sm: 16 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
         {title}
       </Typography>
       {meta && <Box sx={{ mt: 0.4 }}>{meta}</Box>}

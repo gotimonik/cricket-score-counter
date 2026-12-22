@@ -204,9 +204,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                     textTransform: "uppercase",
                     fontSize: { xs: "calc(12px * var(--app-font-scale, 1))", sm: "calc(13px * var(--app-font-scale, 1))" },
                     lineHeight: 1.2,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    whiteSpace: "normal",
+                    overflowWrap: "break-word",
                   }}
                 >
                   {teamName}
@@ -337,9 +336,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                               fontWeight: onStrike ? 900 : 700,
                               color: "var(--app-accent-text, #185a9d)",
                               fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
+                              whiteSpace: "normal",
+                              overflowWrap: "break-word",
                             }}
                           >
                             {b.name}
@@ -387,9 +385,8 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                           fontWeight: 800,
                           color: "var(--app-accent-text, #185a9d)",
                           fontSize: { xs: "calc(14px * var(--app-font-scale, 1))", sm: "calc(15px * var(--app-font-scale, 1))" },
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          whiteSpace: "normal",
+                          overflowWrap: "break-word",
                         }}
                       >
                         {currentBowler.name}
@@ -453,7 +450,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
                   ].map((b, i) => (
                     <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0, justifyContent: b.align }}>
                       <Box sx={{ width: 7, height: 7, borderRadius: "50%", background: b.color, flex: "none" }} />
-                      <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Box component="span" sx={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                         {b.name}
                       </Box>
                       <Box component="span" sx={{ flex: "none", color: "#0c3558", fontWeight: 900 }}>

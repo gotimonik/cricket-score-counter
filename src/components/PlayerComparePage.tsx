@@ -193,8 +193,8 @@ const PlayerComparePage: React.FC = () => {
           <Box sx={{ display: "flex", justifyContent: "center", mb: 0.75 }}>
             <PlayerAvatar name={c.player.name} avatarUrl={c.player.avatarUrl} size={64} ring />
           </Box>
-          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.player.name}</Typography>
-          <Typography sx={{ fontWeight: 600, color: muted, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17, whiteSpace: "normal", overflowWrap: "break-word" }}>{c.player.name}</Typography>
+          <Typography sx={{ fontWeight: 600, color: muted, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
             {[c.player.role, c.player.city].filter(Boolean).join(" · ") || `@${c.player.username}`}
           </Typography>
         </Box>

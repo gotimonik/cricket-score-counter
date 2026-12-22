@@ -31,18 +31,17 @@ const glassChipSx = {
   alignItems: "center",
   gap: 0.5,
   px: 1.1,
-  height: { xs: 24, sm: 26 },
-  borderRadius: 99,
+  minHeight: { xs: 24, sm: 26 },
+  borderRadius: "13px",
   fontWeight: 800,
   fontSize: { xs: "calc(11.5px * var(--app-font-scale, 1))", sm: "calc(12.5px * var(--app-font-scale, 1))" },
   color: "rgba(255,255,255,0.92)",
   background: "rgba(255,255,255,0.07)",
   border: "1px solid rgba(241,214,138,0.22)",
   backdropFilter: "blur(4px)",
-  whiteSpace: "nowrap",
   maxWidth: "100%",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
+  whiteSpace: "normal",
+  overflowWrap: "break-word",
   textTransform: "capitalize",
 } as const;
 
@@ -86,9 +85,8 @@ const HeroStat: React.FC<{ label: string; value: React.ReactNode; live?: boolean
         fontSize: { xs: "calc(20px * var(--app-font-scale, 1))", sm: "calc(26px * var(--app-font-scale, 1))" },
         color: live ? "#ff8a7a" : BOARD.goldLight,
         textShadow: live ? "0 0 12px rgba(255,90,70,0.5)" : "0 0 12px rgba(241,214,138,0.35)",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
+        whiteSpace: "normal",
+        overflowWrap: "break-word",
       }}
     >
       {value}
@@ -249,7 +247,7 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
           </Typography>
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.6, minWidth: 0, color: "rgba(255,255,255,0.82)" }}>
             <PlaceRounded sx={{ fontSize: 16, flex: "none", color: BOARD.gold }} />
-            <Typography sx={{ fontWeight: 700, fontSize: { xs: 13, sm: 15 }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <Typography sx={{ fontWeight: 700, fontSize: { xs: 13, sm: 15 }, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
               {/* Location opens Google Maps (the organizer's pin, or a search). */}
               <Box
                 component="a"

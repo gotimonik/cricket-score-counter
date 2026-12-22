@@ -274,8 +274,8 @@ const LeaderboardsPage: React.FC = () => {
                       </Box>
                       <PlayerAvatar name={r.team} size={40} />
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.team}</Typography>
-                        <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.detail}</Typography>
+                        <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>{r.team}</Typography>
+                        <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>{r.detail}</Typography>
                       </Box>
                       <Box sx={{ textAlign: "right" }}>
                         <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 20, lineHeight: 1.1 }}>{r.display}</Typography>
@@ -339,10 +339,10 @@ const LeaderboardsPage: React.FC = () => {
                     </Box>
                     <PlayerAvatar name={r.player.name} avatarUrl={r.player.avatarUrl} size={40} />
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>
                         {r.player.name}
                       </Typography>
-                      <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
                         {[r.player.city, `${r.matches} ${r.matches === 1 ? "match" : "matches"}`, r.detail].filter(Boolean).join(" · ")}
                       </Typography>
                     </Box>

@@ -900,7 +900,7 @@ const ViewCricketScorer: React.FC = () => {
           >
             <EmojiEventsRounded sx={{ color: "#c69214", flex: "none" }} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography sx={{ fontWeight: 900, color: "#0c3558", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography sx={{ fontWeight: 900, color: "#0c3558", lineHeight: 1.2, whiteSpace: "normal", overflowWrap: "break-word" }}>
                 {tournamentInfo.tournamentName}
               </Typography>
               <Typography sx={{ fontSize: 13, fontWeight: 700, color: "#526274" }}>

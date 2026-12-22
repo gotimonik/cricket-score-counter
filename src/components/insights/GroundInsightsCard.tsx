@@ -7,7 +7,7 @@ const Tile: React.FC<{ label: string; value: React.ReactNode; hint?: string }> =
   <Box sx={{ p: 1, borderRadius: 2, background: "#f3f6f8", textAlign: "center", minWidth: 0 }}>
     <Typography sx={{ fontWeight: 900, fontSize: 18, color: "#0F2E25", lineHeight: 1.2 }}>{value}</Typography>
     <Typography sx={{ fontWeight: 800, fontSize: 10.5, color: "#5b6976", textTransform: "uppercase", letterSpacing: 0.3 }}>{label}</Typography>
-    {hint && <Typography sx={{ fontWeight: 600, fontSize: 11, color: "#7a8794", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hint}</Typography>}
+    {hint && <Typography sx={{ fontWeight: 600, fontSize: 11, color: "#7a8794", whiteSpace: "normal", overflowWrap: "break-word" }}>{hint}</Typography>}
   </Box>
 );
 
@@ -35,7 +35,7 @@ const GroundInsightsCard: React.FC<{ tournamentId: string; sx?: object }> = ({ t
         <StadiumRounded sx={{ color: "#c79a2a" }} />
         <Box sx={{ minWidth: 0 }}>
           <Typography sx={{ fontWeight: 900, color: "#0c3558", fontSize: 16 }}>Ground insights</Typography>
-          <Typography sx={{ fontWeight: 600, color: "#5b6976", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <Typography sx={{ fontWeight: 600, color: "#5b6976", fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
             {data.location} · {data.matches} matches{data.tournaments > 1 ? ` across ${data.tournaments} tournaments` : ""}
           </Typography>
         </Box>

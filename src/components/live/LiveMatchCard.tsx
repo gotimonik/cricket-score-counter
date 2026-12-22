@@ -159,9 +159,8 @@ export const LiveMatchCard: React.FC<{ m: LiveMatchSummary; onOpen: () => void }
             fontWeight: 700,
             fontSize: 12,
             minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            whiteSpace: "normal",
+            overflowWrap: "break-word",
             flex: 1,
           }}
         >
@@ -182,9 +181,8 @@ export const LiveMatchCard: React.FC<{ m: LiveMatchSummary; onOpen: () => void }
                   fontWeight: batting ? 900 : 700,
                   color: batting ? "#fff" : "rgba(255,255,255,0.68)",
                   fontSize: { xs: 14, sm: 14.5 },
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
+                  whiteSpace: "normal",
+                  overflowWrap: "break-word",
                 }}
               >
                 {r.name}

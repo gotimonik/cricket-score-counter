@@ -295,7 +295,7 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
                 sx={{ p: 1.25, borderRadius: 2, border: "1px solid rgba(15,46,37,0.14)", background: "#fff" }}
               >
                 <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                  <Typography sx={{ fontWeight: 900, color: "#0F2E25", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <Typography sx={{ fontWeight: 900, color: "#0F2E25", minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                     {team.name}
                     <Box component="span" sx={{ color: "#6b7a74", fontWeight: 700, fontSize: 13 }}>
                       {" "}· {(team.players ?? []).length} players

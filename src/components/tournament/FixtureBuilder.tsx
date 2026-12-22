@@ -243,7 +243,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
                 <Typography sx={{ fontWeight: 900, color: "#6b7a74", fontSize: 12.5, width: 58, flex: "none" }}>
                   Match {row.number}
                 </Typography>
-                <Typography sx={{ fontWeight: 800, color: "#0F2E25", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Typography sx={{ fontWeight: 800, color: "#0F2E25", flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                   {row.team1.name} <Box component="span" sx={{ color: "#8a94a6", fontWeight: 700 }}>vs</Box> {row.team2.name}
                 </Typography>
                 {status === "completed" && <Chip size="small" label="Played" sx={{ fontWeight: 800, bgcolor: "rgba(11,127,97,0.12)", color: "#0b7f61" }} />}

@@ -20,6 +20,7 @@ import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
+import Fit from "./streamOverlay/Fit";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
@@ -854,18 +855,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     </div>
   );
 
-  const cell: React.CSSProperties = {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    minWidth: 0,
-  };
-
   if (keyValid === false) {
     return frame(
       <div
         style={{
-          ...cell,
           whiteSpace: "normal",
           padding: "16px 24px",
           background: panel,
@@ -889,7 +882,6 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     return frame(
       <div
         style={{
-          ...cell,
           height: 56,
           display: "flex",
           alignItems: "center",
@@ -1055,12 +1047,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     >
       {teamLogo(battingTeam, 50)}
       <div style={{ minWidth: 0 }}>
-        <div style={{ ...cell, fontSize: 25, fontWeight: 900, letterSpacing: "0.02em", lineHeight: 1.1 }}>
+        <Fit as="div" style={{ fontSize: 25, fontWeight: 900, letterSpacing: "0.02em", lineHeight: 1.1 }}>
           {(battingTeam || "").toUpperCase()}
-        </div>
-        <div style={{ ...cell, fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
+        </Fit>
+        <Fit as="div" style={{ fontSize: 14, fontWeight: 800, opacity: 0.75, letterSpacing: "0.04em" }}>
           v {(bowlingTeam || "").toUpperCase()}
-        </div>
+        </Fit>
       </div>
     </div>
   );
@@ -1090,9 +1082,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           textShadow: dark ? "0 2px 0 rgba(0,0,0,0.35)" : "none",
         }}
       >{`${score}/${wickets}`}</span>
-      <span
+      <Fit
         style={{
-          ...cell,
           fontSize: 17,
           fontWeight: 900,
           letterSpacing: "0.04em",
@@ -1105,7 +1096,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         }}
       >
         {oversText}
-      </span>
+      </Fit>
     </div>
   );
 
@@ -1145,10 +1136,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
               background: b.onStrike ? gold : "transparent",
             }}
           />
-          <span style={{ ...cell, flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
+          <Fit style={{ flex: 1, textTransform: "uppercase", letterSpacing: "0.01em" }}>
             {barName(b.name)}
             {b.onStrike ? " *" : ""}
-          </span>
+          </Fit>
           <span style={{ width: 96, flex: "none", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
             {b.runs === null ? (
               ""
@@ -1178,12 +1169,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       }}
     >
       <span style={smallCaps}>Bowling</span>
-      <span style={{ ...cell, height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
+      <Fit style={{ height: 26, fontSize: 20, fontWeight: 900, color: ink, textTransform: "uppercase" }}>
         {barName(bowlerName)}
-      </span>
-      <span
+      </Fit>
+      <Fit
         style={{
-          ...cell,
           height: 22,
           fontSize: 17,
           fontWeight: 800,
@@ -1192,7 +1182,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         }}
       >
         {bowlerFigures}
-      </span>
+      </Fit>
     </div>
   );
 
@@ -1338,15 +1328,14 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         color: sub,
       }}
     >
-      <span style={{ ...cell, flex: 1, color: winningTeam || targetScore ? ink : sub }}>
+      <Fit style={{ flex: 1, color: winningTeam || targetScore ? ink : sub }}>
         {statusLine}
-      </span>
+      </Fit>
       {extraStat && (
-        <span
+        <Fit
           key={extraStat}
           data-testid="overlay-extra-stat"
           style={{
-            ...cell,
             flex: "none",
             maxWidth: stacked ? "48%" : "34%",
             color: "#0F2E25",
@@ -1359,12 +1348,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           }}
         >
           {extraStat}
-        </span>
+        </Fit>
       )}
       {(!stacked || !extraStat) && (
-        <span style={{ ...cell, flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
+        <Fit style={{ flex: "none", maxWidth: "30%", color: goldInk, fontSize: 14, letterSpacing: "0.03em" }}>
           {tournamentName || "cricket-score-counter.com"}
-        </span>
+        </Fit>
       )}
     </div>
   );
@@ -1384,12 +1373,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         textAlign: "center",
       }}
     >
-      <span
+      <Fit
+        lines={2}
         style={{
-          overflow: "hidden",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
           fontSize: (chaseLine || statusLine).length > 26 ? 15 : 19,
           lineHeight: 1.15,
           fontWeight: 900,
@@ -1397,16 +1383,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         }}
       >
         {chaseLine || statusLine}
-      </span>
-      {chaseRates && <span style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</span>}
+      </Fit>
+      {chaseRates && <Fit style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</Fit>}
       {extraStat && (
-        <span
+        <Fit
           key={extraStat}
           data-testid="overlay-extra-stat"
-          style={{ ...cell, fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
+          style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: "cscCardIn 520ms cubic-bezier(.2,.8,.2,1)" }}
         >
           {extraStat}
-        </span>
+        </Fit>
       )}
     </div>
   );
@@ -1613,12 +1599,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             }}
           >
             <span style={smallCaps}>Bowling</span>
-            <span style={{ ...cell, fontWeight: 900, textTransform: "uppercase" }}>{bowlerName}</span>
-            <span
-              style={{ ...cell, flex: "none", color: goldInk, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
+            <Fit style={{ fontWeight: 900, textTransform: "uppercase" }}>{bowlerName}</Fit>
+            <Fit
+              style={{ flex: "none", color: goldInk, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
             >
               {bowlerFigures}
-            </span>
+            </Fit>
           </div>
         )}
         {statusStrip}
@@ -1631,9 +1617,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     <>
       {/* Tournament name on a small tab above the strip. */}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <span
+        <Fit
           style={{
-            ...cell,
             maxWidth: "40%",
             boxSizing: "border-box",
             height: 25,
@@ -1648,7 +1633,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           }}
         >
           {tournamentName || "cricket-score-counter.com"}
-        </span>
+        </Fit>
       </div>
     <div style={{ ...card, borderRadius: flush ? 0 : 6 }}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
@@ -1886,7 +1871,6 @@ function renderCard({
   const second = chasing ? inningsOf(state, team2, team1) : null;
   const current = cardBatting === team1 ? first : second ?? (picked ? inningsOf(state, team2, team1) : first);
 
-  const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
   const pad = stacked ? 24 : 30;
   const inlineNotes = compact && !stacked;
 
@@ -1901,9 +1885,8 @@ function renderCard({
   );
   const footer = (text: string, strong = false) =>
     text ? (
-      <div
+      <Fit as="div"
         style={{
-          ...cell,
           height: compact ? 38 : 46,
           lineHeight: compact ? "38px" : "46px",
           padding: `0 ${pad}px`,
@@ -1914,7 +1897,7 @@ function renderCard({
         }}
       >
         {text}
-      </div>
+      </Fit>
     ) : null;
 
   const table = (
@@ -1925,9 +1908,9 @@ function renderCard({
     <div style={{ padding: compact ? `4px ${pad}px 6px` : `8px ${pad}px 12px` }}>
       <div style={{ display: "flex", height: compact ? 30 : 34, alignItems: "center", fontSize: 15, fontWeight: 800, letterSpacing: "0.06em", color: sub, textTransform: "uppercase" }}>
         {headers.map((h, i) => (
-          <span key={h} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+          <Fit key={h} style={{ flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
             {h}
-          </span>
+          </Fit>
         ))}
       </div>
       {rows.map((r, ri) => (
@@ -1944,19 +1927,19 @@ function renderCard({
           }}
         >
           {r.cells.map((c, i) => (
-            <span key={i} style={{ ...cell, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
+            <span key={i} style={{ minWidth: 0, flex: i === 0 ? 1 : "none", width: i === 0 ? undefined : widths[i], textAlign: i === 0 ? "left" : "right" }}>
               {i === 0 && r.note && inlineNotes ? (
                 <span style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-                  <span style={{ ...cell, flex: "none", maxWidth: "50%" }}>{c}</span>
-                  <span style={{ ...cell, flex: 1, fontSize: 16, fontWeight: 600, color: sub }}>{r.note}</span>
+                  <Fit style={{ flex: "none", maxWidth: "50%" }}>{c}</Fit>
+                  <Fit style={{ flex: 1, fontSize: 16, fontWeight: 600, color: sub }}>{r.note}</Fit>
                 </span>
               ) : i === 0 && r.note ? (
                 <>
-                  <span style={{ ...cell, display: "block" }}>{c}</span>
-                  <span style={{ ...cell, display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</span>
+                  <Fit style={{ display: "block" }}>{c}</Fit>
+                  <Fit style={{ display: "block", marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{r.note}</Fit>
                 </>
               ) : (
-                c
+                <Fit>{c}</Fit>
               )}
             </span>
           ))}
@@ -1989,9 +1972,9 @@ function renderCard({
           }}
         >
           {logo}
-          <span style={{ ...cell, fontSize: 21, fontWeight: named ? 900 : 700, color: named ? ink : sub, textTransform: named ? "uppercase" : "none" }}>
+          <Fit style={{ fontSize: 21, fontWeight: named ? 900 : 700, color: named ? ink : sub, textTransform: named ? "uppercase" : "none" }}>
             {named ? s.name : s.seed}
-          </span>
+          </Fit>
         </span>
       );
     };
@@ -2031,9 +2014,9 @@ function renderCard({
                 <span style={{ flex: "none", fontSize: 16, fontWeight: 800, color: sub }}>vs</span>
                 {side(m.team2, "left")}
                 {!stacked && (
-                  <span style={{ ...cell, flex: "none", width: 130, textAlign: "right", fontSize: 15, fontWeight: 700, color: sub }}>
+                  <Fit style={{ flex: "none", width: 130, textAlign: "right", fontSize: 15, fontWeight: 700, color: sub }}>
                     {i === 0 ? m.label : ""}
-                  </span>
+                  </Fit>
                 )}
               </div>
             ))
@@ -2075,9 +2058,9 @@ function renderCard({
             padding: `${stacked ? 22 : 30}px ${pad}px`,
           }}
         >
-          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{a}</span>
+          <Fit style={{ maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{a}</Fit>
           <span style={{ flex: "none", fontSize: 22, fontWeight: 800, color: sub }}>vs</span>
-          <span style={{ ...cell, maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</span>
+          <Fit style={{ maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</Fit>
         </div>
         {footer(info, true)}
       </>
@@ -2114,7 +2097,7 @@ function renderCard({
     const inningsBlock = (inn: InningsStats) => (
       <div key={inn.battingTeam} style={{ padding: `14px ${pad}px 10px`, borderTop: `1px solid ${line}` }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
-          <span style={{ ...cell, flex: 1, fontSize: 26, fontWeight: 900, textTransform: "uppercase" }}>{inn.battingTeam}</span>
+          <Fit style={{ flex: 1, fontSize: 26, fontWeight: 900, textTransform: "uppercase" }}>{inn.battingTeam}</Fit>
           <span style={{ flex: "none", fontSize: 34, fontWeight: 900 }}>{total(inn)}</span>
           <span style={{ flex: "none", width: 96, textAlign: "right", fontSize: 19, fontWeight: 700, color: sub }}>
             ({oversLabel(inn.legalBalls)})
@@ -2124,7 +2107,7 @@ function renderCard({
           <div style={{ flex: 1, minWidth: 0 }}>
             {topBatters(inn).map((b) => (
               <div key={b.name} style={{ display: "flex", gap: 10 }}>
-                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}{b.out ? "" : "*"}</span>
+                <Fit style={{ flex: 1, color: ink }}>{b.name}{b.out ? "" : "*"}</Fit>
                 <span style={{ flex: "none" }}>{`${b.runs} (${b.balls})`}</span>
               </div>
             ))}
@@ -2132,15 +2115,15 @@ function renderCard({
           <div style={{ flex: 1, minWidth: 0 }}>
             {topBowlers(inn).map((b) => (
               <div key={b.name} style={{ display: "flex", gap: 10 }}>
-                <span style={{ ...cell, flex: 1, color: ink }}>{b.name}</span>
+                <Fit style={{ flex: 1, color: ink }}>{b.name}</Fit>
                 <span style={{ flex: "none" }}>{`${b.wickets}-${b.runs} (${oversLabel(b.balls)})`}</span>
               </div>
             ))}
           </div>
         </div>
-        <div style={{ ...cell, marginTop: 8, fontSize: 16, fontWeight: 700, color: ink, opacity: 0.85 }}>{inningsFacts(inn)}</div>
+        <div style={{ marginTop: 8, fontSize: 16, fontWeight: 700, color: ink, opacity: 0.85 }}>{inningsFacts(inn)}</div>
         {fallOfWickets(inn) && (
-          <div style={{ ...cell, marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{fallOfWickets(inn)}</div>
+          <div style={{ marginTop: 2, fontSize: 15, fontWeight: 600, color: sub }}>{fallOfWickets(inn)}</div>
         )}
       </div>
     );

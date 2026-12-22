@@ -37,7 +37,7 @@ const PlayingTeamPicker: React.FC<Props> = ({ team, selected, onChange, keep, on
         sx={{ width: "100%", display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 1.1, textAlign: "left" }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography noWrap sx={{ fontWeight: 900, fontSize: 15, color: `${DARK} !important` }}>
+          <Typography sx={{ fontWeight: 900, fontSize: 15, color: `${DARK} !important` }}>
             {team.name}
           </Typography>
           <Typography sx={{ fontWeight: 650, fontSize: 12.5, color: selected.length < MIN_PLAYING ? "#b3261e !important" : "#52635c !important" }}>

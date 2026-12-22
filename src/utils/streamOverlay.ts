@@ -16,6 +16,8 @@ export type OverlayOptions = {
   cards: boolean;
   /** Animations and player moments (FOUR / SIX / WICKET, milestones, new batter...). */
   anim: boolean;
+  /** The tournament's sponsor logos next to the bar and on the automatic cards. */
+  sponsors: boolean;
   layout: "wide" | "stacked" | "auto";
 };
 
@@ -27,7 +29,7 @@ export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership"
   // Match analysis
   | "fow" | "overs" | "manhattan" | "worm" | "runrate" | "wagon" | "teams" | "equation" | "mvp"
   // Tournament, and a free message
-  | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "message";
+  | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "sponsors" | "message";
 
 /** "player" card: whose profile and stats to show. */
 export type OverlayPlayerPick = { name: string; team: string };

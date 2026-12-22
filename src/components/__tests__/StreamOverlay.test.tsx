@@ -766,3 +766,55 @@ test("rain: the revised target and the method show on the bar and in the result"
   expect(screen.getAllByText("No result").length).toBeGreaterThan(0);
   expect(screen.queryByText(/No result won/)).not.toBeInTheDocument();
 });
+
+describe("sponsors (tournament)", () => {
+  const withSponsors = (sponsors: unknown) => {
+    const before = global.fetch;
+    global.fetch = jest.fn((url: string) =>
+      /\/live\/TABC234$/.test(String(url))
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ match: { status: "in_progress", tournamentName: "Cup", resultText: "", snapshot: null, sponsors } }) })
+        : (before as unknown as (u: string) => Promise<unknown>)(url),
+    ) as unknown as typeof fetch;
+    mockGameId = "TABC234";
+  };
+  const two = [{ id: "a", name: "Alpha Bank" }, { id: "b", name: "Beta Cafe" }];
+  const scene = (kind: string) =>
+    act(() => {
+      mockListeners.OVERLAY_SCENE?.(JSON.stringify({ gameId: "TABC234", id: "s1", kind, remainingMs: 20000 }));
+    });
+
+  test("take turns next to the bar; the scorer can show them all", async () => {
+    withSponsors(two);
+    render(<StreamOverlay />);
+    push(live);
+    expect(await screen.findByTestId("overlay-sponsor")).toHaveTextContent("Alpha Bank");
+    scene("sponsors");
+    expect(screen.getByTestId("overlay-card")).toHaveTextContent("Our sponsors");
+    expect(screen.getByTestId("overlay-card")).toHaveTextContent("Beta Cafe");
+    // Not twice.
+    expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
+  });
+
+  test("the result card ends with them; ?sponsors=0 leaves them out", async () => {
+    withSponsors(two);
+    const { unmount } = render(<StreamOverlay />);
+    push({ ...live, targetScore: 129, winningTeam: "Tigers" });
+    expect(await screen.findByTestId("card-sponsors")).toHaveTextContent("Alpha Bank");
+    unmount();
+    mockSearch = "?key=test-key&sponsors=0";
+    render(<StreamOverlay />);
+    push(live);
+    expect(await screen.findByText("Cup")).toBeInTheDocument();
+    expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
+  });
+
+  test("no sponsors: the scorer's sponsors card is ignored", async () => {
+    withSponsors(undefined);
+    render(<StreamOverlay />);
+    push(live);
+    await screen.findByText("Cup");
+    scene("sponsors");
+    expect(screen.queryByTestId("overlay-card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
+  });
+});

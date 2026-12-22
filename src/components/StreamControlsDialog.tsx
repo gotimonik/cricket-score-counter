@@ -36,6 +36,7 @@ import {
   SpeedRounded,
   SportsBaseballRounded,
   SportsCricketRounded,
+  StorefrontRounded,
   TableChartRounded,
   TimelineRounded,
   TrendingDownRounded,
@@ -76,6 +77,8 @@ interface Props {
   onGetOverlayLink?: () => void;
   /** Tournament match: offers the tournament's cards. */
   isTournament?: boolean;
+  /** How many sponsors the tournament has; not known: left out. */
+  sponsorCount?: number;
   /** Second innings under way. */
   chasing?: boolean;
   /** Shot directions are being recorded. */
@@ -102,6 +105,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   onSend,
   onGetOverlayLink,
   isTournament,
+  sponsorCount,
   squads = [],
   onField = [],
   chasing = false,
@@ -366,6 +370,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               {tile("topWickets", "Most wickets", <AccountTreeRounded />, "#7b3fe4")}
               {tile("topSixes", "Most sixes", <RocketLaunchRounded />, "#c2185b")}
               {tile("toss", "Toss result", <MonetizationOnRounded />, "#b8862b")}
+              {tile("sponsors", "Sponsors", <StorefrontRounded />, "#0F2E25", undefined, sponsorCount === 0 ? t("Add them on the tournament page") : "")}
             </Box>
           </Section>
         )}

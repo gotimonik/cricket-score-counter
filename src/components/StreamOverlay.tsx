@@ -18,6 +18,8 @@ import {
 } from "../utils/scoreStateWire";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
+import { readSponsors, type Sponsor } from "../utils/sponsors";
+import { SponsorFooter, SponsorRow, SponsorsStreamCard, SponsorTile } from "./streamOverlay/Sponsors";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
 import { isLegalDelivery } from "../utils/scorecard";
 import { computeInnings, type InningsStats, type OversMap } from "../utils/matchStats";
@@ -73,6 +75,7 @@ import {
  *                          only its scorer or tournament organizer can get
  *                          (share sheet); without a valid key the page says
  *                          the link isn't valid instead of showing the score
+ *   ?sponsors=0            no sponsor logos (the scorer's "Sponsors" card still shows)
  *   ?anim=0                no animations and player moments (FOUR / SIX /
  *                          WICKET, milestones, out / new batter / bowler)
  *   ?cards=0               no automatic cards (match starting / innings
@@ -108,6 +111,8 @@ type PublicLiveMatch = {
   status: "scheduled" | "in_progress" | "completed";
   tournamentName: string;
   resultText: string;
+  /** Missing on older servers. */
+  sponsors?: unknown;
   snapshot: unknown;
   team1?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
   team2?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
@@ -168,9 +173,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       balls: q.get("balls") !== "0",
       cards: q.get("cards") !== "0",
       anim: q.get("anim") !== "0",
+      sponsors: q.get("sponsors") !== "0",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, theme: "", scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true }
+        ? { x: null, y: null, preview: false, top: false, theme: "", scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
         : {}),
     };
   }, [search, tv]);
@@ -306,6 +312,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const [squads, setSquads] = useState<Squad[]>([]);
   // Tournament matches: team logos for the bar, by lower-case team name.
   const [logos, setLogos] = useState<Record<string, string>>({});
+  // Tournament matches: the organizer's sponsors, main one first.
+  const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [momentQueue, setMomentQueue] = useState<{ id: number; moment: Moment }[]>([]);
   const prevForMomentsRef = useRef<ScoreState | null>(null);
   const momentIdRef = useRef(0);
@@ -472,6 +480,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         const { match } = (await res.json()) as { match?: PublicLiveMatch };
         if (cancelled || !match) return;
         setTournamentName(match.tournamentName || "");
+        setSponsors(readSponsors(match.sponsors));
         setLogos(
           Object.fromEntries(
             [match.team1, match.team2].filter((t) => t?.name && t.logoUrl).map((t) => [t!.name.trim().toLowerCase(), t!.logoUrl!]),
@@ -491,8 +500,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       }
     };
     load();
+    let ticks = 0;
     const timer = window.setInterval(() => {
-      if (!liveReceivedRef.current) load();
+      ticks += 1;
+      // While the score comes in live, only now and then: a sponsor may have been added.
+      if (!liveReceivedRef.current || ticks % 6 === 0) load();
     }, 30_000);
     return () => {
       cancelled = true;
@@ -598,7 +610,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // Tournament cards wait for their figures, and upcoming matches in TV view for the list (never for a private
   // tournament); until then the bar stays on its own.
   const scene: SceneKind | "bar" =
-    manualScene && !(wantTvFixtures && !fixturesData) && !(statsSceneId && !tournamentStats) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
+    manualScene && !(manualScene.kind === "sponsors" && !sponsors.length) && !(wantTvFixtures && !fixturesData) && !(statsSceneId && !tournamentStats) ? manualScene.kind : manualScene ? "bar" : autoOrBar;
   const showingCard = Boolean(shownState) && scene !== "bar";
   // TV view with a video: video, bar and card each get their own area.
   const videoLayout =
@@ -1425,6 +1437,21 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     boxShadow: `inset 0 3px 0 ${gold}, 0 10px 32px rgba(0,0,0,0.4)`,
   };
 
+  // Sponsors take turns next to the bar, about 14 seconds each. Upright, and
+  // beside a video (nothing may cover it), they get a row of the bar instead.
+  const showSponsors = opts.sponsors && sponsors.length > 0;
+  const sponsorNow = sponsors[Math.floor(statTick / 2) % Math.max(sponsors.length, 1)];
+  const endsWithSponsors = scene === "pre" || scene === "break" || scene === "result";
+  const sponsorInBar = stacked || Boolean(videoLayout);
+  const sponsorRow = showSponsors && sponsorInBar ? <SponsorRow sponsor={sponsorNow} line={line} background={band} /> : null;
+  const sponsorTile =
+    showSponsors && !sponsorInBar && scene !== "sponsors" && !(showingCard && (tv || endsWithSponsors)) ? (
+      // Out of the flow, so the bar and the cards stay where they are.
+      <div style={{ position: "absolute", left: 16, ...(barOnTop ? { top: "calc(100% + 10px)" } : { bottom: "calc(100% - 15px)" }) }}>
+        <SponsorTile sponsor={sponsorNow} panel={panel} />
+      </div>
+    ) : null;
+
   let cardNode: React.ReactNode = null;
   if (showingCard && manualScene && (scene === "squads" || scene === "squad" || scene === "compare")) {
     const colors = { ink, sub, strip, line, accent };
@@ -1473,6 +1500,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         />
       </div>
     );
+  } else if (showingCard && manualScene && scene === "sponsors") {
+    cardNode = (
+      <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
+        <SponsorsStreamCard sponsors={sponsors} stacked={cardStacked} tournamentName={tournamentName} ink={ink} accent={accent} />
+      </div>
+    );
   } else if (showingCard && manualScene && isMatchCard(scene)) {
     cardNode = (
       <div key={manualScene.id} style={{ ...card, animation: CARD_IN }}>
@@ -1514,6 +1547,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
                 ? (shownState.teams ?? []).find((t) => t !== manualScene.team)
                 : undefined,
         })}
+        {showSponsors && endsWithSponsors && <SponsorFooter sponsors={sponsors} stacked={cardStacked} line={line} />}
       </div>
     );
   }
@@ -1564,7 +1598,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           />
         </div>
       )}
-      <div ref={barOnlyRef}>{bar}</div>
+      <div ref={barOnlyRef} style={{ position: "relative" }}>
+        {bar}
+        {sponsorTile}
+      </div>
     </div>
   );
 
@@ -1616,6 +1653,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           </div>
         )}
         {statusStrip}
+        {sponsorRow}
       </div>,
     ), cardNode);
   }
@@ -1668,6 +1706,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           </>
         )}
       </div>
+      {sponsorRow}
     </div>
     </>,
   ), cardNode);

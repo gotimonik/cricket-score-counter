@@ -48,6 +48,8 @@ export interface PublicAward {
 export interface PublicTournamentResponse {
   tournament: PublicTournamentSummary & {
     isOrganizer: boolean;
+    /** Missing from older servers (read with readSponsors). */
+    sponsors?: unknown;
     manOfTheTournament?: PublicAward | null;
     /** Missing from older servers: the automatic round-robin. */
     scheduleMode?: "auto" | "custom";

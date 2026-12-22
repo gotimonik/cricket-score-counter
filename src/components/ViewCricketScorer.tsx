@@ -50,6 +50,8 @@ import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { firstInningsRuns, isRevisedTarget, revisedTargetText } from "../utils/rain";
 import { startChase } from "../utils/rainMath";
+import { readSponsors } from "../utils/sponsors";
+import SponsorStrip from "./tournament/SponsorStrip";
 import { useTranslation } from "react-i18next";
 import { statCardBackground } from "../utils/cardSurface";
 import {
@@ -96,6 +98,8 @@ type PublicLiveMatch = {
   team2: { name: string; logoUrl: string };
   winnerTeamName: string;
   resultText: string;
+  /** Missing on older servers. */
+  sponsors?: unknown;
   snapshot: unknown;
 };
 
@@ -315,6 +319,7 @@ const ViewCricketScorer: React.FC = () => {
   // the scorer isn't connected right now.
   const isTournamentCode = Boolean(gameId && /^T[A-Z0-9]{6}$/.test(gameId));
   const [tournamentInfo, setTournamentInfo] = useState<PublicLiveMatch | null>(null);
+  const sponsors = useMemo(() => readSponsors(tournamentInfo?.sponsors), [tournamentInfo]);
   const [showingSavedScore, setShowingSavedScore] = useState(false);
   const liveDataReceivedRef = useRef(false);
   useEffect(() => {
@@ -1051,6 +1056,11 @@ const ViewCricketScorer: React.FC = () => {
                   sx={{ background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)`, "&:hover": { background: `linear-gradient(135deg, ${LIVE_BOARD.top} 0%, ${LIVE_BOARD.green} 100%)` } }}
                 />
               )}
+            </Box>
+          )}
+          {sponsors.length > 0 && (
+            <Box sx={{ width: "100%", maxWidth: 940, mb: sectionGap }}>
+              <SponsorStrip sponsors={sponsors} compact />
             </Box>
           )}
           {winningResultText ? (

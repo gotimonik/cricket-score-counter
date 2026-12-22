@@ -6,6 +6,7 @@ import { APP_URL } from "../../utils/constant";
 import { copyText, shareNative } from "../../utils/share";
 import ConfirmDialog from "../ConfirmDialog";
 import { ghostButtonSx, pavilionSectionSx, goldButtonSx } from "../ui/Pavilion";
+import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
 
 /** Organizer only: people who may score this tournament's matches, and the link to invite them. */
 const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = ({ tournamentId, tournamentName }) => {
@@ -51,11 +52,11 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
   };
 
   return (
-    <Paper elevation={0} sx={{ ...pavilionSectionSx, mt: 2 }}>
+    <Paper elevation={0} sx={{ ...pavilionSectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ xs: "stretch", sm: "center" }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25" }}>Scorers</Typography>
-          <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 800, color: INK }}>Scorers</Typography>
+          <Typography sx={{ color: SOFT, fontSize: 14.5 }}>
             Playing on two grounds? Invite people to start and score matches. They can't change teams, fixtures or settings, and don't see phone numbers.
           </Typography>
         </Box>
@@ -68,7 +69,7 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
       {data && data.scorers.length > 0 && (
         <Stack component="ul" spacing={0.75} sx={{ listStyle: "none", p: 0, m: 0, mt: 1.5 }}>
           {data.scorers.map((s) => (
-            <Stack component="li" key={s.userId} direction="row" alignItems="center" spacing={1} sx={{ px: 1.25, py: 0.75, borderRadius: 2, background: "#f3f7f5" }}>
+            <Stack component="li" key={s.userId} direction="row" alignItems="center" spacing={1} sx={{ px: 1.25, py: 0.75, ...softCardSx, borderRadius: 3 }}>
               <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 800, color: "#0F2E25", overflowWrap: "anywhere" }}>{s.name}</Typography>
               <Button size="small" aria-label={`Remove ${s.name}`} disabled={busy} onClick={() => setRemoving(s)} sx={{ flex: "none", textTransform: "none", fontWeight: 800, color: "#b42318" }}>
                 Remove
@@ -79,8 +80,8 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
       )}
       {data?.inviteToken && (
         <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap", alignItems: "center" }}>
-          <Typography sx={{ flex: "1 1 200px", fontSize: 13, color: "#55665f" }}>Anyone with the invite link can join until you turn it off.</Typography>
-          <Button size="small" disabled={busy} onClick={() => run(() => ScorerService.deleteInvite(tournamentId), "The invite link is off. People who already joined can still score.")} sx={{ ...ghostButtonSx, minHeight: 34 }}>
+          <Typography sx={{ flex: "1 1 200px", fontSize: 14, color: SOFT }}>Anyone with the invite link can join until you turn it off.</Typography>
+          <Button size="small" disabled={busy} onClick={() => run(() => ScorerService.deleteInvite(tournamentId), "The invite link is off. People who already joined can still score.")} sx={{ ...ghostButtonSx, minHeight: 40 }}>
             Turn off link
           </Button>
         </Stack>

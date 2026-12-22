@@ -117,9 +117,9 @@ const normalizeTournamentInput = (form: TournamentInput): TournamentInput => ({
 });
 
 const statusLabel = (status: TournamentStatus) => {
-  if (status === "active") return "Active";
+  if (status === "active") return "Live";
   if (status === "completed") return "Completed";
-  return "Draft";
+  return "Upcoming";
 };
 
 const squadModeLabel = (mode?: TournamentSquadMode) =>
@@ -429,7 +429,7 @@ const TournamentManager: React.FC = () => {
               isLoggedIn && tournaments.length > 0
                 ? [
                     { label: "Tournaments", value: tournamentsTotal },
-                    { label: "Active", value: tournaments.filter((x) => x.status === "active").length },
+                    { label: "Live", value: tournaments.filter((x) => x.status === "active").length },
                     { label: "Players", value: heroPlayersCount },
                   ]
                 : undefined
@@ -901,8 +901,8 @@ const TournamentManager: React.FC = () => {
                       }}
                     >
                       <ToggleButton value="all">All</ToggleButton>
-                      <ToggleButton value="active">Active</ToggleButton>
-                      <ToggleButton value="draft">Draft</ToggleButton>
+                      <ToggleButton value="active">Live</ToggleButton>
+                      <ToggleButton value="draft">Upcoming</ToggleButton>
                       <ToggleButton value="completed">Completed</ToggleButton>
                     </ToggleButtonGroup>
                   )}

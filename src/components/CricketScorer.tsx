@@ -73,7 +73,7 @@ import {
   summarizeInning,
 } from "../utils/completedMatches";
 import { getStoredAppPreferences } from "../utils/appPreferences";
-import AuthService, { ApiError } from "../services/AuthService";
+import AuthService, { API_ROOT_URL, ApiError } from "../services/AuthService";
 import PlayerMatchService from "../services/PlayerMatchService";
 import LoadingOverlay from "./LoadingOverlay";
 import { useAdMob } from "../hooks/useAdMob";
@@ -1057,6 +1057,23 @@ const CricketScorer: React.FC = () => {
     webSocketService.startListening(SocketIOServerEvents.SCORER_MOVED, onMoved);
     return () => webSocketService.stopListening(SocketIOServerEvents.SCORER_MOVED, onMoved);
   }, [gameId, webSocketService]);
+
+  // How many sponsors the tournament has, asked for when "Show on stream" opens.
+  const [sponsorCount, setSponsorCount] = useState<number | undefined>(undefined);
+  const sponsorCode = streamControlsOpen && /^T[A-Z0-9]{6}$/.test(gameId) ? gameId : "";
+  useEffect(() => {
+    if (!sponsorCode) return undefined;
+    let cancelled = false;
+    fetch(`${API_ROOT_URL}/api/v1/live/${sponsorCode}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled && Array.isArray(body?.match?.sponsors)) setSponsorCount(body.match.sponsors.length);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [sponsorCode]);
 
   const sendGameEndOnce = useCallback(() => {
     if (!gameId || hasSentGameEndRef.current) return;
@@ -3724,6 +3741,7 @@ const CricketScorer: React.FC = () => {
             ...(activePlayers.bowler ? [{ team: bowlingTeam, name: activePlayers.bowler }] : []),
           ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
+          sponsorCount={sponsorCount}
           chasing={targetScore > 0}
           hasShots={shotTracking}
           onGetOverlayLink={() => {

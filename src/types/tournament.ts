@@ -1,3 +1,4 @@
+import type { Sponsor } from "../utils/sponsors";
 import type { MatchLengthMode, ScoreState } from "./cricket";
 
 export type TournamentBallType = "tennis" | "leather" | "custom";
@@ -92,6 +93,8 @@ export interface TournamentRecord {
   /** Google Maps link for the venue. */
   mapUrl?: string;
   logoUrl?: string;
+  /** Main sponsor first. */
+  sponsors: Sponsor[];
   ballType: TournamentBallType;
   customBallType?: string;
   oversPerMatch: number;

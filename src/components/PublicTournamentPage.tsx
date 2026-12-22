@@ -25,7 +25,9 @@ import {
   LockRounded,
   InsightsRounded,
 } from "@mui/icons-material";
+import SponsorStrip from "./tournament/SponsorStrip";
 import TournamentHero from "./tournament/TournamentHero";
+import { readSponsors } from "../utils/sponsors";
 import VenueMapCard from "./tournament/VenueMapCard";
 import GroundInsightsCard from "./insights/GroundInsightsCard";
 import TeamInsightsDialog from "./insights/TeamInsightsDialog";
@@ -354,6 +356,7 @@ const PublicTournamentPage: React.FC = () => {
       ? data?.teams.find((team) => team.id === finalMatch.winnerTeamId)
       : undefined;
   const manOfTheTournament = data?.tournament.manOfTheTournament;
+  const sponsors = React.useMemo(() => readSponsors(data?.tournament.sponsors), [data]);
 
   const share = () => {
     if (t) setShareOpen(true);
@@ -406,6 +409,7 @@ const PublicTournamentPage: React.FC = () => {
                 onShare={share}
                 onManage={() => navigate(`/tournaments/${t.id}`)}
               />
+              {sponsors.length > 0 && <SponsorStrip sponsors={sponsors} />}
 
               {live.length > 0 && (
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: { xs: 1, sm: 1.5 } }}>

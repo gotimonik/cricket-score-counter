@@ -221,6 +221,8 @@ const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function Slid
               maskImage: fade,
               WebkitMaskImage: fade,
               borderRadius: 999,
+              // MUI leaves room for a scrollbar our own styles hide, which pushed the pill off centre.
+              marginBottom: "0 !important",
             },
             "& .MuiTabs-flexContainer": {
               p: `${PAD}px`,

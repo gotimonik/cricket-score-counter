@@ -4,7 +4,6 @@ import React, { useRef } from "react";
 import {
   AddRounded,
   ArrowBackRounded,
-  CalendarMonthRounded,
   CheckCircleRounded,
   CloseRounded,
   DeleteRounded,
@@ -22,15 +21,11 @@ import {
   PlayArrowRounded,
   SaveRounded,
   ShareRounded,
-  SportsCricketRounded,
   SyncRounded,
   TableChartRounded,
   ExpandMoreRounded,
 } from "@mui/icons-material";
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
   Avatar,
   Box,
@@ -106,6 +101,9 @@ import QuickAddPlayers from "./player/QuickAddPlayers";
 import PlayingTeamPicker from "./tournament/PlayingTeamPicker";
 import ScorerService from "../services/ScorerService";
 import ScorersCard from "./tournament/ScorersCard";
+import SponsorsCard from "./tournament/SponsorsCard";
+import CompletedMatchCard from "./tournament/CompletedMatchCard";
+import { revisedTargetText } from "../utils/rain";
 import { canKeepLineup, initialLineup, MIN_PLAYING, pickedNames, playingNames } from "../utils/playingTeam";
 import MyPlayersDialog, { refreshMyPlayers, type RosterPick } from "./player/MyPlayersDialog";
 import TournamentProgress from "./tournament/TournamentProgress";
@@ -124,8 +122,11 @@ import {
 } from "../utils/playoffs";
 import PlayoffsPanel from "./tournament/PlayoffsPanel";
 import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
+import { SOFT_SECTION_BACKGROUND } from "./tournament/softCard";
+import TeamCard from "./tournament/TeamCard";
+import TournamentDetailsCard, { tournamentStatusLabel } from "./tournament/TournamentDetailsCard";
+import TeamPlayerStats from "./tournament/TeamPlayerStats";
 import FixtureBuilder from "./tournament/FixtureBuilder";
-import VenueMapCard from "./tournament/VenueMapCard";
 import LocationAutocomplete from "./tournament/LocationAutocomplete";
 import { isGoogleMapsUrl, mapsSearchUrl } from "../utils/maps";
 import {
@@ -329,24 +330,6 @@ const normalizeTeamInput = (form: TeamFormState): TournamentTeamInput => ({
     .filter((player) => player.name),
 });
 
-const formatLabel = (format: TournamentFormat) =>
-  format === "league" ? "League" : "Knockout";
-
-const statusLabel = (status: TournamentStatus) => {
-  if (status === "active") return "Active";
-  if (status === "completed") return "Completed";
-  return "Draft";
-};
-
-
-const PLAYER_STAT_HEADER_LABELS: Record<string, string> = {
-  M: "Matches played",
-  Runs: "Runs scored",
-  "4s": "Fours",
-  "6s": "Sixes",
-  Wkts: "Wickets taken",
-};
-
 const POINTS_TABLE_HEADER_LABELS: Record<string, string> = {
   P: "Played",
   W: "Won",
@@ -364,16 +347,6 @@ const squadModeLabel = (mode?: TournamentSquadMode) =>
 const ballTypeLabel = (ballType: TournamentBallType, custom?: string) => {
   if (ballType === "custom") return custom || "Custom";
   return ballType === "tennis" ? "Tennis" : "Leather";
-};
-
-const getTournamentStatus = (tournament: TournamentRecord) => {
-  const now = new Date(today).getTime();
-  const start = new Date(tournament.startDate).getTime();
-  const end = new Date(tournament.endDate).getTime();
-
-  if (Number.isFinite(start) && now < start) return "Getting ready";
-  if (Number.isFinite(end) && now > end) return "Completed";
-  return "Live window";
 };
 
 const getEventTotalRuns = (event: BallEvent) =>
@@ -1367,7 +1340,7 @@ const TournamentDetail: React.FC = () => {
         { status },
       );
       setTournament(saved);
-      setSuccess(`Tournament marked as ${statusLabel(status)}.`);
+      setSuccess(`Tournament marked as ${tournamentStatusLabel(status)}.`);
       if (status === "completed" && !saved.manOfTheTournament) {
         setActiveTournamentTab("matches");
         setAwardDialog({ kind: "tournament" });
@@ -2350,8 +2323,8 @@ const TournamentDetail: React.FC = () => {
                               )
                             }
                           >
-                            <MenuItem value="draft">Draft</MenuItem>
-                            <MenuItem value="active">Active</MenuItem>
+                            <MenuItem value="draft">Upcoming</MenuItem>
+                            <MenuItem value="active">Live</MenuItem>
                             <MenuItem value="completed">Completed</MenuItem>
                           </Select>
                         </FormControl>
@@ -2595,7 +2568,7 @@ const TournamentDetail: React.FC = () => {
                 {selectedTournament && (
                   <Paper
                     elevation={0}
-                    sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 } }}
+                    sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 }, background: SOFT_SECTION_BACKGROUND }}
                   >
                     <SlideTabs
                       value={activeTournamentTab}
@@ -2634,207 +2607,29 @@ const TournamentDetail: React.FC = () => {
                 )}
 
                 {activeTournamentTab === "overview" && selectedTournament && (
-                  <Paper elevation={0} sx={sectionSx}>
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      alignItems="center"
-                      sx={{ mb: 0.5 }}
-                    >
-                      <InfoRounded sx={{ color: "#D9B45A", fontSize: 20 }} />
-                      <Typography
-                        variant="h6"
-                        sx={{ fontWeight: 900, color: "#0F2E25" }}
-                      >
-                        Tournament details
-                      </Typography>
-                    </Stack>
-                    <Typography sx={{ color: "#55665f", fontWeight: 650 }}>
-                      Organized by {selectedTournament.organizerName}
-                    </Typography>
+                  <TournamentDetailsCard
+                    tournament={selectedTournament}
+                    ball={ballTypeLabel(selectedTournament.ballType, selectedTournament.customBallType)}
+                    teamsCount={selectedTeams.length}
+                    playersCount={totalPlayers}
+                    today={localDateKey()}
+                    savingStatus={updatingStatus}
+                    onStatus={isOrganizer ? (status) => void handleTournamentStatusChange(status) : undefined}
+                    onEdit={isOrganizer ? () => handleEditTournament(selectedTournament) : undefined}
+                    onDelete={
+                      isOrganizer
+                        ? () => setDeletingTarget({ type: "tournament", id: selectedTournament.id, name: selectedTournament.name })
+                        : undefined
+                    }
+                  />
+                )}
 
-                    <Stack spacing={1} sx={{ mt: 2 }}>
-                      <Chip
-                        icon={<CalendarMonthRounded />}
-                        label={`${selectedTournament.startDate} to ${selectedTournament.endDate}`}
-                        sx={{
-                          justifyContent: "flex-start",
-                          fontWeight: 800,
-                          height: 36,
-                          px: 0.5,
-                          borderRadius: 99,
-                          color: "#0F2E25",
-                          background: "rgba(255,255,255,0.75)",
-                          border: "1px solid rgba(15,46,37,0.1)",
-                          "& .MuiChip-icon": { color: "#D9B45A" },
-                        }}
-                      />
-                      <Box
-                        sx={{
-                          p: 1.25,
-                          borderRadius: 3,
-                          background: "rgba(255,255,255,0.75)",
-                          border: "1px solid rgba(15,46,37,0.1)",
-                        }}
-                      >
-                        <VenueMapCard
-                          bare
-                          location={selectedTournament.location}
-                          mapUrl={selectedTournament.mapUrl}
-                        />
-                        {isOrganizer && !selectedTournament.mapUrl && (
-                          <Typography sx={{ mt: 1, fontSize: 12.5, fontWeight: 650, color: "#6b7a74" }}>
-                            Tip: add the Google Maps link in{" "}
-                            <Box
-                              component="button"
-                              type="button"
-                              onClick={() => handleEditTournament(selectedTournament)}
-                              sx={{ p: 0, border: 0, background: "none", cursor: "pointer", font: "inherit", fontWeight: 850, color: "#1b5443", textDecoration: "underline" }}
-                            >
-                              Edit details
-                            </Box>{" "}
-                            so players get directions to the exact ground.
-                          </Typography>
-                        )}
-                      </Box>
-                      <Chip
-                        icon={<SportsCricketRounded />}
-                        label={`${
-                          selectedTournament.matchLengthMode === "balls"
-                            ? `${selectedTournament.ballsPerMatch} balls`
-                            : `${selectedTournament.oversPerMatch} overs`
-                        }${
-                          selectedTournament.semiFinalOvers &&
-                          selectedTournament.semiFinalOvers !== selectedTournament.oversPerMatch
-                            ? ` (semis ${selectedTournament.semiFinalOvers})`
-                            : ""
-                        }${
-                          selectedTournament.finalOvers &&
-                          selectedTournament.finalOvers !== selectedTournament.oversPerMatch
-                            ? ` (final ${selectedTournament.finalOvers})`
-                            : ""
-                        }, ${ballTypeLabel(
-                          selectedTournament.ballType,
-                          selectedTournament.customBallType,
-                        )} ball`}
-                        sx={{
-                          justifyContent: "flex-start",
-                          fontWeight: 800,
-                          height: 36,
-                          px: 0.5,
-                          borderRadius: 99,
-                          color: "#0F2E25",
-                          background: "rgba(255,255,255,0.75)",
-                          border: "1px solid rgba(15,46,37,0.1)",
-                          "& .MuiChip-icon": { color: "#D9B45A" },
-                        }}
-                      />
-                    </Stack>
-
-                    <Box
-                      sx={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                        gap: 1,
-                        mt: 2,
-                      }}
-                    >
-                      {[
-                        ["Format", formatLabel(selectedTournament.format)],
-                        ["Setup", squadModeLabel(selectedTournament.squadMode)],
-                        ["Status", statusLabel(selectedTournament.status)],
-                        ["Window", getTournamentStatus(selectedTournament)],
-                        ["Teams", String(selectedTeams.length)],
-                        ["Players", String(totalPlayers)],
-                      ].map(([label, value]) => (
-                        <Box
-                          key={label}
-                          sx={{
-                            p: 1.3,
-                            borderRadius: 3,
-                            background: "rgba(255,255,255,0.75)",
-                            border: "1px solid rgba(15,46,37,0.08)",
-                            boxShadow: "0 1px 2px rgba(6,24,18,0.04)",
-                          }}
-                        >
-                          <Typography
-                            sx={{
-                              color: "#6b7a74",
-                              fontSize: 11,
-                              fontWeight: 850,
-                              letterSpacing: 0.6,
-                              textTransform: "uppercase",
-                            }}
-                          >
-                            {label}
-                          </Typography>
-                          <Typography
-                            sx={{ color: "#0F2E25", fontWeight: 900 }}
-                          >
-                            {value}
-                          </Typography>
-                        </Box>
-                      ))}
-                    </Box>
-
-                    {isOrganizer && (
-                    <>
-                    <FormControl
-                      fullWidth
-                      sx={{
-                        ...fieldSx,
-                        mt: 2,
-                      }}
-                    >
-                      <InputLabel>Tournament Status</InputLabel>
-                      <Select
-                        label="Tournament Status"
-                        value={selectedTournament.status}
-                        disabled={updatingStatus}
-                        onChange={(event) =>
-                          handleTournamentStatusChange(
-                            event.target.value as TournamentStatus,
-                          )
-                        }
-                      >
-                        <MenuItem value="draft">Draft</MenuItem>
-                        <MenuItem value="active">Active</MenuItem>
-                        <MenuItem value="completed">Completed</MenuItem>
-                      </Select>
-                    </FormControl>
-
-                    <Stack
-                      direction={{ xs: "column", sm: "row" }}
-                      spacing={1}
-                      sx={{ flexWrap: "wrap", mt: 2 }} useFlexGap>
-                      <Button
-                        fullWidth
-                        startIcon={<EditRounded />}
-                        onClick={() => handleEditTournament(selectedTournament)}
-                        sx={softButtonSx}
-                      >
-                        Edit details
-                      </Button>
-                      <Button
-                        fullWidth
-                        startIcon={<DeleteRounded />}
-                        onClick={() =>
-                          setDeletingTarget({
-                            type: "tournament",
-                            id: selectedTournament.id,
-                            name: selectedTournament.name,
-                          })
-                        }
-                        sx={{
-                            ...dangerButtonSx,
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </Stack>
-                    </>
-                    )}
-                  </Paper>
+                {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
+                  <SponsorsCard
+                    tournamentId={selectedTournament.id}
+                    sponsors={selectedTournament.sponsors}
+                    onSaved={(sponsors) => setTournament((current) => current && { ...current, sponsors })}
+                  />
                 )}
 
                 {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
@@ -3597,9 +3392,9 @@ const TournamentDetail: React.FC = () => {
             isLoggedIn &&
             selectedTournament &&
             selectedTournamentUsesPlayers && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack
-                  direction={{ xs: "column", sm: "row" }}
+                  direction="row"
                   justifyContent="space-between"
                   spacing={1}
                   onClick={() => setShowPlayerStats((prev) => !prev)}
@@ -3610,24 +3405,19 @@ const TournamentDetail: React.FC = () => {
                       <LeaderboardRounded sx={{ color: "#D9B45A" }} />
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0F2E25" }}
+                        sx={{ fontWeight: 800, color: "#0F2E25" }}
                       >
                         Player stats
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Individual stats are calculated on the backend from
-                      completed tournament matches.
+                    <Typography sx={{ color: "#56665f", fontSize: 14.5 }}>
+                      Runs and wickets from every completed match, team by team.
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} alignItems="center">
-                    <Chip
-                      label={`${playerLeaderboard.length} players`}
-                      sx={{
-                        fontWeight: 900,
-                        alignSelf: { xs: "flex-start", sm: "center" },
-                      }}
-                    />
+                    <Typography sx={{ fontSize: 14, color: "#56665f", whiteSpace: "nowrap" }}>
+                      {playerLeaderboard.length} players
+                    </Typography>
                     <ExpandMoreRounded
                       sx={{
                         color: "#D9B45A",
@@ -3647,203 +3437,14 @@ const TournamentDetail: React.FC = () => {
                         Add player teams to show individual tournament stats.
                       </Alert>
                     ) : (
-                      <Stack spacing={1}>
+                      <Stack spacing={1.5}>
                         {playerStatsByTeam.map((team, teamIndex) => (
-                          <Accordion
+                          <TeamPlayerStats
                             key={team.teamId}
-                            defaultExpanded={teamIndex === 0}
-                            disableGutters
-                            elevation={0}
-                            sx={{
-                              borderRadius: "8px !important",
-                              border: "1px solid rgba(15,46,37,0.14)",
-                              overflow: "hidden",
-                              bgcolor: "rgba(255,255,255,0.82)",
-                              "&:before": { display: "none" },
-                            }}
-                          >
-                            <AccordionSummary
-                              expandIcon={<ExpandMoreRounded />}
-                              sx={{
-                                minHeight: 54,
-                                px: 1.5,
-                                "& .MuiAccordionSummary-content": {
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: 1,
-                                },
-                              }}
-                            >
-                              <Typography
-                                sx={{
-                                  color: "#0F2E25",
-                                  fontWeight: 950,
-                                  overflowWrap: "anywhere",
-                                }}
-                              >
-                                {team.teamName}
-                              </Typography>
-                              <Chip
-                                size="small"
-                                label={`${team.players.length} players`}
-                                sx={{
-                                  flexShrink: 0,
-                                  color: "#0b6f55",
-                                  bgcolor: "rgba(11,127,97,0.1)",
-                                  fontWeight: 900,
-                                }}
-                              />
-                            </AccordionSummary>
-                            <AccordionDetails sx={{ p: 1.2, pt: 0 }}>
-                              <Stack
-                                spacing={0.8}
-                                sx={{ display: { xs: "flex", sm: "none" } }}
-                              >
-                                {team.players.map((row) => (
-                                  <Box
-                                    key={`${row.id}-${team.teamId}-card`}
-                                    sx={{
-                                      p: 1.1,
-                                      borderRadius: 1.5,
-                                      border: "1px solid rgba(15,46,37,0.12)",
-                                      background: "rgba(255,255,255,0.82)",
-                                    }}
-                                  >
-                                    <Typography
-                                      sx={{
-                                        color: "#0F2E25",
-                                        fontWeight: 900,
-                                        overflowWrap: "anywhere",
-                                        fontSize: 13.5,
-                                      }}
-                                    >
-                                      {row.username
-                                        ? `${row.name} @${row.username}`
-                                        : row.name}
-                                    </Typography>
-                                    <Stack
-                                      direction="row"
-                                      spacing={1.4}
-                                      flexWrap="wrap"
-                                      useFlexGap
-                                      sx={{ mt: 0.6 }}
-                                    >
-                                      {[
-                                        ["M", row.matchesPlayed],
-                                        ["Runs", row.runs],
-                                        ["4s", row.fours],
-                                        ["6s", row.sixes],
-                                        ["Wkts", row.wickets],
-                                      ].map(([label, value]) => (
-                                        <Box key={label} sx={{ minWidth: 34 }}>
-                                          <Typography
-                                            sx={{
-                                              fontSize: 10.5,
-                                              color: "#8a94a6",
-                                              fontWeight: 800,
-                                              lineHeight: 1.3,
-                                            }}
-                                          >
-                                            {label}
-                                          </Typography>
-                                          <Typography
-                                            sx={{
-                                              color: "#0F2E25",
-                                              fontWeight: 850,
-                                              fontSize: 13.5,
-                                            }}
-                                          >
-                                            {value}
-                                          </Typography>
-                                        </Box>
-                                      ))}
-                                    </Stack>
-                                  </Box>
-                                ))}
-                              </Stack>
-                              <Box
-                                sx={{
-                                  overflowX: "auto",
-                                  display: { xs: "none", sm: "block" },
-                                }}
-                              >
-                                <Box
-                                  sx={{
-                                    minWidth: 620,
-                                    display: "grid",
-                                    gridTemplateColumns:
-                                      "minmax(180px, 1.6fr) repeat(5, minmax(64px, 0.65fr))",
-                                    gap: 0.6,
-                                  }}
-                                >
-                                  {[
-                                    "Player",
-                                    "M",
-                                    "Runs",
-                                    "4s",
-                                    "6s",
-                                    "Wkts",
-                                  ].map((label) => (
-                                    <Tooltip
-                                      key={label}
-                                      title={
-                                        PLAYER_STAT_HEADER_LABELS[label] ?? ""
-                                      }
-                                    >
-                                      <Typography
-                                        sx={{
-                                          p: 1,
-                                          borderRadius: 1.5,
-                                          color: "#55665f",
-                                          background: "rgba(27,84,67,0.08)",
-                                          fontSize: 12,
-                                          fontWeight: 900,
-                                          cursor: PLAYER_STAT_HEADER_LABELS[
-                                            label
-                                          ]
-                                            ? "help"
-                                            : "default",
-                                        }}
-                                      >
-                                        {label}
-                                      </Typography>
-                                    </Tooltip>
-                                  ))}
-                                  {team.players.map((row) => (
-                                    <React.Fragment
-                                      key={`${row.id}-${team.teamId}`}
-                                    >
-                                      {[
-                                        row.username
-                                          ? `${row.name} @${row.username}`
-                                          : row.name,
-                                        row.matchesPlayed,
-                                        row.runs,
-                                        row.fours,
-                                        row.sixes,
-                                        row.wickets,
-                                      ].map((value, index) => (
-                                        <Typography
-                                          key={`${row.id}-${index}`}
-                                          sx={{
-                                            p: 1,
-                                            borderRadius: 1.5,
-                                            color: "#0F2E25",
-                                            background:
-                                              "rgba(255,255,255,0.72)",
-                                            fontWeight: index === 0 ? 900 : 800,
-                                            overflowWrap: "anywhere",
-                                          }}
-                                        >
-                                          {value}
-                                        </Typography>
-                                      ))}
-                                    </React.Fragment>
-                                  ))}
-                                </Box>
-                              </Box>
-                            </AccordionDetails>
-                          </Accordion>
+                            teamName={team.teamName}
+                            players={team.players}
+                            defaultOpen={teamIndex === 0}
+                          />
                         ))}
                       </Stack>
                     )}
@@ -3927,7 +3528,7 @@ const TournamentDetail: React.FC = () => {
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
             selectedTournament && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
                   justifyContent="space-between"
@@ -3946,7 +3547,7 @@ const TournamentDetail: React.FC = () => {
                       </Typography>
                     </Stack>
                     <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Finished tournament fixtures with synced result details.
+                      Scores, results and the best player of each match.
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -3980,211 +3581,40 @@ const TournamentDetail: React.FC = () => {
                         scorer finish action syncs the result.
                       </Alert>
                     ) : (
-                      <Stack spacing={1}>
+                      <Box
+                        sx={{
+                          display: "grid",
+                          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" },
+                          gap: { xs: 1.5, sm: 2 },
+                        }}
+                      >
                         {completedMatches.map((match) => {
-                          const [resolvedTeam1Name, resolvedTeam2Name] =
-                            getResolvedMatchTeamNames(match);
+                          const names = getResolvedMatchTeamNames(match);
                           return (
-                            <Box
+                            <CompletedMatchCard
                               key={match.id}
-                              sx={{
-                                p: 1.4,
-                                borderRadius: 1.5,
-                                border: "1px solid rgba(15,46,37,0.14)",
-                                background: "#f8fbfd",
-                              }}
-                            >
-                              <Stack
-                                direction={{ xs: "column", sm: "row" }}
-                                spacing={1}
-                                justifyContent="space-between"
-                                alignItems={{ xs: "stretch", sm: "flex-start" }} flexWrap="wrap" useFlexGap>
-                                <Box>
-                                  {match.playoffSlot && (
-                                    <Chip
-                                      size="small"
-                                      label={playoffLabel(match.playoffSlot).toUpperCase()}
-                                      sx={{
-                                        height: 20,
-                                        mb: 0.5,
-                                        fontWeight: 900,
-                                        fontSize: 10.5,
-                                        bgcolor: match.stage === "final" ? "#fff3cd" : "rgba(27,84,67,0.1)",
-                                        color: match.stage === "final" ? "#7a5300" : "#1b5443",
-                                      }}
-                                    />
-                                  )}
-                                  <Typography
-                                    sx={{ color: "#0F2E25", fontWeight: 900 }}
-                                  >
-                                    {resolvedTeam1Name} vs {resolvedTeam2Name}
-                                  </Typography>
-                                  <Typography
-                                    sx={{ color: "#55665f", fontWeight: 750 }}
-                                  >
-                                    {match.resultText ||
-                                      (match.winnerTeamName
-                                        ? `${match.winnerTeamName} won`
-                                        : "Result synced")}
-                                  </Typography>
-                                </Box>
-                                <Stack
-                                  direction={{ xs: "column", sm: "row" }}
-                                  spacing={0.8}
-                                  alignItems={{ xs: "stretch", sm: "center" }} flexWrap="wrap" useFlexGap>
-                                  <Chip
-                                    size="small"
-                                    label={
-                                      match.completedAt?.slice(0, 10) ||
-                                      "Completed"
-                                    }
-                                    sx={{
-                                      bgcolor: "rgba(11,127,97,0.1)",
-                                      color: "#0b6f55",
-                                      fontWeight: 900,
-                                    }}
-                                  />
-                                  {match.liveCode && (
-                                    <Button
-                                      size="small"
-                                      startIcon={<ShareRounded fontSize="small" />}
-                                      onClick={() =>
-                                        shareMatch(match.liveCode, resolvedTeam1Name, resolvedTeam2Name)
-                                      }
-                                      sx={{ ...softButtonSx, minHeight: 32, px: 1.2 }}
-                                    >
-                                      Share
-                                    </Button>
-                                  )}
-                                  {match.scorerMatchId && (
-                                    <Button
-                                      size="small"
-                                      onClick={() =>
-                                        navigate(
-                                          `/match-history/${encodeURIComponent(
-                                            match.scorerMatchId || "",
-                                          )}`,
-                                        )
-                                      }
-                                      sx={{
-                                        ...softButtonSx,
-                                        minHeight: 32,
-                                        px: 1.2,
-                                      }}
-                                    >
-                                      View history
-                                    </Button>
-                                  )}
-                                </Stack>
-                              </Stack>
-                              <Stack
-                                direction="row"
-                                spacing={1}
-                                alignItems="center"
-                                sx={{
-                                  mt: 1,
-                                  px: 1,
-                                  py: 0.6,
-                                  borderRadius: 1.2,
-                                  bgcolor: "#fffaf0",
-                                  border: "1px solid rgba(201,138,0,0.25)",
-                                }}
-                              >
-                                <EmojiEventsRounded sx={{ fontSize: 18, color: "#c98a00" }} />
-                                <Typography sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#55665f" }}>
-                                  Man of the Match:{" "}
-                                  {match.manOfTheMatch ? (
-                                    <>
-                                      <Box component="span" sx={{ color: "#7a5300", fontWeight: 900 }}>
-                                        {match.manOfTheMatch.name}
-                                      </Box>
-                                      {match.manOfTheMatch.teamName ? ` (${match.manOfTheMatch.teamName})` : ""}
-                                      {match.manOfTheMatch.summary ? ` · ${match.manOfTheMatch.summary}` : ""}
-                                      {match.manOfTheMatch.auto ? " · auto-picked" : ""}
-                                    </>
-                                  ) : (
-                                    "not set"
-                                  )}
-                                </Typography>
-                                {isOrganizer && (
-                                  <Button
-                                    size="small"
-                                    onClick={() => setAwardDialog({ kind: "match", matchId: match.id })}
-                                    sx={{ ...softButtonSx, minHeight: 28, px: 1, fontSize: 12.5 }}
-                                  >
-                                    {match.manOfTheMatch ? "Change" : "Choose"}
-                                  </Button>
-                                )}
-                              </Stack>
-                              {match.snapshot && (
-                                <Stack
-                                  direction={{ xs: "column", sm: "row" }}
-                                  spacing={1}
-                                  sx={{ mt: 1 }}
-                                >
-                                  {[resolvedTeam1Name, resolvedTeam2Name].map(
-                                    (teamName, teamIndex) => {
-                                      const isWinner =
-                                        match.winnerTeamName === teamName;
-                                      return (
-                                        <Box
-                                          key={`${match.id}-${teamIndex}-${teamName}`}
-                                          sx={{
-                                            flex: 1,
-                                            p: 1,
-                                            borderRadius: 1.2,
-                                            bgcolor: isWinner
-                                              ? "rgba(11,127,97,0.06)"
-                                              : "#fff",
-                                            border: isWinner
-                                              ? "1px solid rgba(11,127,97,0.35)"
-                                              : "1px solid rgba(15,46,37,0.1)",
-                                          }}
-                                        >
-                                          <Stack
-                                            direction="row"
-                                            spacing={0.4}
-                                            alignItems="center"
-                                          >
-                                            {isWinner && (
-                                              <EmojiEventsRounded
-                                                sx={{
-                                                  fontSize: 14,
-                                                  color: "#0b7f61",
-                                                }}
-                                              />
-                                            )}
-                                            <Typography
-                                              sx={{
-                                                color: "#55665f",
-                                                fontSize: 12,
-                                                fontWeight: 800,
-                                              }}
-                                            >
-                                              {teamName}
-                                            </Typography>
-                                          </Stack>
-                                          <Typography
-                                            sx={{
-                                              color: "#0F2E25",
-                                              fontWeight: 950,
-                                            }}
-                                          >
-                                            {getScoreSummary(
-                                              match.snapshot,
-                                              teamName,
-                                            )}
-                                          </Typography>
-                                        </Box>
-                                      );
-                                    },
-                                  )}
-                                </Stack>
-                              )}
-                            </Box>
+                              teams={names.map((name) => ({
+                                name,
+                                logoUrl: selectedTeams.find((team: TournamentTeam) => team.name === name)?.logoUrl,
+                                score: match.snapshot ? getScoreSummary(match.snapshot, name) : "",
+                                won: Boolean(name) && match.winnerTeamName === name,
+                              }))}
+                              resultText={match.resultText || (match.winnerTeamName ? `${match.winnerTeamName} won` : "Completed")}
+                              note={match.snapshot ? revisedTargetText(match.snapshot) : ""}
+                              date={match.completedAt}
+                              stage={match.playoffSlot ? playoffLabel(match.playoffSlot) : ""}
+                              award={match.manOfTheMatch}
+                              onScorecard={
+                                match.scorerMatchId
+                                  ? () => navigate(`/match-history/${encodeURIComponent(match.scorerMatchId || "")}`)
+                                  : undefined
+                              }
+                              onShare={match.liveCode ? () => shareMatch(match.liveCode, names[0], names[1]) : undefined}
+                              onPickAward={isOrganizer ? () => setAwardDialog({ kind: "match", matchId: match.id }) : undefined}
+                            />
                           );
                         })}
-                      </Stack>
+                      </Box>
                     )}
                   </Box>
                 </Collapse>
@@ -4194,9 +3624,9 @@ const TournamentDetail: React.FC = () => {
           {activeTournamentTab === "teams" &&
             isLoggedIn &&
             selectedTournament && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack
-                  direction={{ xs: "column", sm: "row" }}
+                  direction="row"
                   justifyContent="space-between"
                   spacing={1}
                   onClick={() => setShowRegisteredTeams((prev) => !prev)}
@@ -4206,7 +3636,7 @@ const TournamentDetail: React.FC = () => {
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Typography
                         variant="h6"
-                        sx={{ fontWeight: 900, color: "#0F2E25" }}
+                        sx={{ fontWeight: 800, color: "#0F2E25" }}
                       >
                         Registered teams
                       </Typography>
@@ -4222,16 +3652,15 @@ const TournamentDetail: React.FC = () => {
                         />
                       )}
                     </Stack>
-                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Team statistics are calculated by the backend from
-                      tournament match results and saved to the database.
+                    <Typography sx={{ color: "#56665f", fontSize: 14.5 }}>
+                      Each team&apos;s results so far and its players.
                     </Typography>
                   </Box>
                   <ExpandMoreRounded
                     sx={{
                       color: "#D9B45A",
                       flexShrink: 0,
-                      alignSelf: { xs: "flex-end", sm: "center" },
+                      alignSelf: "center",
                       transform: showRegisteredTeams
                         ? "rotate(180deg)"
                         : "rotate(0deg)",
@@ -4254,294 +3683,21 @@ const TournamentDetail: React.FC = () => {
                             xs: "1fr",
                             md: "repeat(2, minmax(0, 1fr))",
                           },
-                          gap: 1.5,
+                          gap: 2,
                         }}
                       >
-                        {selectedTeams.map((team: TournamentTeam) => {
-                          const teamPlayers = team.players ?? [];
-                          const teamStats = {
-                            played:
-                              team.statistics?.matchesPlayed ??
-                              team.stats?.played ??
-                              0,
-                            won: team.statistics?.wins ?? team.stats?.won ?? 0,
-                            lost:
-                              team.statistics?.losses ?? team.stats?.lost ?? 0,
-                            points:
-                              team.statistics?.points ??
-                              team.stats?.points ??
-                              0,
-                            netRunRate:
-                              team.statistics?.netRunRate ??
-                              team.stats?.netRunRate ??
-                              0,
-                          };
-
-                          const captain = teamPlayers.find(
-                            (player) =>
-                              player.role?.trim().toLowerCase() === "captain",
-                          );
-                          const viceCaptain = teamPlayers.find(
-                            (player) =>
-                              player.role?.trim().toLowerCase() ===
-                              "vice captain",
-                          );
-
-                          return (
-                            <Paper
-                              key={team.id}
-                              elevation={0}
-                              sx={{
-                                borderRadius: 3,
-                                border: "1.5px solid rgba(27,84,67,0.14)",
-                                background: "#fff",
-                                overflow: "hidden",
-                                transition:
-                                  "box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease",
-                                "&:hover": {
-                                  borderColor: "rgba(27,84,67,0.4)",
-                                  boxShadow: "0 12px 28px rgba(6,24,18,0.12)",
-                                  transform: "translateY(-2px)",
-                                },
-                              }}
-                            >
-                              <Box
-                                sx={{
-                                  height: 4,
-                                  background:
-                                    "linear-gradient(90deg, #2f7a62 0%, #1b5443 100%)",
-                                }}
-                              />
-                              <Box sx={{ p: 1.6 }}>
-                                <Stack
-                                  direction="row"
-                                  spacing={1.2}
-                                  alignItems="flex-start"
-                                  justifyContent="space-between"
-                                >
-                                  <Stack
-                                    direction="row"
-                                    spacing={1.2}
-                                    alignItems="center"
-                                    sx={{ minWidth: 0 }}
-                                  >
-                                    <Avatar
-                                      src={team.logoUrl || undefined}
-                                      sx={{
-                                        background: team.logoUrl
-                                          ? undefined
-                                          : getTeamAvatarGradient(
-                                              team.id || team.name,
-                                            ),
-                                        fontWeight: 900,
-                                        width: 44,
-                                        height: 44,
-                                      }}
-                                    >
-                                      {team.name.slice(0, 1).toUpperCase()}
-                                    </Avatar>
-                                    <Box sx={{ minWidth: 0 }}>
-                                      <Typography
-                                        sx={{
-                                          color: "#0F2E25",
-                                          fontWeight: 900,
-                                          whiteSpace: "normal",
-                                          overflowWrap: "break-word",
-                                        }}
-                                        title={team.name}
-                                      >
-                                        {team.name}
-                                      </Typography>
-                                      <Typography
-                                        sx={{
-                                          color: "#55665f",
-                                          fontWeight: 700,
-                                          fontSize: 13,
-                                        }}
-                                      >
-                                        Captain: {team.captainName}
-                                      </Typography>
-                                    </Box>
-                                  </Stack>
-                                  <Stack direction="row" spacing={0.4}>
-                                    {isOrganizer && <Tooltip title="Delete team">
-                                      <IconButton
-                                        size="small"
-                                        onClick={() =>
-                                          setDeletingTarget({
-                                            type: "team",
-                                            id: team.id,
-                                            name: team.name,
-                                          })
-                                        }
-                                        sx={{
-                                          ...ghostIconButtonSx,
-                                          width: 34,
-                                          height: 34,
-                                          color: "#b42318 !important",
-                                          borderColor: "rgba(180,35,24,0.28)",
-                                        }}
-                                      >
-                                        <DeleteRounded fontSize="small" />
-                                      </IconButton>
-                                    </Tooltip>}
-                                  </Stack>
-                                </Stack>
-
-                                <Box
-                                  sx={{
-                                    display: "grid",
-                                    gridTemplateColumns:
-                                      "repeat(5, minmax(0, 1fr))",
-                                    gap: 0.8,
-                                    my: 1.4,
-                                  }}
-                                >
-                                  {[
-                                    ["P", "Played", teamStats.played],
-                                    ["W", "Won", teamStats.won],
-                                    ["L", "Lost", teamStats.lost],
-                                    ["Pts", "Points", teamStats.points],
-                                    [
-                                      "NRR",
-                                      "Net Run Rate",
-                                      teamStats.netRunRate.toFixed(2),
-                                    ],
-                                  ].map(([label, fullLabel, value]) => (
-                                    <Tooltip key={label} title={fullLabel}>
-                                      <Box
-                                        sx={{
-                                          p: 0.8,
-                                          borderRadius: 1.5,
-                                          textAlign: "center",
-                                          background: "rgba(11,127,97,0.08)",
-                                          cursor: "default",
-                                        }}
-                                      >
-                                        <Typography
-                                          sx={{
-                                            fontSize: 11,
-                                            color: "#55665f",
-                                            fontWeight: 800,
-                                          }}
-                                        >
-                                          {label}
-                                        </Typography>
-                                        <Typography
-                                          sx={{
-                                            color: "#0F2E25",
-                                            fontWeight: 900,
-                                          }}
-                                        >
-                                          {value}
-                                        </Typography>
-                                      </Box>
-                                    </Tooltip>
-                                  ))}
-                                </Box>
-
-                                {selectedTournamentUsesPlayers ? (
-                                  <>
-                                    <Typography
-                                      sx={{
-                                        color: "#55665f",
-                                        fontWeight: 800,
-                                        mb: 0.8,
-                                        fontSize: 13,
-                                      }}
-                                    >
-                                      Players ({teamPlayers.length})
-                                    </Typography>
-                                    {(captain || viceCaptain) && (
-                                      <Stack
-                                        direction="row"
-                                        spacing={0.6}
-                                        flexWrap="wrap"
-                                        useFlexGap
-                                        sx={{ mb: 0.8 }}
-                                      >
-                                        {captain && (
-                                          <Chip
-                                            icon={getPlayerRoleIcon("Captain")}
-                                            label={`Captain: ${captain.name}`}
-                                            size="small"
-                                            sx={{
-                                              fontWeight: 850,
-                                              bgcolor: "rgba(198,146,20,0.14)",
-                                              color: "#8a6200",
-                                              border:
-                                                "1px solid rgba(198,146,20,0.3)",
-                                              "& .MuiChip-icon": {
-                                                color: "#8a6200 !important",
-                                              },
-                                            }}
-                                          />
-                                        )}
-                                        {viceCaptain && (
-                                          <Chip
-                                            icon={getPlayerRoleIcon(
-                                              "Vice Captain",
-                                            )}
-                                            label={`Vice Captain: ${viceCaptain.name}`}
-                                            size="small"
-                                            sx={{
-                                              fontWeight: 850,
-                                              bgcolor: "rgba(27,84,67,0.12)",
-                                              color: "#1b5443",
-                                              border:
-                                                "1px solid rgba(27,84,67,0.3)",
-                                              "& .MuiChip-icon": {
-                                                color: "#1b5443 !important",
-                                              },
-                                            }}
-                                          />
-                                        )}
-                                      </Stack>
-                                    )}
-                                    <Stack
-                                      direction="row"
-                                      spacing={0.6}
-                                      flexWrap="wrap"
-                                      useFlexGap
-                                    >
-                                      {teamPlayers
-                                        .filter(
-                                          (player) =>
-                                            player !== captain &&
-                                            player !== viceCaptain,
-                                        )
-                                        .map((player) => (
-                                          <Chip
-                                            key={player.id}
-                                            icon={getPlayerRoleIcon(
-                                              player.role,
-                                            )}
-                                            label={
-                                              player.username
-                                                ? `${player.name} @${player.username}`
-                                                : player.name
-                                            }
-                                            size="small"
-                                            title={player.role || "Player"}
-                                            sx={{
-                                              fontWeight: 700,
-                                              bgcolor: "rgba(15,46,37,0.05)",
-                                            }}
-                                          />
-                                        ))}
-                                    </Stack>
-                                  </>
-                                ) : (
-                                  <Chip
-                                    label="Team-only scoring"
-                                    size="small"
-                                    sx={{ fontWeight: 800 }}
-                                  />
-                                )}
-                              </Box>
-                            </Paper>
-                          );
-                        })}
+                        {selectedTeams.map((team: TournamentTeam) => (
+                          <TeamCard
+                            key={team.id}
+                            team={team}
+                            showPlayers={selectedTournamentUsesPlayers}
+                            onDelete={
+                              isOrganizer
+                                ? () => setDeletingTarget({ type: "team", id: team.id, name: team.name })
+                                : undefined
+                            }
+                          />
+                        ))}
                       </Box>
                     )}
                   </Box>

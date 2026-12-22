@@ -1,5 +1,6 @@
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
+import { readSponsors, type Sponsor } from "../utils/sponsors";
 import { scorerDevice } from "../utils/scorerDevice";
 import type {
   PlayerAward,
@@ -397,6 +398,7 @@ const normalizeTournament = (
     location: asString(tournament.location),
     mapUrl: asString(tournament.mapUrl ?? tournament.map_url),
     logoUrl: resolveApiMediaUrl(asString(tournament.logoUrl ?? tournament.logo_url)),
+    sponsors: readSponsors(tournament.sponsors),
     ballType:
       tournament.ballType === "leather" ||
       tournament.ballType === "custom" ||
@@ -641,6 +643,16 @@ export const TournamentService = {
       { method: "PUT", body: JSON.stringify({ fixtures }) },
     );
     return extractTournament(data);
+  },
+
+  /** Saves the whole list, main sponsor first (new ones have no id). */
+  updateSponsors: async (id: string, sponsors: Sponsor[]): Promise<Sponsor[]> => {
+    requireLoggedIn();
+    const data = await AuthService.request<{ sponsors: unknown }>(
+      `/tournaments/${encodeURIComponent(id)}/sponsors`,
+      { method: "PUT", body: JSON.stringify({ sponsors }) },
+    );
+    return readSponsors(data.sponsors);
   },
 
   deleteTournament: async (id: string) => {

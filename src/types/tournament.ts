@@ -110,6 +110,8 @@ export interface TournamentRecord {
   fixtures: TournamentFixture[];
   visibility: TournamentVisibility;
   manOfTheTournament?: PlayerAward | null;
+  /** "scorer": invited to score its matches, nothing else. Missing = organizer. */
+  myRole?: "organizer" | "scorer";
   teamsCount?: number;
   teams: TournamentTeam[];
   matches?: TournamentMatch[];
@@ -279,6 +281,8 @@ export interface TournamentScorerSetup {
   /** The match's permanent watch code; the scorer broadcasts under it. */
   liveCode?: string;
   resumeMatch?: boolean;
+  /** Missing = the organizer. "guest": was handed only this match. */
+  role?: "organizer" | "scorer" | "guest";
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;

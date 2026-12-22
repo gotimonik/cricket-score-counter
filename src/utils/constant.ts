@@ -148,6 +148,8 @@ export const SocketIOServerEvents = {
   GAME_STATUS: "GAME_STATUS",
   /** Stream overlay card: { gameId, id, kind, remainingMs, next? }. */
   OVERLAY_SCENE: "OVERLAY_SCENE",
+  /** To a scoring phone: another one scores this match. { gameId, reason: "moved" | "busy" } */
+  SCORER_MOVED: "SCORER_MOVED",
 };
 export const SocketIOClientEvents = {
   GAME_JOIN: "GAME_JOIN",

@@ -16,7 +16,7 @@ export type OverlayLinkResult =
   | { status: "error"; message: string };
 
 const DENIED_MESSAGE =
-  "Only the person scoring this match, signed in with the same account, or the tournament organizer can get its overlay link.";
+  "Only the person scoring this match, signed in with the same account, or the tournament's organizer and scorers can get its overlay link.";
 
 export const requestOverlayLink = async (gameId: string): Promise<OverlayLinkResult> => {
   if (!AuthService.isLoggedIn()) return { status: "login" };

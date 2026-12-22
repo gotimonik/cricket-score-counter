@@ -327,10 +327,12 @@ const request = async <T>(
     }
   }
 
-  throw new Error(
+  throw new ApiError(
     lastData?.message ||
       lastData?.error ||
       (lastStatus ? "Something went wrong." : "Unable to reach server."),
+    lastStatus,
+    (lastData ?? {}) as Record<string, unknown>,
   );
 };
 

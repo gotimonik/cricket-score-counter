@@ -20,8 +20,12 @@ import { ballEffect, legalBallsIn } from "../utils/undoBall";
 import DroppedCatchModal from "../modals/DroppedCatchModal";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
-import { encodeScoreStateForWire } from "../utils/scoreStateWire";
-import { encodeSuperOverContext, type SuperOverContext } from "../utils/superOverView";
+import { decodeScoreStateWire, encodeScoreStateForWire } from "../utils/scoreStateWire";
+import { clearHandoff, scorerDevice, takeHandoff, type MatchHandoff } from "../utils/scorerDevice";
+import MoveScoringDialog from "./scorer/MoveScoringDialog";
+import ScoringMovedDialog, { type MovedReason } from "./scorer/ScoringMovedDialog";
+import ScorerService from "../services/ScorerService";
+import { decodeSuperOverContext, encodeSuperOverContext, type SuperOverContext } from "../utils/superOverView";
 import { battersAfterRunOut } from "../utils/runOut";
 import { battersInEvents, relabelBatters, relabelBowlerInOver } from "../utils/relabelBatters";
 import ScoreDisplay from "./ScoreDisplay";
@@ -55,7 +59,7 @@ import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { PlayerStatsService } from "../services/PlayerStatsService";
 import useNavigationEvents from "../hooks/useNavigationEvents";
 import WebSocketService from "../services/WebSocketService";
-import { SocketIOClientEvents } from "../utils/constant";
+import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import MetaHelmet from "./MetaHelmet";
 import { useTranslation } from "react-i18next";
@@ -64,7 +68,7 @@ import {
   saveCompletedMatch,
 } from "../utils/completedMatches";
 import { getStoredAppPreferences } from "../utils/appPreferences";
-import AuthService from "../services/AuthService";
+import AuthService, { ApiError } from "../services/AuthService";
 import PlayerMatchService from "../services/PlayerMatchService";
 import LoadingOverlay from "./LoadingOverlay";
 import { useAdMob } from "../hooks/useAdMob";
@@ -170,6 +174,7 @@ const AppBarSection: React.FC<{
   gameId: string;
   onHomeNavigate: () => void;
   onShare: () => void;
+  onMoveScoring?: () => void;
   onStreamControls?: () => void;
   /** Match scored with players: the stream overlay is only for these. */
   streamOverlayEnabled?: boolean;
@@ -196,6 +201,7 @@ const AppBarSection: React.FC<{
   gameId,
   onHomeNavigate,
   onShare,
+  onMoveScoring,
   onStreamControls,
   streamOverlayEnabled,
   onReset,
@@ -223,6 +229,7 @@ const AppBarSection: React.FC<{
       onLeaveGame={onLeaveGame}
       onHomeNavigate={onHomeNavigate}
       onShare={onShare}
+      onMoveScoring={onMoveScoring}
       onStreamControls={onStreamControls}
       onReset={onReset}
       onShowHistory={onShowHistory}
@@ -974,10 +981,13 @@ const CricketScorer: React.FC = () => {
   const resumeMatchId = searchParams.get("resume");
   const resumeTournamentId = searchParams.get("tournamentId");
   const tournamentSetupId = searchParams.get("tournamentSetup");
+  // A live match this phone took over (/score-here), under its own code.
+  const handoffCode = searchParams.get("handoff");
   // Tournament matches broadcast under their permanent watch code (so a link
   // the organizer shared keeps working whenever the match is scored or
   // resumed); casual matches get a fresh random code as before.
   const initialGameId = useMemo(() => {
+    if (handoffCode) return handoffCode;
     const tournamentMatchId = tournamentSetupId || (resumeTournamentId ? resumeMatchId : null);
     if (tournamentMatchId) {
       try {
@@ -1009,6 +1019,25 @@ const CricketScorer: React.FC = () => {
   const savedMatchClientIdRef = useRef(initialGameId);
   const lastAutoSavedOverRef = useRef("");
   const hasSentGameEndRef = useRef(false);
+
+  // Another phone scores this match now: this one stops sending and saving.
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [movedReason, setMovedReason] = useState<MovedReason | null>(null);
+  useEffect(() => {
+    const onMoved = (raw: unknown) => {
+      try {
+        const p = (typeof raw === "string" ? JSON.parse(raw) : raw) as { gameId?: string; reason?: MovedReason };
+        if (p?.gameId !== gameId) return;
+        setMoveOpen(false);
+        // Handed over from here: keep saying so if a late update is refused too.
+        setMovedReason((prev) => prev ?? (p.reason === "moved" ? "moved" : "busy"));
+      } catch {
+        // ignore a malformed message
+      }
+    };
+    webSocketService.startListening(SocketIOServerEvents.SCORER_MOVED, onMoved);
+    return () => webSocketService.stopListening(SocketIOServerEvents.SCORER_MOVED, onMoved);
+  }, [gameId, webSocketService]);
 
   const sendGameEndOnce = useCallback(() => {
     if (!gameId || hasSentGameEndRef.current) return;
@@ -1072,10 +1101,10 @@ const CricketScorer: React.FC = () => {
     if (!isStateHydrated) {
       return;
     }
-    if (!winningTeam && !resumeTournamentId) {
+    if (!winningTeam && !resumeTournamentId && !handoffCode) {
       setTeamNameModalOpen(targetOvers === 0);
     }
-  }, [isPrerenderUserAgent, isStateHydrated, targetOvers, winningTeam, resumeTournamentId]);
+  }, [isPrerenderUserAgent, isStateHydrated, targetOvers, winningTeam, resumeTournamentId, handoffCode]);
 
   useNavigationEvents({
     onLeavePage: sendGameEndOnce,
@@ -2091,6 +2120,7 @@ const CricketScorer: React.FC = () => {
   const lastLiveBroadcastRef = useRef("");
   const handleStateUpdate = useCallback(
     (data: ScoreState) => {
+      if (movedReason) return;
       // Trim the snapshot down to what actually needs to travel over the
       // wire -- `recentEvents`, `playerScorecardByTeam`, and each event's
       // battingTeam/bowlingTeam are all fully derivable on the receiving end
@@ -2102,6 +2132,7 @@ const CricketScorer: React.FC = () => {
         ...(streamTheme ? { overlayTheme: streamTheme } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
         gameId,
+        scorerDevice: scorerDevice(),
       };
       const serialized = JSON.stringify(payload);
       if (serialized === lastLiveBroadcastRef.current) return;
@@ -2109,7 +2140,7 @@ const CricketScorer: React.FC = () => {
       webSocketService.send(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
       webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
     },
-    [gameId, webSocketService, streamTheme],
+    [gameId, webSocketService, streamTheme, movedReason],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -2153,6 +2184,7 @@ const CricketScorer: React.FC = () => {
       forcedWinner?: string,
       options: { silent?: boolean; snapshotOverride?: ScoreState } = {},
     ) => {
+      if (movedReason) return;
       if (!AuthService.isLoggedIn()) {
         if (!options.silent) {
           setSaveNotice({
@@ -2172,7 +2204,9 @@ const CricketScorer: React.FC = () => {
           ...(options.snapshotOverride ?? getMatchSnapshot()),
           winningTeam: forcedWinner ?? winningTeam,
         };
-        if (playerRosterEnabled && Object.keys(playerRosterByTeam).length) {
+        // (Not into a helper's own player list, when they score for an organizer.)
+        const helping = tournamentContext?.role === "scorer" || tournamentContext?.role === "guest";
+        if (!helping && playerRosterEnabled && Object.keys(playerRosterByTeam).length) {
           await PlayerMatchService.savePlayers(playerRosterByTeam);
         }
         const savedMatch = await PlayerMatchService.saveMatch({
@@ -2196,6 +2230,10 @@ const CricketScorer: React.FC = () => {
         }
         return savedMatch;
       } catch (error) {
+        if (error instanceof ApiError && error.code === "scoring_moved") {
+          setMovedReason((prev) => prev ?? "busy");
+          return;
+        }
         if (!options.silent) {
           setSaveNotice({
             open: true,
@@ -2214,14 +2252,105 @@ const CricketScorer: React.FC = () => {
       playerRosterByTeam,
       playerRosterEnabled,
       t,
+      tournamentContext?.role,
       tournamentContext?.tournamentId,
       tournamentContext?.tournamentMatchId,
+      movedReason,
       winningResultText,
       winningTeam,
     ],
   );
 
+  /** Opens a match exactly as it was on the phone that scored it. */
+  const applyHandoff = useCallback(
+    ({ state, setup, clientMatchId }: MatchHandoff) => {
+      if (setup) {
+        setTournamentContext(setup);
+        sessionStorage.setItem(TOURNAMENT_SCORER_SETUP_KEY, JSON.stringify(setup));
+      }
+      if (clientMatchId) savedMatchClientIdRef.current = clientMatchId;
+      if (!state) return;
+      const { superOverContext, ...wire } = state;
+      const match = decodeScoreStateWire(wire);
+      const context = superOverContext ? decodeSuperOverContext(superOverContext) : null;
+      superOverBroadcastRef.current = context;
+      regulationSnapshotRef.current = context?.regulation ?? null;
+      tiedSuperOversRef.current = context ? [...context.completed] : [];
+      setIsTieBreakerActive(Boolean(context));
+      if (match.overlayTheme) setStreamTheme(match.overlayTheme);
+      applySnapshot(match);
+
+      // A choice the other phone was still waiting for: ask it here.
+      const batting = match.teams[match.targetScore ? 1 : 0];
+      const bowling = match.teams[match.targetScore ? 0 : 1];
+      const roster = match.playerRosterByTeam ?? {};
+      if (match.winningTeam || !roster[batting]?.length || !roster[bowling]?.length) return;
+      const overs = match.recentEventsByTeams[batting] ?? {};
+      const balls = Object.values(overs).flat();
+      const limit = match.totalBalls || match.targetOvers * getBallsPerOver(match.matchLengthMode);
+      if (!balls.length) {
+        promptOpeningPlayers(match.targetScore, match.teams, roster);
+      } else if (
+        match.currentBallOfOver === 0 &&
+        !(overs[match.currentOver] ?? []).length &&
+        !match.activePlayers?.bowler &&
+        balls.filter(isLegalDelivery).length < limit
+      ) {
+        setPendingNextOverState({
+          striker: match.activePlayers?.striker ?? "",
+          nonStriker: match.activePlayers?.nonStriker ?? "",
+          previousBowler: (overs[match.currentOver - 1] ?? []).slice(-1)[0]?.bowler ?? "",
+        });
+        setIsManualBowlerChange(false);
+        onOpenNextBowlerModal();
+      }
+    },
+    [applySnapshot, onOpenNextBowlerModal, promptOpeningPlayers],
+  );
+  const takeScoringHere = async () => {
+    applyHandoff(await ScorerService.claim(gameId));
+    lastLiveBroadcastRef.current = "";
+    setMovedReason(null);
+  };
+
   useEffect(() => {
+    if (handoffCode) {
+      let cancelled = false;
+      setIsLoading(true);
+      const ready = takeHandoff(handoffCode);
+      // No hand-off in memory: the page was refreshed. Ask for the latest state.
+      (ready ? Promise.resolve(ready) : ScorerService.claim(handoffCode))
+        .then((handoff) => {
+          if (cancelled) return;
+          clearHandoff();
+          if (!handoff.state) {
+            if (!handoff.setup) throw new Error(t("This match isn't live any more."));
+            // Not live any more (this page was refreshed or left): open the
+            // tournament match from its last save, like Resume does.
+            const { tournamentMatchId, tournamentId } = handoff.setup;
+            sessionStorage.setItem(TOURNAMENT_SCORER_SETUP_KEY, JSON.stringify(handoff.setup));
+            navigate(
+              `/create-game?resume=${encodeURIComponent(tournamentMatchId)}&tournamentId=${encodeURIComponent(tournamentId)}`,
+              { replace: true },
+            );
+            return;
+          }
+          applyHandoff(handoff);
+          setIsStateHydrated(true);
+          setSaveNotice({ open: true, severity: "success", message: t("You're scoring this match now.") });
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          setSaveNotice({ open: true, severity: "error", message: error instanceof Error ? error.message : t("Unable to load saved match.") });
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (resumeMatchId && resumeTournamentId && AuthService.isLoggedIn()) {
       let cancelled = false;
       setIsLoading(true);
@@ -2596,7 +2725,10 @@ const CricketScorer: React.FC = () => {
     setIsStateHydrated(true);
     return undefined;
   }, [
+    applyHandoff,
     applySnapshot,
+    handoffCode,
+    navigate,
     promptOpeningPlayers,
     resumeMatchId,
     resumeTournamentId,
@@ -2787,6 +2919,7 @@ const CricketScorer: React.FC = () => {
             window.location.replace("/");
           }}
           onShare={handleShare}
+          onMoveScoring={gameId && targetOvers > 0 && !winningTeam ? () => setMoveOpen(true) : undefined}
           // Live-stream overlay: any device, matches scored with players.
           onStreamControls={gameId && hasRosteredMode ? () => setStreamControlsOpen(true) : undefined}
           streamOverlayEnabled={hasRosteredMode}
@@ -3384,6 +3517,11 @@ const CricketScorer: React.FC = () => {
                 severity: "success",
                 message: t("Tournament result synced."),
               });
+              // Handed only this match: the tournament page isn't theirs to open.
+              if (tournamentContext.role === "guest") {
+                navigate(`/join-game/${gameId}`);
+                return false;
+              }
               // The tournament page opens the Man of the Match picker for it.
               navigate(`/tournaments/${tournamentContext.tournamentId}`, {
                 state: { justCompletedMatchId: tournamentContext.tournamentMatchId },
@@ -3432,6 +3570,18 @@ const CricketScorer: React.FC = () => {
             sendGameEndOnce();
             window.location.replace("/");
           }}
+        />
+        <MoveScoringDialog
+          open={moveOpen}
+          onClose={() => setMoveOpen(false)}
+          code={gameId}
+          clientMatchId={savedMatchClientIdRef.current || gameId}
+          isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
+        />
+        <ScoringMovedDialog
+          reason={movedReason}
+          onTakeOver={takeScoringHere}
+          onWatch={() => navigate(`/join-game/${gameId}`)}
         />
         <StreamControlsDialog
           open={streamControlsOpen}

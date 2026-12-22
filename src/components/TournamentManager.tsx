@@ -993,7 +993,7 @@ const TournamentManager: React.FC = () => {
                               <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
                                 <StatusPill status={tournament.status} label={statusLabel(tournament.status)} />
                                 <Typography sx={{ color: "#55665f", fontSize: 12.5, fontWeight: 700 }}>
-                                  {(tournament.teams ?? []).length} teams · {squadModeLabel(tournament.squadMode)}
+                                  {tournament.myRole === "scorer" ? "You score · " : ""}{(tournament.teams ?? []).length} teams · {squadModeLabel(tournament.squadMode)}
                                 </Typography>
                               </Stack>
                             }

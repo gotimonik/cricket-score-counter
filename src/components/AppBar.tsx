@@ -6,6 +6,7 @@ import {
   HistoryRounded,
   LiveTvRounded,
   ShareRounded,
+  PhonelinkRounded,
   MoreVert,
   Home as HomeIcon,
   ContentCopy,
@@ -160,6 +161,7 @@ export default function AppBar({
   onHomeNavigate,
   onReset,
   onShare,
+  onMoveScoring,
   onStreamControls,
   onShowHistory,
   onShowPlayerScorecard,
@@ -180,6 +182,8 @@ export default function AppBar({
   onHomeNavigate?: () => void;
   onReset?: () => void;
   onShare?: () => void;
+  /** Scoring screen: hand the live match to another phone. */
+  onMoveScoring?: () => void;
   /** Scorer only: put cards on the live-stream overlay. */
   onStreamControls?: () => void;
   onShowHistory?: () => void;
@@ -953,6 +957,17 @@ export default function AppBar({
                       }}
                     >
                       <ShareRounded sx={{ mr: 1 }} /> {t("Share Game")}
+                    </MenuItem>
+                  )}
+                  {onMoveScoring && (
+                    <MenuItem
+                      data-ga-click="move_scoring_menu"
+                      onClick={() => {
+                        handleMenuClose();
+                        onMoveScoring();
+                      }}
+                    >
+                      <PhonelinkRounded sx={{ mr: 1 }} /> {t("Move to another phone")}
                     </MenuItem>
                   )}
                   {onStreamControls && (

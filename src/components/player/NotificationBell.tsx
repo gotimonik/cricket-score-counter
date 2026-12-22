@@ -24,6 +24,7 @@ const ICONS: Record<AppNotification["type"], React.ReactNode> = {
   claim_rejected: <DoNotDisturbOnRounded />,
   player_left_squad: <ExitToAppRounded />,
   match_alert: <SportsCricketRounded />,
+  scorer_joined: <HowToRegRounded />,
 };
 
 const timeAgo = (iso: string) => {

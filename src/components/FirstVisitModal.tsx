@@ -246,7 +246,9 @@ const AnnouncementItem: React.FC<{
 const FirstVisitModal: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // A live match was just handed to this phone: nothing may cover the keypad.
+  const takingOver = /[?&]handoff=/.test(search);
   const [open, setOpen] = React.useState(false);
   const [showAnnouncement, setShowAnnouncement] = React.useState(false);
   const [showAppPromo, setShowAppPromo] = React.useState(false);
@@ -255,7 +257,7 @@ const FirstVisitModal: React.FC = () => {
     if (typeof window === "undefined" || navigator.userAgent === "ReactSnap") {
       return undefined;
     }
-    if (open || !isPopupAllowedPath(pathname)) {
+    if (open || takingOver || !isPopupAllowedPath(pathname)) {
       return undefined;
     }
 

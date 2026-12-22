@@ -55,7 +55,7 @@ export const encodeSuperOverContext = (
   completed: ctx.completed,
 });
 
-const decodeContext = (
+export const decodeSuperOverContext = (
   ctx: SuperOverContext | SuperOverContextWire,
 ): SuperOverContext => {
   const regulation = ctx.regulation as ScoreState;
@@ -138,7 +138,7 @@ export const splitSuperOvers = (
   const { superOverContext, ...rest } = state;
   const base = rest as ScoreState;
   if (superOverContext && superOverContext.regulation) {
-    const ctx = decodeContext(superOverContext);
+    const ctx = decodeSuperOverContext(superOverContext);
     return {
       current: base,
       regulation: { ...ctx.regulation, superOvers: undefined },

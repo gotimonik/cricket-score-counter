@@ -5,6 +5,7 @@ import {
 } from "../utils/completedMatches";
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
+import { scorerDevice } from "../utils/scorerDevice";
 
 export type SavedMatchStatus = "in_progress" | "completed";
 
@@ -405,6 +406,7 @@ export const PlayerMatchService = {
         status,
         resultText,
         snapshot,
+        scorerDevice: scorerDevice(),
       }),
     });
     return data.match;

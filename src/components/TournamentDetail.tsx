@@ -104,6 +104,8 @@ import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerPicker, { type PickedPlayer } from "./player/PlayerPicker";
 import QuickAddPlayers from "./player/QuickAddPlayers";
 import PlayingTeamPicker from "./tournament/PlayingTeamPicker";
+import ScorerService from "../services/ScorerService";
+import ScorersCard from "./tournament/ScorersCard";
 import { canKeepLineup, initialLineup, MIN_PLAYING, pickedNames, playingNames } from "../utils/playingTeam";
 import MyPlayersDialog, { refreshMyPlayers, type RosterPick } from "./player/MyPlayersDialog";
 import TournamentProgress from "./tournament/TournamentProgress";
@@ -701,6 +703,8 @@ const TournamentDetail: React.FC = () => {
 
     return fixtures;
   }, [selectedTeams, selectedTournament]);
+  // Invited to score its matches: everything that changes the tournament is hidden.
+  const isOrganizer = selectedTournament?.myRole !== "scorer";
   const isCustomFixtureSelected = selectedFixtureKey === CUSTOM_FIXTURE_KEY;
   const selectedFixture = React.useMemo(() => {
     if (isCustomFixtureSelected) return undefined;
@@ -784,11 +788,12 @@ const TournamentDetail: React.FC = () => {
       { pathname: location.pathname, search: finished ? "?tab=matches" : location.search },
       { replace: true, state: null },
     );
-    if (!finished) return;
+    if (!finished || !isOrganizer) return;
     setAwardDialog({ kind: "match", matchId, justFinished: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedTournament]);
   const [savingAward, setSavingAward] = React.useState(false);
+  const [leaveScoringOpen, setLeaveScoringOpen] = React.useState(false);
   const awardsKey = completedMatches.map((match) => match.id).join(",");
   React.useEffect(() => {
     if (!selectedTournament?.id || !awardsKey || activeTournamentTab !== "matches") return;
@@ -1861,16 +1866,18 @@ const TournamentDetail: React.FC = () => {
         <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 13.5 }}>
           Synced from backend tournament results after each completed match.
         </Typography>
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={syncingStats ? <AppSpinner size={16} color="inherit" /> : <SyncRounded />}
-          disabled={syncingStats}
-          onClick={handleSyncStatistics}
-          sx={{ ...softButtonSx, flex: "none" }}
-        >
-          Sync stats
-        </Button>
+        {isOrganizer && (
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={syncingStats ? <AppSpinner size={16} color="inherit" /> : <SyncRounded />}
+            disabled={syncingStats}
+            onClick={handleSyncStatistics}
+            sx={{ ...softButtonSx, flex: "none" }}
+          >
+            Sync stats
+          </Button>
+        )}
       </Stack>
       {pointsTableContent}
     </Box>
@@ -1885,6 +1892,22 @@ const TournamentDetail: React.FC = () => {
         robots="noindex,follow"
       />
       <AppBar showHomeMenuItem />
+      <ConfirmDialog
+        open={leaveScoringOpen}
+        title="Stop scoring this tournament?"
+        content="It leaves your list. The organizer can invite you again."
+        cancelText="Stay"
+        confirmText="Stop scoring"
+        onClose={() => setLeaveScoringOpen(false)}
+        onConfirm={() => {
+          setLeaveScoringOpen(false);
+          const me = (AuthService.getUser() as { id?: string } | null)?.id;
+          if (!selectedTournament || !me) return;
+          ScorerService.remove(selectedTournament.id, me)
+            .then(() => navigate("/tournaments", { replace: true }))
+            .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."));
+        }}
+      />
       <ShareSheet
         open={Boolean(sharedMatch)}
         onClose={() => setSharedMatch(null)}
@@ -2450,13 +2473,13 @@ const TournamentDetail: React.FC = () => {
                           ballType: ballTypeLabel(selectedTournament.ballType, selectedTournament.customBallType),
                           oversPerMatch: selectedTournament.oversPerMatch,
                           visibility: selectedTournament.visibility,
-                          isOrganizer: true,
+                          isOrganizer,
                         }}
                         teamsCount={selectedTeams.length}
                         playedCount={completedMatches.length}
                         liveCount={(selectedTournament.matches ?? []).filter((m) => m.status === "in_progress").length}
                         leaderName={completedMatches.length > 0 ? pointsTable[0]?.teamName : undefined}
-                        actions={
+                        actions={!isOrganizer ? <></> : (
                           <>
                             <Button
                               startIcon={<EditRounded />}
@@ -2473,7 +2496,7 @@ const TournamentDetail: React.FC = () => {
                               <MoreVertRounded />
                             </IconButton>
                           </>
-                        }
+                        )}
                       />
                         <Menu
                           anchorEl={tournamentMenuAnchor}
@@ -2516,11 +2539,24 @@ const TournamentDetail: React.FC = () => {
                   )}
                 </Stack>
 
-                {selectedTournament && (
+                {selectedTournament && !isOrganizer && (
+                  <Alert
+                    severity="info"
+                    action={
+                      <Button size="small" onClick={() => setLeaveScoringOpen(true)} sx={{ textTransform: "none", fontWeight: 800, whiteSpace: "nowrap" }}>
+                        Stop scoring
+                      </Button>
+                    }
+                  >
+                    You're a scorer here: open Matches to start or resume a match. {selectedTournament.organizerName} runs the tournament.
+                  </Alert>
+                )}
+
+                {selectedTournament && isOrganizer && (
                   <TournamentShareCard tournament={selectedTournament} onSaved={setTournament} />
                 )}
 
-                {selectedTournament && (() => {
+                {selectedTournament && (isOrganizer || selectedTeams.length > 1) && (() => {
                   const liveFixture = playableFixtures.find((f) => f.status === "in_progress");
                   const nextFixture = playableFixtures.find((f) => f.status !== "in_progress");
                   const completedCount = (selectedTournament.matches ?? []).filter((m) => m.status === "completed").length;
@@ -2646,7 +2682,7 @@ const TournamentDetail: React.FC = () => {
                           location={selectedTournament.location}
                           mapUrl={selectedTournament.mapUrl}
                         />
-                        {!selectedTournament.mapUrl && (
+                        {isOrganizer && !selectedTournament.mapUrl && (
                           <Typography sx={{ mt: 1, fontSize: 12.5, fontWeight: 650, color: "#6b7a74" }}>
                             Tip: add the Google Maps link in{" "}
                             <Box
@@ -2741,6 +2777,8 @@ const TournamentDetail: React.FC = () => {
                       ))}
                     </Box>
 
+                    {isOrganizer && (
+                    <>
                     <FormControl
                       fullWidth
                       sx={{
@@ -2794,11 +2832,18 @@ const TournamentDetail: React.FC = () => {
                         Delete
                       </Button>
                     </Stack>
+                    </>
+                    )}
                   </Paper>
+                )}
+
+                {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
+                  <ScorersCard tournamentId={selectedTournament.id} tournamentName={selectedTournament.name} />
                 )}
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
+                  isOrganizer &&
                   playersFirst && (
                     <PlayerPoolPanel
                       tournament={selectedTournament}
@@ -2811,6 +2856,7 @@ const TournamentDetail: React.FC = () => {
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
+                  isOrganizer &&
                   !playersFirst &&
                   !showTeamForm && (
                     <Paper elevation={0} sx={sectionSx}>
@@ -2868,6 +2914,7 @@ const TournamentDetail: React.FC = () => {
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
+                  isOrganizer &&
                   !playersFirst &&
                   showTeamForm && (
                     <Paper
@@ -3293,7 +3340,8 @@ const TournamentDetail: React.FC = () => {
 
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
-            selectedTournament && (
+            selectedTournament &&
+            isOrganizer && (
               <Box sx={{ mt: 2 }}>
                 <FixtureBuilder
                   tournament={selectedTournament}
@@ -3504,13 +3552,15 @@ const TournamentDetail: React.FC = () => {
                         )}
                       </Box>
                     </Stack>
-                    <Button
-                      variant="contained"
-                      onClick={() => setAwardDialog({ kind: "tournament" })}
-                      sx={{ ...primaryButtonSx, minHeight: 40, flex: "none" }}
-                    >
-                      {mot ? "Change" : "Choose"}
-                    </Button>
+                    {isOrganizer && (
+                      <Button
+                        variant="contained"
+                        onClick={() => setAwardDialog({ kind: "tournament" })}
+                        sx={{ ...primaryButtonSx, minHeight: 40, flex: "none" }}
+                      >
+                        {mot ? "Change" : "Choose"}
+                      </Button>
+                    )}
                   </Stack>
                 </Paper>
               );
@@ -3832,7 +3882,7 @@ const TournamentDetail: React.FC = () => {
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} alignItems="center">
-                    <Button
+                    {isOrganizer && <Button
                       variant="contained"
                       startIcon={
                         syncingStats ? (
@@ -3852,7 +3902,7 @@ const TournamentDetail: React.FC = () => {
                       }}
                     >
                       Sync stats
-                    </Button>
+                    </Button>}
                     <ExpandMoreRounded
                       sx={{
                         color: "#D9B45A",
@@ -4056,13 +4106,15 @@ const TournamentDetail: React.FC = () => {
                                     "not set"
                                   )}
                                 </Typography>
-                                <Button
-                                  size="small"
-                                  onClick={() => setAwardDialog({ kind: "match", matchId: match.id })}
-                                  sx={{ ...softButtonSx, minHeight: 28, px: 1, fontSize: 12.5 }}
-                                >
-                                  {match.manOfTheMatch ? "Change" : "Choose"}
-                                </Button>
+                                {isOrganizer && (
+                                  <Button
+                                    size="small"
+                                    onClick={() => setAwardDialog({ kind: "match", matchId: match.id })}
+                                    sx={{ ...softButtonSx, minHeight: 28, px: 1, fontSize: 12.5 }}
+                                  >
+                                    {match.manOfTheMatch ? "Change" : "Choose"}
+                                  </Button>
+                                )}
                               </Stack>
                               {match.snapshot && (
                                 <Stack
@@ -4312,7 +4364,7 @@ const TournamentDetail: React.FC = () => {
                                     </Box>
                                   </Stack>
                                   <Stack direction="row" spacing={0.4}>
-                                    <Tooltip title="Delete team">
+                                    {isOrganizer && <Tooltip title="Delete team">
                                       <IconButton
                                         size="small"
                                         onClick={() =>
@@ -4332,7 +4384,7 @@ const TournamentDetail: React.FC = () => {
                                       >
                                         <DeleteRounded fontSize="small" />
                                       </IconButton>
-                                    </Tooltip>
+                                    </Tooltip>}
                                   </Stack>
                                 </Stack>
 
@@ -4690,7 +4742,7 @@ const TournamentDetail: React.FC = () => {
                       selected={lineups[team.id] ?? []}
                       onChange={(ids) => setLineups((all) => ({ ...all, [team.id]: ids }))}
                       keep={Boolean(keepLineup[team.id])}
-                      onKeepChange={(keep) => setKeepLineup((all) => ({ ...all, [team.id]: keep }))}
+                      onKeepChange={isOrganizer ? (keep) => setKeepLineup((all) => ({ ...all, [team.id]: keep })) : undefined}
                     />
                   ))}
                   {lineupsReady &&

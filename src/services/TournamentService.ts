@@ -1,5 +1,6 @@
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
+import { scorerDevice } from "../utils/scorerDevice";
 import type {
   PlayerAward,
   TournamentAwardsResponse,
@@ -458,6 +459,7 @@ const normalizeTournament = (
         ? tournament.visibility
         : "private",
     manOfTheTournament: normalizeAward(tournament.manOfTheTournament),
+    myRole: tournament.myRole === "scorer" ? "scorer" : "organizer",
     teamsCount: asNumber(tournament.teamsCount ?? tournament.teams_count, teams.length),
     teams: teams.map(normalizeTeam),
     matches: matches.map(normalizeTournamentMatch),
@@ -812,7 +814,7 @@ export const TournamentService = {
       )}/matches/${encodeURIComponent(matchId)}/complete`,
       {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, scorerDevice: scorerDevice() }),
       },
     );
     return extractMatch(data);

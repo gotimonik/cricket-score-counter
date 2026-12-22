@@ -8,7 +8,7 @@ export type BallEventType =
   | "leg-bye"
   | "penalty";
 
-export type WicketType = "bowled" | "caught" | "lbw" | "run-out";
+export type WicketType = "bowled" | "caught" | "lbw" | "run-out" | "stumped" | "hit-wicket";
 export type RetiredByTeam = { [team: string]: string[] };
 
 // "overs" is the classic mode (targetOvers is a whole number of 6-ball
@@ -28,6 +28,8 @@ export const getBallsPerOver = (mode?: MatchLengthMode): number =>
 
 export interface BallEvent {
   type: BallEventType;
+  /** "no-ball-extra": off a no-ball (1 run on top of `value`). "wide": a wicket
+   *  off a wide (`value` already has the wide run, as for a plain wide). */
   extra_type?: BallEventType;
   value: number;
   striker?: string;
@@ -38,6 +40,8 @@ export interface BallEvent {
   outBatsman?: string;
   wicketType?: WicketType;
   dismissalBy?: string;
+  /** The fielder who put a catch down off this ball. */
+  dropped?: string;
   /** Run outs only: the end where the wicket was broken. The new batter
    *  comes in at this end; the surviving batter is at the other one. */
   runOutEnd?: RunOutEnd;

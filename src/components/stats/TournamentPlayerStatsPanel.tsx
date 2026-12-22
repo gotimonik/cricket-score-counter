@@ -337,7 +337,7 @@ const TournamentPlayerStatsPanel: React.FC<{
             </tbody>
           </Box>
           <Typography sx={{ mt: 1, fontSize: 12.5, color: "#5b6976", fontWeight: 600 }}>
-            MVP points per match: 1 a run (+1 a four, +2 a six), 25 a wicket, 12 a maiden, 1 a dot ball, 8 a catch, 10 a run out, bonuses for fifties, 3-wicket hauls, strike rate and economy, +5 for a win.
+            MVP points per match: 1 a run (+1 a four, +2 a six), 25 a wicket, 12 a maiden, 1 a dot ball, 8 a catch, 10 a run out or stumping, bonuses for fifties, 3-wicket hauls, strike rate and economy, +5 for a win.
           </Typography>
         </Box>
       )}

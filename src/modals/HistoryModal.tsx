@@ -47,6 +47,8 @@ const getRunBadge = (event: BallEvent, idx: number, onEdit?: () => void) => {
   if (event.type === "wicket") {
     if (event.extra_type === "no-ball-extra") {
       label = "NB + W";
+    } else if (event.extra_type === "wide") {
+      label = "WD + W";
     } else if (event.value > 0) {
       label = `W + ${event.value}`;
     } else {
@@ -112,7 +114,7 @@ const getRunBadge = (event: BallEvent, idx: number, onEdit?: () => void) => {
         {getWicketIcon(event)}
         {event.value > 0 ? (
           <Box sx={{ fontSize: "0.58rem", lineHeight: 0.9 }}>
-            +{event.value}
+            {event.extra_type === "wide" ? `WD${event.value > 1 ? `+${event.value - 1}` : ""}` : `+${event.value}`}
           </Box>
         ) : null}
       </Box>

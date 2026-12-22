@@ -395,7 +395,8 @@ const getScoreSummary = (
         event.type !== "no-ball" &&
         event.type !== "no-ball-extra" &&
         event.type !== "penalty" &&
-        event.extra_type !== "no-ball-extra"
+        event.extra_type !== "no-ball-extra" &&
+        event.extra_type !== "wide"
       ) {
         legalBalls += 1;
       }

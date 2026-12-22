@@ -97,6 +97,10 @@ export const dismissalText = (b: InningsStats["batting"][number]): string => {
     case "caught":
       if (b.fielder && b.fielder === bowler) return `c & b ${bowler}`;
       return b.fielder ? `c ${b.fielder} b ${bowler}` : `caught b ${bowler}`;
+    case "stumped":
+      return b.fielder ? `st ${b.fielder} b ${bowler}` : `stumped b ${bowler}`;
+    case "hit-wicket":
+      return `hit wicket b ${bowler}`;
     case "run-out":
       return b.fielder ? `run out (${b.fielder})` : "run out";
     default:
@@ -118,7 +122,7 @@ const isBowlerWicket = (e: BallEvent) =>
   e.type === "wicket" && e.wicketType !== "run-out" && e.extra_type !== "no-ball-extra";
 
 const isLegal = (e: BallEvent) =>
-  e.type !== "wide" && e.type !== "no-ball" && e.type !== "penalty" && e.extra_type !== "no-ball-extra";
+  e.type !== "wide" && e.type !== "no-ball" && e.type !== "penalty" && e.extra_type !== "no-ball-extra" && e.extra_type !== "wide";
 
 /**
  * Moments between two score updates. Nothing for the first update, a new

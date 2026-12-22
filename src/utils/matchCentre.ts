@@ -281,6 +281,10 @@ const dismissalText = (e: StatEvent, bowler: string) => {
       return "LBW";
     case "run-out":
       return fielder ? `run out (${fielder})` : "run out";
+    case "stumped":
+      return fielder ? `stumped by ${fielder}` : "stumped";
+    case "hit-wicket":
+      return "hit wicket";
     case "bowled":
       return "bowled";
     default:
@@ -437,13 +441,16 @@ export const buildCommentary = (
         const out = str(e.outBatsman) || striker;
         if (out) outBatters.add(out);
         const how = dismissalText(e, bowler);
-        text = `OUT! ${how[0].toUpperCase()}${how.slice(1)}${value > 0 ? `, ${plural(value, "run", "runs")} completed` : ""}${isNoBall ? " off a no ball" : ""}.`;
+        const offWide = e.extra_type === "wide";
+        const completed = offWide ? value - 1 : value;
+        text = `OUT! ${how[0].toUpperCase()}${how.slice(1)}${completed > 0 ? `, ${plural(completed, "run", "runs")} completed` : ""}${isNoBall ? " off a no ball" : offWide ? " off a wide" : ""}.`;
         const o = out ? bat.get(out) : undefined;
         if (out) {
           const caughtBy = e.wicketType === "caught" && str(e.dismissalBy) && str(e.dismissalBy) !== bowler ? ` c ${str(e.dismissalBy)}` : "";
+          const stumpedBy = e.wicketType === "stumped" && str(e.dismissalBy) ? ` st ${str(e.dismissalBy)}` : "";
           const bowledPart = e.wicketType === "run-out" ? "" : bowler ? ` b ${bowler}` : "";
           const boundaries = o && (o.fours || o.sixes) ? ` · 4s ${o.fours} · 6s ${o.sixes}` : "";
-          extra = `${out}${caughtBy}${bowledPart} ${o ? `${o.runs} (${o.balls})` : ""}${boundaries}`.replace(/\s+/g, " ").trim();
+          extra = `${out}${caughtBy}${stumpedBy}${bowledPart} ${o ? `${o.runs} (${o.balls})` : ""}${boundaries}`.replace(/\s+/g, " ").trim();
           if (o && o.runs === 0) notes.push(o.balls <= 1 ? "Golden duck." : "Out for a duck.");
         }
         notes.push(`Fall of wicket: ${total}/${wicketsDown} (${oversText(legalTotal, ballsPerOver)} ov).`);
@@ -503,6 +510,8 @@ export const buildCommentary = (
       } else if (striker && legal) {
         boundaryRun.set(striker, 0);
       }
+
+      if (str(e.dropped)) notes.push(`Dropped! ${str(e.dropped)} puts down a catch${striker ? ` off ${striker}` : ""}.`);
 
       // Batting milestones.
       if (striker && e.type !== "wicket") {

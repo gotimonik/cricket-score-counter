@@ -65,6 +65,8 @@ const dismissalText = (b: { out?: boolean; wicketType?: string; fielder?: string
     return [b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "caught";
   }
   if (type === "lbw") return b.bowler ? `lbw b ${b.bowler}` : "lbw";
+  if (type === "stumped") return [b.fielder ? `st ${b.fielder}` : "stumped", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
+  if (type === "hit-wicket") return ["hit wicket", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
   if (type === "run-out" || type === "run out") return b.fielder ? `run out (${b.fielder})` : "run out";
   if (type.startsWith("retired")) return "retired hurt";
   return [type.replace(/-/g, " "), b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "out";

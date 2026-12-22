@@ -41,6 +41,7 @@ const bowlRows = (a: CareerStats, b: CareerStats): Row[] => [
 ];
 const fieldRows = (a: CareerStats, b: CareerStats): Row[] => [
   { label: "Catches", a: a.fielding.catches, b: b.fielding.catches, better: "high" },
+  { label: "Stumpings", a: a.fielding.stumpings ?? 0, b: b.fielding.stumpings ?? 0, better: "high" },
   { label: "Run outs", a: a.fielding.runOuts, b: b.fielding.runOuts, better: "high" },
   { label: "Win %", a: a.matches ? Math.round((a.wins * 100) / a.matches) : null, b: b.matches ? Math.round((b.wins * 100) / b.matches) : null, better: "high", show: (v) => (v === null ? "–" : `${v}%`) },
 ];

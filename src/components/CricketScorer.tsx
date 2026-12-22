@@ -16,6 +16,8 @@ import {
   type RunOutEnd,
   type WicketType,
 } from "../types/cricket";
+import { ballEffect, legalBallsIn } from "../utils/undoBall";
+import DroppedCatchModal from "../modals/DroppedCatchModal";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
 import { encodeScoreStateForWire } from "../utils/scoreStateWire";
@@ -295,6 +297,8 @@ const MainScoreSection: React.FC<{
   /** Wagon wheel switch on the scoring screen (rostered matches only). */
   shotTracking?: boolean;
   onToggleShotTracking?: () => void;
+  /** Marks a dropped catch on the last ball (rostered matches only). */
+  onDroppedCatch?: () => void;
   handleEventNew: (
     type: BallEvent["type"],
     value: number,
@@ -325,6 +329,7 @@ const MainScoreSection: React.FC<{
   onPlayerClick,
   shotTracking,
   onToggleShotTracking,
+  onDroppedCatch,
   handleEventNew,
   undoLastEvent,
 }) => {
@@ -479,7 +484,7 @@ const MainScoreSection: React.FC<{
               <ShotTrackingChip on={!!shotTracking} onToggle={onToggleShotTracking} />
             </Box>
           )}
-          <ScoringKeypad onEvent={stableHandleEvent} onUndo={stableUndo} />
+          <ScoringKeypad onEvent={stableHandleEvent} onUndo={stableUndo} onDroppedCatch={onDroppedCatch} />
         </Box>
       </Box>
     </Box>
@@ -1486,7 +1491,7 @@ const CricketScorer: React.FC = () => {
   const processEvent = (
     type: BallEvent["type"],
     value: number,
-    extra_type?: "no-ball-extra",
+    extra_type?: "no-ball-extra" | "wide",
     options?: {
       outBatsman?: string;
       incomingBatsman?: string;
@@ -1502,7 +1507,8 @@ const CricketScorer: React.FC = () => {
 
     const isExtra =
       ["wide", "no-ball", "penalty"].includes(type) ||
-      extra_type === "no-ball-extra";
+      extra_type === "no-ball-extra" ||
+      extra_type === "wide";
     const isOverBall = !isExtra && currentBallOfOver + 1 >= ballsPerOver;
 
     const newEvent: BallEvent = {
@@ -1558,7 +1564,7 @@ const CricketScorer: React.FC = () => {
     }
 
     const strikeRuns =
-      type === "wide"
+      type === "wide" || extra_type === "wide"
         ? Math.max(0, value - 1)
         : type === "bye" || type === "leg-bye"
           ? value
@@ -1749,7 +1755,7 @@ const CricketScorer: React.FC = () => {
 
   // Writes the tapped direction onto the ball it belongs to (found by
   // identity, so a later innings switch can't patch the wrong ball).
-  const recordShot = (target: BallEvent, team: string, shot: BallEvent["shot"] | null) => {
+  const patchBall = (target: BallEvent, team: string, patched: BallEvent) => {
     const patchOvers = (overs: { [key: number]: BallEvent[] }) => {
       let changed = false;
       const next = { ...overs };
@@ -1758,12 +1764,7 @@ const CricketScorer: React.FC = () => {
         const index = list ? list.indexOf(target) : -1;
         if (index >= 0) {
           const copy = [...list];
-          if (shot) {
-            copy[index] = { ...target, shot };
-          } else {
-            const { shot: _removed, ...rest } = target;
-            copy[index] = rest;
-          }
+          copy[index] = patched;
           next[Number(key)] = copy;
           changed = true;
         }
@@ -1775,6 +1776,27 @@ const CricketScorer: React.FC = () => {
       prev[team] ? { ...prev, [team]: patchOvers(prev[team]) } : prev,
     );
   };
+  const recordShot = (target: BallEvent, team: string, shot: BallEvent["shot"] | null) => {
+    const { shot: _removed, ...rest } = target;
+    patchBall(target, team, shot ? { ...rest, shot } : rest);
+  };
+
+  // Dropped catch: a mark on the last ball, never a ball of its own.
+  const [droppedCatchOpen, setDroppedCatchOpen] = useState(false);
+  const openDroppedCatch = useCallback(() => setDroppedCatchOpen(true), []);
+  const lastBall = useMemo(() => {
+    for (let over = currentOver; over >= 0; over -= 1) {
+      const events = recentEvents[over];
+      if (events?.length) return events[events.length - 1];
+    }
+    return undefined;
+  }, [currentOver, recentEvents]);
+  const canMarkDrop =
+    hasRosteredMode && !winningTeam && Boolean(lastBall?.striker) && lastBall?.type !== "wicket" && lastBall?.type !== "penalty";
+  const lastKeeper = useMemo(() => {
+    const stumpings = Object.values(recentEvents).flat().filter((e) => e?.wicketType === "stumped" && e.dismissalBy);
+    return stumpings[stumpings.length - 1]?.dismissalBy ?? "";
+  }, [recentEvents]);
 
   // Career cards for a new batter / bowler (linked profiles only).
   const [sheetTarget, setSheetTarget] = useState<PlayerSheetTarget | null>(null);
@@ -1927,22 +1949,16 @@ const CricketScorer: React.FC = () => {
 
     if (!lastEvent) return;
     setPendingShot(null);
-    const isExtra = ["wide", "no-ball", "no-ball-extra", "penalty"].includes(
-      lastEvent.type,
-    );
+    const effect = ballEffect(lastEvent);
 
-    if (!isExtra) {
+    if (effect.legal) {
       if (currentBallOfOver > 0) {
         // Simply go back one ball
         setCurrentBallOfOver(currentBallOfOver - 1);
       } else if (currentOver > 0) {
         // Move to previous over and count its valid deliveries
         const previousOver = currentOver - 1;
-        const previousEvents = recentEvents[previousOver] || [];
-        const validBalls = previousEvents.filter(
-          (e) =>
-            !["wide", "no-ball", "no-ball-extra", "penalty"].includes(e.type),
-        ).length;
+        const validBalls = legalBallsIn(recentEvents[previousOver]);
 
         setCurrentOver(previousOver);
         setCurrentBallOfOver(validBalls > 0 ? validBalls - 1 : 0);
@@ -1975,34 +1991,8 @@ const CricketScorer: React.FC = () => {
     }));
 
     // Reverse score/wickets
-    if (
-      [
-        "run",
-        "wide",
-        "no-ball",
-        "no-ball-extra",
-        "bye",
-        "leg-bye",
-        "penalty",
-      ].includes(lastEvent.type)
-    ) {
-      // value + 1, here 1 is for no ball
-      const lastEventValue =
-        lastEvent.type === "no-ball-extra"
-          ? lastEvent.value + 1
-          : lastEvent.value;
-      setScore((prev) => prev - lastEventValue);
-    }
-    if (lastEvent.type === "wicket") {
-      setWickets((prev) => Math.max(0, prev - 1));
-      const wicketScoreDelta =
-        lastEvent.extra_type === "no-ball-extra"
-          ? lastEvent.value + 1
-          : lastEvent.value;
-      if (wicketScoreDelta > 0) {
-        setScore((prev) => Math.max(0, prev - wicketScoreDelta));
-      }
-    }
+    setScore((prev) => Math.max(0, prev - effect.runs));
+    if (effect.wickets) setWickets((prev) => Math.max(0, prev - 1));
   };
 
   const resetAllState = ({
@@ -3015,6 +3005,7 @@ const CricketScorer: React.FC = () => {
                 }
               : undefined
           }
+          onDroppedCatch={canMarkDrop ? openDroppedCatch : undefined}
           handleEventNew={handleEventNew}
           undoLastEvent={undoLastEvent}
         />
@@ -3149,11 +3140,31 @@ const CricketScorer: React.FC = () => {
           onConfirm={applyChangeBatters}
           onClose={() => setChangeBattersOpen(false)}
         />
+        <DroppedCatchModal
+          open={droppedCatchOpen && canMarkDrop}
+          ball={
+            lastBall
+              ? `${lastBall.bowler ?? ""} ${t("to")} ${lastBall.striker ?? ""}, ${getEventTotalRuns(lastBall)} ${t(getEventTotalRuns(lastBall) === 1 ? "run" : "runs")}`
+              : ""
+          }
+          fielders={bowlingPlayers}
+          current={lastBall?.dropped}
+          onConfirm={(fielder) => {
+            if (lastBall) {
+              const { dropped: _removed, ...rest } = lastBall;
+              patchBall(lastBall, battingTeam, fielder ? { ...rest, dropped: fielder } : rest);
+            }
+            setDroppedCatchOpen(false);
+          }}
+          onClose={() => setDroppedCatchOpen(false)}
+        />
         <WicketDetailsModal
           open={isOpenWicketDetailsModal}
           striker={hasRosteredMode ? activePlayers.striker : ""}
           nonStriker={hasRosteredMode ? activePlayers.nonStriker : ""}
           fieldingPlayers={hasRosteredMode ? bowlingPlayers : []}
+          bowler={activePlayers.bowler}
+          lastKeeper={lastKeeper}
           availableIncomingBatters={
             hasRosteredMode ? availableIncomingBatters : []
           }
@@ -3171,6 +3182,7 @@ const CricketScorer: React.FC = () => {
             dismissalBy,
             runOutRuns,
             runOutEnd,
+            offWide,
           }) => {
             if (!pendingWicketEvent) return;
             if (wicketType === "retired-hurt") {
@@ -3189,9 +3201,9 @@ const CricketScorer: React.FC = () => {
             const effectiveWicketType =
               pendingWicketEvent.forcedWicketType ?? wicketType;
             const wicketRuns =
-              effectiveWicketType === "run-out"
+              (effectiveWicketType === "run-out"
                 ? Math.max(0, runOutRuns ?? 0)
-                : pendingWicketEvent.value;
+                : pendingWicketEvent.value) + (offWide ? 1 : 0);
             const hasIncoming = Boolean(incomingBatsman);
             if (hasRosteredMode) {
               if (
@@ -3208,14 +3220,13 @@ const CricketScorer: React.FC = () => {
               }
             }
             if (
-              (effectiveWicketType === "caught" ||
-                effectiveWicketType === "run-out") &&
+              ["caught", "run-out", "stumped"].includes(effectiveWicketType) &&
               hasRosteredMode &&
               (!dismissalBy || !bowlingPlayers.includes(dismissalBy))
             ) {
               return;
             }
-            processEvent("wicket", wicketRuns, pendingWicketEvent.extra_type, {
+            processEvent("wicket", wicketRuns, offWide ? "wide" : pendingWicketEvent.extra_type, {
               outBatsman,
               incomingBatsman,
               wicketType: effectiveWicketType,
@@ -3259,7 +3270,7 @@ const CricketScorer: React.FC = () => {
                   const ball =
                     (mergedEventsByTeam[team]?.[over] ?? [])
                       .slice(0, index + 1)
-                      .filter((e) => !["wide", "no-ball", "no-ball-extra", "penalty"].includes(e.type) && e.extra_type !== "no-ball-extra").length ||
+                      .filter(isLegalDelivery).length ||
                     index + 1;
                   setEditingShot({ event, team, over, ball });
                 }

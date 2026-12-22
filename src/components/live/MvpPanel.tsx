@@ -109,7 +109,7 @@ const MvpPanel: React.FC<{ rows: MvpRow[]; decided: boolean }> = ({ rows, decide
           <br />
           {t("Bowling: 25 a wicket, 12 a maiden, 1 a dot ball, +10 for 3 wickets, +15 more for 5, and up to +15 or −10 for economy (2+ overs).")}
           <br />
-          {t("Fielding: 8 a catch, 10 a run out. Winning side: +5.")}
+          {t("Fielding: 8 a catch, 10 a run out or stumping. Winning side: +5.")}
         </Typography>
       </Collapse>
     </Box>

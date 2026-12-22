@@ -5,7 +5,7 @@ import { CloseRounded, OpenInNewRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import PlayerAvatar from "../player/PlayerAvatar";
 import { PlayerStatsService, type PlayerCareerResponse, type PlayerPreview } from "../../services/PlayerStatsService";
-import { formatOvers, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
+import { fieldingText, formatOvers, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
 import { BOARD } from "../../utils/brand";
 
 export interface PlayerSheetTarget {
@@ -103,14 +103,14 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
 
       <DialogContent sx={{ px: 2, pt: 1, pb: 2.5 }}>
         <SubTitle>{t("This match")}</SubTitle>
-        {bat || bowl || fielding?.catches || fielding?.runOuts ? (
+        {bat || bowl || fieldingText(fielding) ? (
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 0.75 }}>
             {bat && <Tile label={t("Batting")} value={`${bat.runs}${bat.out ? "" : "*"} (${bat.balls})`} />}
             {bat && <Tile label={t("4s / 6s")} value={`${bat.fours} / ${bat.sixes}`} />}
             {bowl && <Tile label={t("Bowling")} value={`${bowl.wickets}/${bowl.runs}`} />}
             {bowl && <Tile label={t("Overs")} value={formatOvers(bowl.balls, ballsPerOver)} />}
-            {fielding && fielding.catches + fielding.runOuts > 0 && (
-              <Tile label={t("Fielding")} value={`${fielding.catches} ct · ${fielding.runOuts} ro`} />
+            {fieldingText(fielding) && (
+              <Tile label={t("Fielding")} value={fieldingText(fielding)} />
             )}
           </Box>
         ) : (

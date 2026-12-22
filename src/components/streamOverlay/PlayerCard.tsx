@@ -2,7 +2,7 @@ import type React from "react";
 import { getBallsPerOver, type ScoreState } from "../../types/cricket";
 import Fit from "./Fit";
 import { cutRight, HI as GOLD, HI_BAR as GOLD_BAR, HI_INK, ON_HI } from "./look";
-import { getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
+import { fieldingText, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
 
 /** Career preview from /players/squad-previews (same shape as the app's PlayerPreview). */
 export interface OverlayPlayerPreview {
@@ -88,7 +88,7 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
     today.push(["Overs", `${Math.floor(bowl.balls / bpo)}.${bowl.balls % bpo}`]);
     if (!bat && bowl.balls > 0) today.push(["Economy", ((bowl.runs * bpo) / bowl.balls).toFixed(2)]);
   }
-  if (field && field.catches + field.runOuts > 0) today.push(["Fielding", `${field.catches} ct${field.runOuts ? ` · ${field.runOuts} ro` : ""}`]);
+  if (fieldingText(field)) today.push(["Fielding", fieldingText(field)]);
 
   const career: Array<[string, string]> = [];
   if (preview) {

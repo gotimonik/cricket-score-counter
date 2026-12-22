@@ -3,6 +3,7 @@ import { getBallsPerOver, type ScoreState } from "../../types/cricket";
 import { extractInnings, getPlayerPerformance, normalizeName, type SnapshotLike } from "../../utils/matchStats";
 import type { OverlayPlayerPreview } from "./PlayerCard";
 import type { Squad } from "./MomentView";
+import CardHeader from "./CardHeader";
 
 /**
  * Extra cards for the TV view (/tv/:code): both squads together, one team's
@@ -19,7 +20,7 @@ const GOLD_BAR = "linear-gradient(180deg, #F6E1A2 0%, #D9B45A 100%)";
 const cell: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
 
 /**
- * Everyone in each team: the squad from the tournament, the scorer's roster
+ * Everyone in each team: the scorer's roster (else the tournament squad)
  * and anyone who has batted, bowled or fielded, in that order, once each.
  */
 export const teamLists = (state: ScoreState, squads: Squad[]): { team: string; players: string[] }[] => {
@@ -35,9 +36,11 @@ export const teamLists = (state: ScoreState, squads: Squad[]): { team: string; p
         players.push(n);
       }
     };
-    squads.find((s) => normalizeName(s.name) === key)?.players.forEach((p) => add(p.name));
     const rosterKey = Object.keys(state.playerRosterByTeam ?? {}).find((k) => normalizeName(k) === key);
-    (rosterKey ? state.playerRosterByTeam?.[rosterKey] ?? [] : []).forEach(add);
+    const playing = rosterKey ? state.playerRosterByTeam?.[rosterKey] ?? [] : [];
+    // The team picked for this match; the whole squad only until that's known.
+    if (playing.length) playing.forEach(add);
+    else squads.find((s) => normalizeName(s.name) === key)?.players.forEach((p) => add(p.name));
     innings.forEach((inn) => {
       if (normalizeName(inn.battingTeam) === key) [...inn.batting].sort((a, b) => a.position - b.position).forEach((b) => add(b.name));
       if (normalizeName(inn.bowlingTeam) === key) {
@@ -50,10 +53,7 @@ export const teamLists = (state: ScoreState, squads: Squad[]): { team: string; p
 };
 
 const header = (title: string, right: string, colors: Colors, pad: number) => (
-  <div style={{ display: "flex", alignItems: "center", gap: 16, height: 58, padding: `0 ${pad}px`, background: colors.accent, color: "#fff" }}>
-    <span style={{ ...cell, flex: 1, fontSize: 24, fontWeight: 900, letterSpacing: "0.06em", textTransform: "uppercase" }}>{title}</span>
-    <span style={{ ...cell, flex: "none", maxWidth: "45%", fontSize: 17, fontWeight: 700, opacity: 0.9 }}>{right}</span>
-  </div>
+  <CardHeader title={title} right={right} background={colors.accent} pad={pad} />
 );
 
 type Figures = { bat: string; bowl: string; atCrease: boolean; out: boolean; dnb: boolean };

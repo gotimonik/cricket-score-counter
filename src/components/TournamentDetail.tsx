@@ -103,6 +103,8 @@ import ConfirmDialog from "./ConfirmDialog";
 import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerPicker, { type PickedPlayer } from "./player/PlayerPicker";
 import QuickAddPlayers from "./player/QuickAddPlayers";
+import PlayingTeamPicker from "./tournament/PlayingTeamPicker";
+import { canKeepLineup, initialLineup, MIN_PLAYING, pickedNames, playingNames } from "../utils/playingTeam";
 import MyPlayersDialog, { refreshMyPlayers, type RosterPick } from "./player/MyPlayersDialog";
 import TournamentProgress from "./tournament/TournamentProgress";
 import TournamentShareCard from "./tournament/TournamentShareCard";
@@ -529,6 +531,9 @@ const TournamentDetail: React.FC = () => {
   >(null);
   const [tossCoinFlipped, setTossCoinFlipped] = React.useState(false);
   const [tossCoinAnimating, setTossCoinAnimating] = React.useState(false);
+  // Playing teams for the match being started: squad entry ids by team id.
+  const [lineups, setLineups] = React.useState<Record<string, string[]>>({});
+  const [keepLineup, setKeepLineup] = React.useState<Record<string, boolean>>({});
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [success, setSuccess] = React.useState("");
@@ -960,7 +965,15 @@ const TournamentDetail: React.FC = () => {
     setTossCoinResult(null);
     setTossCoinFlipped(false);
     setTossCoinAnimating(false);
+    const teams = [fixtureToStart.team1, fixtureToStart.team2];
+    setLineups(Object.fromEntries(teams.map((team) => [team.id, initialLineup(team)])));
+    // Offered as the default the first time; later only when asked.
+    setKeepLineup(Object.fromEntries(teams.map((team) => [team.id, !team.defaultLineup?.length])));
   }, [fixtureToStart]);
+  const lineupsReady =
+    !selectedTournamentUsesPlayers ||
+    !fixtureToStart ||
+    [fixtureToStart.team1, fixtureToStart.team2].every((team) => (lineups[team.id]?.length ?? 0) >= MIN_PLAYING);
 
   // Mirrors the casual-match coin flip: team1 flips, team2 calls
   // heads/tails, and whoever guessed the random result right wins the toss.
@@ -1448,6 +1461,7 @@ const TournamentDetail: React.FC = () => {
       setError("");
       setSuccess("");
       try {
+        const startedMatch = (selectedTournament.matches ?? []).find((match) => match.id === fixture.matchId);
         const setup: TournamentScorerSetup = {
           tournamentId: selectedTournament.id,
           tournamentName: selectedTournament.name,
@@ -1463,18 +1477,14 @@ const TournamentDetail: React.FC = () => {
             id: fixture.team1.id,
             name: fixture.team1.name,
             players: selectedTournamentUsesPlayers
-              ? (fixture.team1.players ?? []).map(
-                  (player) => player.name,
-                )
+              ? playingNames(fixture.team1, startedMatch?.team1Lineup)
               : [],
           },
           team2: {
             id: fixture.team2.id,
             name: fixture.team2.name,
             players: selectedTournamentUsesPlayers
-              ? (fixture.team2.players ?? []).map(
-                  (player) => player.name,
-                )
+              ? playingNames(fixture.team2, startedMatch?.team2Lineup)
               : [],
           },
         };
@@ -1560,6 +1570,17 @@ const TournamentDetail: React.FC = () => {
           battingFirstTeamId: battingFirst.id,
           playoffSlot: fixtureToStart.playoffSlot,
           fixtureId: fixtureToStart.fixtureId,
+          ...(selectedTournamentUsesPlayers
+            ? {
+                lineups: {
+                  [fixtureToStart.team1.id]: lineups[fixtureToStart.team1.id] ?? [],
+                  [fixtureToStart.team2.id]: lineups[fixtureToStart.team2.id] ?? [],
+                },
+                defaultLineupTeamIds: [fixtureToStart.team1, fixtureToStart.team2]
+                  .filter((team) => keepLineup[team.id] && canKeepLineup(team, lineups[team.id] ?? []))
+                  .map((team) => team.id),
+              }
+            : {}),
         });
         tournamentMatchId = started.id;
         liveCode = started.liveCode ?? "";
@@ -1578,16 +1599,12 @@ const TournamentDetail: React.FC = () => {
         team1: {
           id: fixtureToStart.team1.id,
           name: fixtureToStart.team1.name,
-          players: selectedTournamentUsesPlayers
-            ? (fixtureToStart.team1.players ?? []).map((player) => player.name)
-            : [],
+          players: selectedTournamentUsesPlayers ? pickedNames(fixtureToStart.team1, lineups[fixtureToStart.team1.id] ?? []) : [],
         },
         team2: {
           id: fixtureToStart.team2.id,
           name: fixtureToStart.team2.name,
-          players: selectedTournamentUsesPlayers
-            ? (fixtureToStart.team2.players ?? []).map((player) => player.name)
-            : [],
+          players: selectedTournamentUsesPlayers ? pickedNames(fixtureToStart.team2, lineups[fixtureToStart.team2.id] ?? []) : [],
         },
       };
       sessionStorage.setItem(
@@ -4665,6 +4682,27 @@ const TournamentDetail: React.FC = () => {
                   </Alert>
                 );
               })()}
+              {selectedTournamentUsesPlayers && (
+                <>
+                  {[fixtureToStart.team1, fixtureToStart.team2].map((team) => (
+                    <PlayingTeamPicker
+                      key={`${fixtureToStart.key}-${team.id}`}
+                      team={team}
+                      selected={lineups[team.id] ?? []}
+                      onChange={(ids) => setLineups((all) => ({ ...all, [team.id]: ids }))}
+                      keep={Boolean(keepLineup[team.id])}
+                      onKeepChange={(keep) => setKeepLineup((all) => ({ ...all, [team.id]: keep }))}
+                    />
+                  ))}
+                  {lineupsReady &&
+                    lineups[fixtureToStart.team1.id]?.length !== lineups[fixtureToStart.team2.id]?.length && (
+                      <Alert severity="info" sx={{ borderRadius: 2, fontWeight: 600 }}>
+                        The teams have different numbers of players ({lineups[fixtureToStart.team1.id]?.length} v{" "}
+                        {lineups[fixtureToStart.team2.id]?.length}). You can still start.
+                      </Alert>
+                    )}
+                </>
+              )}
               {/* Same coin-flip toss experience as the casual match flow:
                   team1 flips, team2 calls heads/tails, then the toss winner
                   picks bat or bowl. */}
@@ -4886,7 +4924,7 @@ const TournamentDetail: React.FC = () => {
                 <PlayArrowRounded />
               )
             }
-            disabled={Boolean(startingMatchId) || !tossCoinFlipped}
+            disabled={Boolean(startingMatchId) || !tossCoinFlipped || !lineupsReady}
             onClick={handleConfirmStartFixture}
             sx={primaryButtonSx}
           >

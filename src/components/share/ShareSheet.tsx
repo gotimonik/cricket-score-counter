@@ -33,7 +33,8 @@ import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
 import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
-import { canGoLiveFromPhone, openGoLive } from "../../utils/liveStream";
+import { cameraLinkFrom, canGoLiveFromPhone, openGoLive } from "../../utils/liveStream";
+import QrCode from "./QrCode";
 import { AuthService } from "../../services/AuthService";
 
 export interface ShareSheetProps {
@@ -66,6 +67,8 @@ export interface ShareSheetProps {
    * full screen, for anyone watching (any match, no sign-in).
    */
   tvGameId?: string;
+  /** Opened on the scoring screen: this phone keeps scoring, another one films. */
+  scoringHere?: boolean;
 }
 
 const optionSx = {
@@ -110,7 +113,7 @@ export const getYouTubeVideoId = (raw: string): string | null => {
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId, scoringHere = false }) => {
   const navigate = useNavigate();
   const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
   const [youtubeLink, setYoutubeLink] = React.useState("");
@@ -238,6 +241,19 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     } catch {
       setMessage(t("Couldn't open the camera screen. Please try again."));
     }
+  };
+
+  const cameraLink = streamOverlayUrl ? cameraLinkFrom(streamOverlayUrl) : "";
+  const [cameraCopied, setCameraCopied] = React.useState(false);
+  const sendCameraLink = async () => {
+    const outcome = hasSheet
+      ? await shareNative({ title: t("Film this match"), text: t("Open this on the phone that films the match"), url: cameraLink })
+      : "unsupported";
+    if (outcome !== "unsupported") return;
+    const ok = await copyText(cameraLink);
+    setCameraCopied(ok);
+    if (ok) window.setTimeout(() => setCameraCopied(false), 1800);
+    else setMessage(t("Couldn't copy the camera link."));
   };
 
   const copyOverlay = async () => {
@@ -510,7 +526,27 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 )}
               </Box>
             )}
-            {streamOverlayUrl && canGoLiveFromPhone() && (
+            {streamOverlayUrl && scoringHere && (
+              <Box sx={{ mt: 1.25, p: 1.25, borderRadius: 2, background: "#0F2E25", display: "flex", gap: 1.5, alignItems: "center" }}>
+                <QrCode value={cameraLink} size={144} label={t("Camera link QR code")} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#fff !important" }}>{t("Film with another phone")}</Typography>
+                  <Typography sx={{ mt: 0.25, fontWeight: 600, fontSize: 12.5, color: "#fff !important" }}>
+                    {t("Scan this with an Android phone that has the app, then tap Go live. Keep scoring here: every ball and card shows on the video.")}
+                  </Typography>
+                  <Button
+                    data-ga-click="stream_camera_link"
+                    onClick={sendCameraLink}
+                    size="small"
+                    variant="outlined"
+                    sx={{ mt: 1, borderRadius: 99, fontWeight: 800, textTransform: "none", color: "#fff", borderColor: "#D9B45A", "&:hover": { borderColor: "#F6E1A2" } }}
+                  >
+                    {cameraCopied ? t("Copied") : t("Send camera link")}
+                  </Button>
+                </Box>
+              </Box>
+            )}
+            {streamOverlayUrl && !scoringHere && canGoLiveFromPhone() && (
               <Box sx={{ mt: 1.25 }}>
                 <Button
                   data-ga-click="stream_go_live_phone"

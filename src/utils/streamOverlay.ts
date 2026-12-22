@@ -22,7 +22,11 @@ export const OVERLAY_PREVIEW_MESSAGE = "csc-overlay-settings";
 export const OVERLAY_PREVIEW_READY = "csc-overlay-ready";
 
 /** Cards the scorer can put on the stream overlay and TV view ("hide" goes back to the bar). */
-export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "player" | "squads" | "squad" | "compare" | "hide";
+export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "player" | "squads" | "squad" | "compare" | "hide"
+  // Match analysis
+  | "fow" | "overs" | "manhattan" | "worm" | "runrate" | "wagon" | "teams" | "equation" | "mvp"
+  // Tournament, and a free message
+  | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "message";
 
 /** "player" card: whose profile and stats to show. */
 export type OverlayPlayerPick = { name: string; team: string };
@@ -37,14 +41,29 @@ export type OverlayScenePayload = {
   remainingMs?: number;
   next?: OverlayNextMatch;
   player?: OverlayPlayerPick;
-  /** "squad": whose squad. "batting" / "bowling": that team's card (default: the innings being played). */
+  /** Whose squad or card. For partnerships, wickets, overs and the wagon wheel:
+   *  the side batting. Default: the innings being played. */
   team?: string;
   /** "compare": the two players. */
   players?: OverlayPlayerPick[];
+  message?: OverlayMessage;
+};
+
+/** "message" card, e.g. "Drinks break". */
+export type OverlayMessage = { title: string; detail: string };
+
+type OverlayLeader = { name: string; team: string; value: number; detail: string };
+/** GET /api/v1/live/:code/tournament-stats */
+export type OverlayTournamentStats = {
+  points: { team: string; logoUrl: string; played: number; won: number; lost: number; tied: number; points: number; netRunRate: number }[];
+  topRuns: OverlayLeader[];
+  topWickets: OverlayLeader[];
+  topSixes: OverlayLeader[];
+  toss: { winner: string; decision: "bat" | "bowl" } | null;
 };
 
 /** What a card needs besides its kind (OVERLAY_SCENE_SET). */
-export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players">;
+export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message">;
 
 /**
  * ?bg= for the overlay page. Transparent by default (drawn over the video);

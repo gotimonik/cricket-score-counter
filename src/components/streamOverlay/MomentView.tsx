@@ -141,7 +141,7 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
   const career = useCareer(squads, careerTeam, careerName);
 
   const panel: React.CSSProperties = {
-    borderRadius: 16,
+    borderRadius: 6,
     overflow: "hidden",
     background: colors.panel,
     boxShadow: "0 8px 30px rgba(0,0,0,0.35)",

@@ -67,6 +67,8 @@ export interface TournamentTeam {
   captainName: string;
   contactNumber: string;
   players: TournamentPlayer[];
+  /** Usual playing team in this tournament: ids from `players`. */
+  defaultLineup?: string[];
   playerCount?: number;
   stats: {
     played: number;
@@ -211,6 +213,9 @@ export interface TournamentMatch {
   winnerTeamId?: string;
   winnerTeamName?: string;
   resultText?: string;
+  /** Names of the picked playing teams; empty when the whole squad plays. */
+  team1Lineup?: string[];
+  team2Lineup?: string[];
   stage: TournamentMatchStage;
   playoffSlot?: PlayoffSlot | "";
   manOfTheMatch?: PlayerAward | null;
@@ -234,6 +239,10 @@ export interface TournamentMatchInput {
   playoffSlot?: PlayoffSlot;
   /** Set when starting a saved fixture (custom schedule). */
   fixtureId?: string;
+  /** Playing teams: squad entry ids by team id. */
+  lineups?: Record<string, string[]>;
+  /** Teams whose playing team becomes their default in this tournament. */
+  defaultLineupTeamIds?: string[];
 }
 
 export interface TournamentMatchCompletionInput {

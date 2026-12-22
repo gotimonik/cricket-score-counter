@@ -71,6 +71,7 @@ import type {
   TournamentScorerSetup,
 } from "../types/tournament";
 import StreamControlsDialog from "./StreamControlsDialog";
+import { playingNames } from "../utils/playingTeam";
 import type { OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 const defaultTeams = ["", ""];
@@ -241,6 +242,7 @@ const AppBarSection: React.FC<{
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       tvGameId={gameId || undefined}
+      scoringHere
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -2281,12 +2283,12 @@ const CricketScorer: React.FC = () => {
             team1: {
               id: team1?.id ?? "",
               name: team1?.name ?? snapshotTeams[0] ?? "",
-              players: (team1?.players ?? []).map((player) => player.name),
+              players: playingNames(team1, tournamentMatch?.team1Lineup),
             },
             team2: {
               id: team2?.id ?? "",
               name: team2?.name ?? snapshotTeams[1] ?? "",
-              players: (team2?.players ?? []).map((player) => player.name),
+              players: playingNames(team2, tournamentMatch?.team2Lineup),
             },
           };
 
@@ -2401,16 +2403,12 @@ const CricketScorer: React.FC = () => {
                 team1: {
                   id: team1?.id ?? "",
                   name: team1?.name ?? "",
-                  players: (team1?.players ?? []).map(
-                    (player) => player.name,
-                  ),
+                  players: playingNames(team1, tournamentMatch?.team1Lineup),
                 },
                 team2: {
                   id: team2?.id ?? "",
                   name: team2?.name ?? "",
-                  players: (team2?.players ?? []).map(
-                    (player) => player.name,
-                  ),
+                  players: playingNames(team2, tournamentMatch?.team2Lineup),
                 },
               };
               sessionStorage.setItem(
@@ -3432,6 +3430,8 @@ const CricketScorer: React.FC = () => {
             ...(activePlayers.bowler ? [{ team: bowlingTeam, name: activePlayers.bowler }] : []),
           ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
+          chasing={targetScore > 0}
+          hasShots={shotTracking}
           onGetOverlayLink={() => {
             setStreamControlsOpen(false);
             handleShare();

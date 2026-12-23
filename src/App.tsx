@@ -118,6 +118,7 @@ const MePage = lazy(loadMePage);
 const PublicPlayerPage = lazy(loadPublicPlayerPage);
 const ExplorePage = lazy(loadExplorePage);
 const LeaderboardsPage = lazy(() => import("./components/LeaderboardsPage"));
+const LookingPage = lazy(() => import("./components/looking/LookingPage"));
 const PlayerComparePage = lazy(() => import("./components/PlayerComparePage"));
 const PublicTournamentPage = lazy(loadPublicTournamentPage);
 const SiteMapPage = lazy(loadSiteMapPage);
@@ -598,6 +599,7 @@ const App = () => {
                 <Route path="/explore/tournaments" element={<ExplorePage />} />
                 <Route path="/explore/live" element={<ExplorePage />} />
                 <Route path="/explore/leaderboards" element={<LeaderboardsPage />} />
+                <Route path="/looking" element={<LookingPage />} />
                 <Route path="/t/:tournamentId" element={<PublicTournamentPage />} />
                 <Route path="/site-map" element={<SiteMapPage />} />
                 <Route path="/support" element={<SupportPage />} />

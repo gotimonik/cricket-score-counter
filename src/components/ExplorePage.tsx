@@ -13,7 +13,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { EmojiEventsRounded, LeaderboardRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
+import { EmojiEventsRounded, CampaignRounded, LeaderboardRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
@@ -329,6 +329,29 @@ const ExplorePage: React.FC = () => {
             <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
               Leaderboards: most runs, wickets, sixes and more
             </Box>
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<CampaignRounded />}
+            onClick={() => navigate("/looking")}
+            data-ga-click="explore_looking"
+            sx={{
+              mb: 1.5,
+              ml: { xs: 0, md: 1 },
+              fontWeight: 900,
+              textTransform: "none",
+              borderRadius: 99,
+              color: "#0F2E25",
+              borderColor: "#8fc7ae",
+              background: "#f1faf5",
+              "&:hover": { borderColor: "#5fa987", background: "#e2f4ea" },
+              // Never wider than the screen; long text wraps.
+              maxWidth: "100%",
+              lineHeight: 1.3,
+              textAlign: "left",
+            }}
+          >
+            Find players, a team, an opponent or an umpire
           </Button>
 
           <Paper elevation={0} sx={{ ...sectionSx, p: 1.25, mb: 2 }}>

@@ -71,6 +71,7 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/join-game", label: "Join a Match" },
       { href: "/tournaments", label: "Tournaments" },
       { href: "/explore", label: "Explore players & tournaments" },
+      { href: "/looking", label: "Find players, teams & umpires" },
       { href: "/me", label: "Player Profile" },
       { href: "/download-app", label: "Download App" },
     ],

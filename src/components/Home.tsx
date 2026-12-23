@@ -4,7 +4,8 @@ import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
 import HomePlayerPromo from "./home/HomePlayerPromo";
-import HomeBenefits from "./home/HomeBenefits";
+import HomeBrowse from "./home/HomeBrowse";
+import HomeWhatsNew, { HomeNewLine } from "./home/HomeWhatsNew";
 import { SkeletonBlock } from "./ui/Skeletons";
 import HomeAwardsShowcase from "./home/HomeAwardsShowcase";
 import HomeStreamShowcase from "./home/HomeStreamShowcase";
@@ -16,7 +17,6 @@ import {
   Apple as AppleIcon,
   EmojiEventsRounded,
   GroupsRounded,
-  HistoryRounded,
   JoinInner,
   SportsCricketRounded,
 } from "@mui/icons-material";
@@ -24,7 +24,7 @@ import { BOARD } from "../utils/brand";
 
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ANDROID_APP_URL,
@@ -635,6 +635,7 @@ const Home: React.FC = () => {
               },
             }}
           >
+            <HomeNewLine />
             <Typography
               id="home-hero-title"
               component="h1"
@@ -771,97 +772,16 @@ const Home: React.FC = () => {
                 {t("Create Tournament")}
               </Button>
             </Box>
-            <HomeBenefits
-              onCreateGame={handleCreateGame}
-              onCreateProfile={() => startAs(navigate, "player")}
-              onCreateTournament={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
-            />
+            <HomeBrowse onMyCard={() => startAs(navigate, "player")} />
           </Box>
+          {/* Lately added features, so everyone gets to know them. */}
+          <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}
           {showLiveSections ? <HomePlayerPromo /> : null}
-          <Box
-            component="nav"
-            aria-label={t("Quick links")}
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: { xs: 1, sm: 1.5 },
-              width: "100%",
-              maxWidth: 1080,
-              mx: "auto",
-              mb: 2,
-              animation: "homeRise 0.85s ease-out both",
-            }}
-          >
-            {[
-              { to: "/my-teams", ga: "my_teams", icon: <GroupsRounded />, title: t("My Teams"), hint: t("Saved squads, ready to pick") },
-              { to: "/match-history", ga: "recent_history", icon: <HistoryRounded />, title: t("History"), hint: t("Matches on this device") },
-            ].map((tile) => (
-              <Box
-                key={tile.to}
-                component={RouterLink}
-                to={tile.to}
-                data-ga-click={tile.ga}
-                sx={{
-                  display: "flex",
-                  alignItems: { xs: "flex-start", sm: "center" },
-                  flexDirection: { xs: "column", sm: "row" },
-                  gap: { xs: 1, sm: 1.5 },
-                  p: { xs: 1.5, sm: 2 },
-                  minHeight: { xs: 112, sm: 84 },
-                  borderRadius: 4,
-                  textDecoration: "none",
-                  textAlign: "left",
-                  color: BOARD.chalk,
-                  background: "rgba(10,31,26,0.55)",
-                  border: "1px solid rgba(237,233,220,0.12)",
-                  transition: "border-color 0.15s, background 0.15s",
-                  "&:hover": {
-                    borderColor: "rgba(217,180,90,0.6)",
-                    background: "rgba(10,31,26,0.75)",
-                  },
-                  "&:focus-visible": { outline: `3px solid ${BOARD.gold}`, outlineOffset: 2 },
-                }}
-              >
-                <Box
-                  sx={{
-                    width: 44,
-                    height: 44,
-                    flexShrink: 0,
-                    borderRadius: 3,
-                    display: "grid",
-                    placeItems: "center",
-                    color: BOARD.goldLight,
-                    background: "rgba(217,180,90,0.14)",
-                    border: "1px solid rgba(217,180,90,0.3)",
-                    "& svg": { fontSize: 24 },
-                  }}
-                >
-                  {tile.icon}
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Box sx={{ fontWeight: 900, fontSize: "calc(16px * var(--app-font-scale, 1))", lineHeight: 1.2 }}>
-                    {tile.title}
-                  </Box>
-                  <Box
-                    sx={{
-                      mt: 0.3,
-                      fontWeight: 600,
-                      fontSize: "calc(12.5px * var(--app-font-scale, 1))",
-                      color: "rgba(237,233,220,0.66)",
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {tile.hint}
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
           {/* Live-stream score overlay: what it is and how to set it up. */}
           <HomeStreamShowcase />
           {/* Medals and certificates players can win. */}

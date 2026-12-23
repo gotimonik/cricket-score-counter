@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Badge, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } from "@mui/material";
 import {
   NotificationsRounded,
+  ForumRounded,
   GroupAddRounded,
   HowToRegRounded,
   PersonSearchRounded,
@@ -25,6 +26,7 @@ const ICONS: Record<AppNotification["type"], React.ReactNode> = {
   player_left_squad: <ExitToAppRounded />,
   match_alert: <SportsCricketRounded />,
   scorer_joined: <HowToRegRounded />,
+  looking_reply: <ForumRounded />,
 };
 
 const timeAgo = (iso: string) => {

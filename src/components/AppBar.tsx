@@ -33,6 +33,7 @@ import {
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
+  PersonSearchRounded,
 } from "@mui/icons-material";
 import {
   Avatar,
@@ -617,6 +618,18 @@ export default function AppBar({
         >
           <Box className="profile-menu-icon" sx={profileIconSx}><TravelExploreRounded /></Box>
           {t("Explore players & tournaments")}
+        </MenuItem>
+        <MenuItem
+          data-ga-click="open_looking_from_profile"
+          selected={location.pathname.startsWith("/looking")}
+          onClick={() => {
+            handleProfileClose();
+            go("/looking");
+          }}
+          sx={profileRowSx}
+        >
+          <Box className="profile-menu-icon" sx={profileIconSx}><PersonSearchRounded /></Box>
+          {t("Find players, teams & umpires")}
         </MenuItem>
 
         <ListSubheader disableSticky sx={profileSectionSx}>

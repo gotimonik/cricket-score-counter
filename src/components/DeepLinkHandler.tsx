@@ -94,6 +94,7 @@ const getAppPathFromUrl = (url: string): string | null => {
       "/explore",
       "/explore/tournaments",
       "/explore/live",
+      "/looking",
       "/my-teams",
       "/me",
       "/login",

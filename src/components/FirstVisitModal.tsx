@@ -11,7 +11,8 @@ import {
 } from "@mui/material";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import CampaignRounded from "@mui/icons-material/CampaignRounded";
-import SportsCricketRounded from "@mui/icons-material/SportsCricketRounded";
+import NewReleasesRounded from "@mui/icons-material/NewReleasesRounded";
+import PersonSearchRounded from "@mui/icons-material/PersonSearchRounded";
 import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import GetAppRounded from "@mui/icons-material/GetAppRounded";
 import AppleIcon from "@mui/icons-material/Apple";
@@ -19,13 +20,14 @@ import AndroidIcon from "@mui/icons-material/Android";
 import { Capacitor } from "@capacitor/core";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { WHATS_NEW_ID } from "./home/HomeWhatsNew";
 import { ANDROID_APP_URL, IOS_APP_URL } from "../utils/constant";
 
 // Bump this whenever a new announcement should be shown again to everyone,
 // even people who already dismissed a previous one — it's part of the
 // storage key, so an old "seen" flag from a previous announcement simply
 // won't match and the modal opens again under the new key.
-const ANNOUNCEMENT_ID = "by-balls-match-mode";
+const ANNOUNCEMENT_ID = "looking-for-board";
 const ANNOUNCEMENT_SEEN_KEY = `cricket-score-counter-announcement-${ANNOUNCEMENT_ID}-seen`;
 const APP_PROMO_SESSION_KEY = "cricket-score-counter-android-app-promo-seen";
 
@@ -238,7 +240,7 @@ const AnnouncementItem: React.FC<{
   </Box>
 );
 
-// Combines every first-visit popup (the "by balls" match-mode announcement
+// Combines every first-visit popup (the newest feature
 // and the iPhone / Android app promo) into a single Dialog, so a person never has to
 // close two separate modals back to back. Each piece only appears if it's
 // still applicable (not already seen, app promo only outside the native
@@ -286,11 +288,9 @@ const FirstVisitModal: React.FC = () => {
     setOpen(false);
   };
 
-  const handleTryBallsMode = () => {
+  const goTo = (path: string) => () => {
     dismissAll();
-    // Preselect the "Balls" toggle on the match setup screen so the person
-    // doesn't have to switch it themselves right after asking to try it.
-    navigate("/create-game", { state: { defaultMatchLengthMode: "balls" } });
+    navigate(path);
   };
 
   const storeLinks = React.useMemo(
@@ -314,12 +314,12 @@ const FirstVisitModal: React.FC = () => {
   const title = bothShown
     ? t("What's new")
     : showAnnouncement
-      ? t("New match mode")
+      ? t("What's new")
       : appPromoTitle;
   const subtitle = bothShown
     ? t("A couple of quick updates")
     : showAnnouncement
-      ? t("Start a match by balls")
+      ? t("Something new to try")
       : appPromoSubtitle;
 
   return (
@@ -402,17 +402,24 @@ const FirstVisitModal: React.FC = () => {
         <Stack spacing={1.2}>
           {showAnnouncement && (
             <AnnouncementItem
-              icon={<SportsCricketRounded fontSize="small" />}
-              eyebrow={t("NEW MATCH MODE")}
-              headline={t("Start a match by balls")}
+              icon={<PersonSearchRounded fontSize="small" />}
+              eyebrow={t("New")}
+              headline={t("Find players, a team or an umpire")}
               body={t(
-                "Play in sets of 5 balls instead of 6-ball overs, just like The Hundred."
+                "Post what your team needs, or reply to someone near you. It's free."
               )}
               actions={[
                 {
-                  label: t("Try it now"),
+                  label: t("Open it"),
                   icon: <PlayArrowRounded fontSize="small" />,
-                  onClick: handleTryBallsMode,
+                  onClick: goTo("/looking"),
+                  gaEvent: "whats_new_looking",
+                },
+                {
+                  label: t("See all that's new"),
+                  icon: <NewReleasesRounded fontSize="small" />,
+                  onClick: goTo(`/#${WHATS_NEW_ID}`),
+                  gaEvent: "whats_new_all",
                 },
               ]}
             />

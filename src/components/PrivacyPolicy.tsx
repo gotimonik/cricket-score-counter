@@ -64,7 +64,7 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
-              {t("Last updated: December 22, 2026.")}
+              {t("Last updated: December 23, 2026.")}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Information Collection")}
@@ -153,6 +153,14 @@ const PrivacyPolicy: React.FC = () => {
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
                 "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+              )}
+            </Typography>
+            <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+              {t("The Looking For Board")}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "If you post on the Looking for board, anyone can see the post, with your name, the city or area, and a link to your player profile if it isn't private. A phone number you add is never shown on the board: only people who reply to you can see it. Your reply, with your phone number if you add one, is shown only to the person who posted. When something is reported, our administrators can read the post, the reported reply and the accounts involved. Posts and their replies are deleted about 60 days after the post ends, when you delete the post, or when you delete your account. People you block are kept in your account until you unblock them.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

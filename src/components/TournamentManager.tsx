@@ -718,7 +718,7 @@ const TournamentManager: React.FC = () => {
                           <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>Format</Typography>
                           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 1 }}>
                             {([
-                              { value: "league", title: "League (round robin)", body: "Every team plays every other team. Points table decides the winner." },
+                              { value: "league", title: "League (round robin)", body: "Teams play each other for points. You can add groups, quarter-finals, semi-finals and a final later, under Matches." },
                               { value: "knockout", title: "Knockout", body: "Lose and you're out. Quickest way to a champion." },
                             ] as const).map((option) => {
                               const selected = tournamentForm.format === option.value;

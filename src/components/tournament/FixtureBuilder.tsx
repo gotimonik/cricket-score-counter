@@ -22,8 +22,10 @@ import {
 } from "@mui/icons-material";
 import type { TournamentRecord, TournamentTeam } from "../../types/tournament";
 import { TournamentService } from "../../services/TournamentService";
-import { buildRoundRobinSchedule, buildTournamentSchedule, fixtureKey, matchFixtures } from "../../utils/fixtureSchedule";
+import { buildLeagueSchedule, buildTournamentSchedule, fixtureKey, matchFixtures } from "../../utils/fixtureSchedule";
 import { isPlayoffMatch } from "../../utils/playoffs";
+import { activeGroups } from "../../utils/tournamentGroups";
+import { SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -63,6 +65,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     const played = matchFixtures(schedule, league);
     return schedule.map((f) => ({ ...f, match: played.get(f.key) }));
   }, [teams, tournament]);
+  const groups = React.useMemo(() => activeGroups(teams, tournament.groups), [teams, tournament.groups]);
   const locked = (row: (typeof rows)[number]) =>
     row.match?.status === "in_progress" || row.match?.status === "completed";
 
@@ -95,20 +98,20 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     }
   };
 
-  // Every team plays every other team once: add the pairings still missing,
+  // Every team plays every other team (of its group) once: add the pairings still missing,
   // in round-robin order (so teams get a rest between games).
   const autoSchedule = async () => {
     const have = new Set(current.map((f) => fixtureKey(f.team1Id, f.team2Id)));
-    const missing = buildRoundRobinSchedule(teams)
+    const missing = buildLeagueSchedule(teams, groups)
       .filter((f) => !have.has(f.key))
       .map((f) => ({ team1Id: f.team1.id, team2Id: f.team2.id }));
     if (missing.length === 0) {
-      onMessage({ success: "Every team already plays every other team in the schedule." });
+      onMessage({ success: groups.length ? "Every team already plays the others in its group." : "Every team already plays every other team in the schedule." });
       return;
     }
     await save(
       [...current, ...missing],
-      `${missing.length} ${missing.length === 1 ? "fixture" : "fixtures"} added: every team plays each other once.`,
+      `${missing.length} ${missing.length === 1 ? "fixture" : "fixtures"} added: every team plays ${groups.length ? "the others in its group" : "each other"} once.`,
     );
   };
 
@@ -128,6 +131,11 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     );
   };
 
+  // Left over from before the groups were made.
+  const betweenGroups = groups.length ? rows.filter((r) => !r.group && !locked(r)) : [];
+  const removeBetweenGroups = () =>
+    void save(current.filter((_, i) => !betweenGroups.includes(rows[i])), "Matches between different groups were removed.");
+
   const clearUnplayed = () => {
     const kept = current.filter((_, i) => locked(rows[i]));
     void save(kept, kept.length ? "Fixtures not yet played were removed." : "Schedule cleared.");
@@ -136,7 +144,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   // Older tournaments: the automatic round-robin, until the organizer edits it.
   if (!isCustom) {
     return (
-      <Paper elevation={0} sx={pavilionSectionSx}>
+      <Paper elevation={0} sx={{ ...pavilionSectionSx, background: SOFT_SECTION_BACKGROUND }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between">
           <Stack direction="row" spacing={1.2} alignItems="center">
             <CalendarMonthRounded sx={{ color: "#D9B45A" }} />
@@ -145,7 +153,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
                 Schedule
               </Typography>
               <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
-                Made automatically: every team plays every other team once.
+                Made automatically: every team plays {groups.length ? "the others in its group" : "every other team"} once.
               </Typography>
             </Box>
           </Stack>
@@ -165,7 +173,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   const unplayedCount = rows.filter((r) => !locked(r)).length;
 
   return (
-    <Paper elevation={0} sx={pavilionSectionSx}>
+    <Paper elevation={0} sx={{ ...pavilionSectionSx, background: SOFT_SECTION_BACKGROUND }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between" sx={{ mb: 1.5 }}>
         <Stack direction="row" spacing={1.2} alignItems="center">
           <CalendarMonthRounded sx={{ color: "#D9B45A" }} />
@@ -175,7 +183,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
               <Chip size="small" label={`${rows.length} matches`} sx={{ ml: 1, fontWeight: 900, bgcolor: "rgba(27,84,67,0.12)", color: "#1b5443" }} />
             </Typography>
             <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
-              Add fixtures yourself, or let the app add one match between every pair of teams.
+              Add fixtures yourself, or let the app add one match between every pair of teams{groups.length ? " in each group" : ""}.
             </Typography>
           </Box>
         </Stack>
@@ -221,6 +229,16 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
         </Stack>
       )}
 
+      {betweenGroups.length > 0 && (
+        <Alert
+          severity="info"
+          sx={{ mb: 1.5, borderRadius: 3, flexWrap: "wrap" }}
+          action={<Button size="small" disabled={saving} onClick={removeBetweenGroups} sx={{ ...ghostButtonSx, minHeight: 36 }}>Remove them</Button>}
+        >
+          {betweenGroups.length} {betweenGroups.length === 1 ? "match is" : "matches are"} between teams of different groups. If you keep them, they count for the points tables.
+        </Alert>
+      )}
+
       {rows.length === 0 ? (
         teams.length >= 2 && (
           <Alert severity="info">
@@ -238,10 +256,11 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
                 direction="row"
                 alignItems="center"
                 spacing={1}
-                sx={{ p: 1, pl: 1.25, borderRadius: 2, border: "1px solid rgba(15,46,37,0.12)", background: "#fff" }}
+                sx={{ ...softCardSx, borderRadius: 3, p: 1, pl: 1.5 }}
               >
-                <Typography sx={{ fontWeight: 900, color: "#6b7a74", fontSize: 12.5, width: 58, flex: "none" }}>
+                <Typography sx={{ fontWeight: 700, color: "#56665f", fontSize: 13, width: 78, flex: "none", overflowWrap: "anywhere" }}>
                   Match {row.number}
+                  {row.group && <Box component="span" sx={{ display: "block", fontWeight: 500 }}>{row.group}</Box>}
                 </Typography>
                 <Typography sx={{ fontWeight: 800, color: "#0F2E25", flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
                   {row.team1.name} <Box component="span" sx={{ color: "#8a94a6", fontWeight: 700 }}>vs</Box> {row.team2.name}

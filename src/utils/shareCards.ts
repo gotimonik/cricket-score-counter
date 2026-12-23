@@ -284,7 +284,9 @@ export const tournamentStoryCard = async (p: {
   name: string;
   subtitle?: string;
   status?: string;
-  rows: Array<{ rank: number; name: string; played: number; won: number; points: number }>;
+  rows: Array<{ rank: number | string; name: string; played: number; won: number; points: number }>;
+  /** Default "POINTS TABLE". */
+  tableTitle?: string;
   url: string;
 }): Promise<Blob> => {
   const { canvas, ctx } = await frame("TOURNAMENT", p.url, "Open the link for results and live scores");
@@ -315,7 +317,7 @@ export const tournamentStoryCard = async (p: {
     ctx.font = font(30, 800);
     ctx.fillStyle = SOFT;
     ctx.textAlign = "left";
-    ctx.fillText("POINTS TABLE", 120, top + 62);
+    ctx.fillText(p.tableTitle ?? "POINTS TABLE", 120, top + 62);
     ctx.textAlign = "right";
     ctx.fillText("P", 720, top + 62);
     ctx.fillText("W", 820, top + 62);

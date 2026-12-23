@@ -41,7 +41,10 @@ import { tournamentStoryCard } from "../utils/shareCards";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
 import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
-import { buildPlayoffPlan, isPlayoffMatch, playoffLabel } from "../utils/playoffs";
+import { buildPlayoffPlan, describeKnockouts, directPlaces, isPlayoffMatch, knockoutSize, oversForSlot, playoffLabel } from "../utils/playoffs";
+import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
+import KnockoutBracket from "./tournament/KnockoutBracket";
+import { SOFT_SECTION_BACKGROUND } from "./tournament/softCard";
 import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import ExploreService, { type PublicScorecardResponse, type PublicTournamentResponse } from "../services/ExploreService";
 import { APP_URL } from "../utils/constant";
@@ -335,7 +338,7 @@ const PublicTournamentPage: React.FC = () => {
     return { upcomingFixtures: upcoming, fixtureNumberByMatchId: numberByMatchId };
   }, [data]);
 
-  // Semi-finals / final (league tournaments): placeholders like "1st vs 4th"
+  // Knockouts (league tournaments): placeholders like "1st vs 4th"
   // until the league is done, then the real teams.
   const playoffPlan = React.useMemo(
     () =>
@@ -350,6 +353,15 @@ const PublicTournamentPage: React.FC = () => {
     [data],
   );
   const upcomingPlayoffs = playoffPlan.filter((p) => !p.match || p.match.status === "scheduled");
+  const groups = React.useMemo(() => activeGroups(data?.teams ?? [], data?.tournament.groups), [data]);
+  const knockoutTeams =
+    data?.tournament.format === "league"
+      ? knockoutSize(groups.length ? groups.reduce((n, g) => n + g.teamIds.length, 0) : data.teams.length, data.tournament.knockoutTeams)
+      : 0;
+  // Marked in green, unless everyone in the table goes through.
+  const throughPlaces = directPlaces(knockoutTeams, groups.length);
+  const shown = (rows: number, table: number) => (table < Math.max(1, groups.length) && throughPlaces < rows ? throughPlaces : 0);
+  const hasMarks = tablesByGroup(data?.pointsTable ?? [], groups).some((t, i) => shown(t.rows.length, i) > 0);
   const finalMatch = playoffPlan.find((p) => p.slot === "F")?.match;
   const champion =
     finalMatch?.status === "completed" && finalMatch.winnerTeamId
@@ -405,7 +417,7 @@ const PublicTournamentPage: React.FC = () => {
                 teamsCount={data.teams.length}
                 playedCount={completed.length}
                 liveCount={live.length}
-                leaderName={completed.length > 0 ? data.pointsTable[0]?.name : undefined}
+                leaderName={completed.length > 0 && !groups.length ? data.pointsTable[0]?.name : undefined}
                 onShare={share}
                 onManage={() => navigate(`/tournaments/${t.id}`)}
               />
@@ -508,10 +520,17 @@ const PublicTournamentPage: React.FC = () => {
 
               <Box {...swipe.handlers} key={tab} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
               {tab === "table" && (
-                <Paper elevation={0} sx={{ ...sectionSx, p: 0, overflow: "hidden" }}>
-                  {data.pointsTable.length === 0 ? (
-                    <Typography sx={{ color: muted, fontWeight: 600, p: 2 }}>No teams yet.</Typography>
-                  ) : (
+                <Stack spacing={{ xs: 1.5, sm: 2 }}>
+                  {data.pointsTable.length === 0 && (
+                    <Paper elevation={0} sx={sectionSx}>
+                      <Typography sx={{ color: muted, fontWeight: 600 }}>No teams yet.</Typography>
+                    </Paper>
+                  )}
+                  {data.pointsTable.length > 0 && tablesByGroup(data.pointsTable, groups).map((table, tableIndex) => (
+                  <Paper key={table.name || tableIndex} elevation={0} sx={{ ...sectionSx, p: 0, overflow: "hidden", background: "#fff" }}>
+                    {table.name && (
+                      <Typography component="h2" sx={{ px: 2, py: 1.25, fontWeight: 800, color: ink, fontSize: 17, overflowWrap: "anywhere" }}>{table.name}</Typography>
+                    )}
                     <Box component="table" sx={scoreTableSx}>
                       <thead>
                         <tr>
@@ -525,11 +544,11 @@ const PublicTournamentPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {data.pointsTable.map((row) => (
+                        {table.rows.map((row, i) => (
                           <tr key={row.teamId}>
-                            <td style={{ verticalAlign: "middle" }}>
+                            <td style={{ verticalAlign: "middle", ...(i < shown(table.rows.length, tableIndex) ? { boxShadow: "inset 4px 0 0 #2f8a68" } : {}) }}>
                               <Stack direction="row" spacing={{ xs: 0.75, sm: 1 }} alignItems="center" sx={{ minWidth: 0 }}>
-                                <Typography sx={{ fontWeight: 900, color: muted, width: 16, flex: "none", fontSize: 13, textAlign: "center" }}>{row.rank}</Typography>
+                                <Typography sx={{ fontWeight: 900, color: muted, width: 16, flex: "none", fontSize: 13, textAlign: "center" }}>{i + 1}</Typography>
                                 <Avatar src={resolveApiMediaUrl(row.logoUrl) || undefined} sx={{ width: 24, height: 24, fontSize: 11, fontWeight: 900, flex: "none" }}>
                                   {row.name[0]}
                                 </Avatar>
@@ -550,8 +569,19 @@ const PublicTournamentPage: React.FC = () => {
                         ))}
                       </tbody>
                     </Box>
+                  </Paper>
+                  ))}
+                  {knockoutTeams > 0 && (
+                    <Paper elevation={0} sx={{ ...sectionSx, background: SOFT_SECTION_BACKGROUND }}>
+                      <Typography component="h2" sx={{ fontWeight: 800, color: ink, fontSize: 17 }}>Knockouts</Typography>
+                      <Typography sx={{ mb: 2, color: "#56665f", fontSize: 14 }}>
+                        {describeKnockouts(knockoutTeams, groups.length)}
+                        {hasMarks ? " Those places have a green line in the table." : ""}
+                      </Typography>
+                      <KnockoutBracket plan={playoffPlan} />
+                    </Paper>
                   )}
-                </Paper>
+                </Stack>
               )}
 
               {tab === "matches" && (
@@ -563,8 +593,8 @@ const PublicTournamentPage: React.FC = () => {
                     </Typography>
                     <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, mb: 1 }}>
                       {upcomingFixtures.length > 0
-                        ? `In playing order. Every team plays every other team once${playoffPlan.length ? ", then the playoffs" : ""}.`
-                        : "League stage complete. Playoffs are decided from the points table."}
+                        ? `In playing order${playoffPlan.length ? ", then the knockouts" : ""}.`
+                        : "Only the knockouts are left."}
                     </Typography>
                     <Stack divider={<Box sx={{ borderTop: "1px solid rgba(12,53,88,0.08)" }} />}>
                       {upcomingFixtures.map((f, i) => (
@@ -592,7 +622,7 @@ const PublicTournamentPage: React.FC = () => {
                               {f.team2.name}
                             </Typography>
                             <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12 }}>
-                              Match {f.number}{f.round ? ` · Round ${f.round}` : ""}
+                              Match {f.number}{f.group ? ` · ${f.group}` : ""}{f.round ? ` · Round ${f.round}` : ""}
                               {f.scheduledDate ? ` · ${formatDate(f.scheduledDate)}` : ""}
                             </Typography>
                           </Box>
@@ -631,10 +661,10 @@ const PublicTournamentPage: React.FC = () => {
                               <Typography sx={{ color: isFinal ? "#7a5300" : muted, fontWeight: 800, fontSize: 12 }}>
                                 {p.label}
                                 {(() => {
-                                  const overs = isFinal ? t.finalOvers : t.semiFinalOvers;
-                                  return overs && overs !== t.oversPerMatch ? ` · ${overs} overs` : "";
+                                  const overs = oversForSlot(t, p.slot);
+                                  return overs !== t.oversPerMatch ? ` · ${overs} overs` : "";
                                 })()}
-                                {!p.ready ? " · teams decided after " + (p.slot === "F" && playoffPlan.length > 1 ? "the semi-finals" : "the league") : ""}
+                                {!p.ready ? " · teams decided after " + (p.seed1.startsWith("Winner ") ? (p.slot === "F" ? "the semi-finals" : "the quarter-finals") : "the points table is final") : ""}
                               </Typography>
                             </Box>
                             {upNext && (
@@ -806,7 +836,12 @@ const PublicTournamentPage: React.FC = () => {
                   name: t.name,
                   subtitle: [t.location, `${t.oversPerMatch} overs`].filter(Boolean).join(" · "),
                   status: t.status === "active" ? "Live" : t.status === "completed" ? "Completed" : "Upcoming",
-                  rows: data.pointsTable.map((r) => ({ rank: r.rank, name: r.name, played: r.played, won: r.won, points: r.points })),
+                  ...(groups.length ? { tableTitle: "GROUP LEADERS" } : {}),
+                  rows: groups.length
+                    ? tablesByGroup(data.pointsTable, groups)
+                        .slice(0, groups.length)
+                        .flatMap(({ name, rows: [r] }) => (r ? [{ rank: /^Group (\S)$/i.exec(name)?.[1] ?? "•", name: r.name, played: r.played, won: r.won, points: r.points }] : []))
+                    : data.pointsTable.map((r) => ({ rank: r.rank, name: r.name, played: r.played, won: r.won, points: r.points })),
                   url: `${APP_URL}/t/${t.id}`,
                 })
           }

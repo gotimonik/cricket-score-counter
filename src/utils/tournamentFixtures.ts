@@ -27,7 +27,7 @@ export type UpcomingSide = { name: string; logoUrl: string } | { seed: string };
 
 export type UpcomingMatch = {
   key: string;
-  /** "Match 7", "Semi-final 1", "Final". */
+  /** "Match 7", "Match 7 · Group A", "Semi-final 1", "Final". */
   label: string;
   team1: UpcomingSide;
   team2: UpcomingSide;
@@ -36,7 +36,7 @@ export type UpcomingMatch = {
 /**
  * A tournament's matches still to be played, in order: league fixtures in
  * the same numbered round-robin order as the tournament pages, then the
- * semi-finals and final (league format) with seeds like "1st" / "Winner SF1"
+ * knockouts (league format) with seeds like "1st" / "Winner SF1"
  * until the teams are known. Started and finished matches are left out.
  */
 export function upcomingMatches(data: LiveFixturesResponse | null): UpcomingMatch[] {
@@ -54,7 +54,7 @@ export function upcomingMatches(data: LiveFixturesResponse | null): UpcomingMatc
     if (!match || match.status === "scheduled") {
       result.push({
         key: `L${fixture.number}`,
-        label: `Match ${fixture.number}`,
+        label: `Match ${fixture.number}${fixture.group ? ` · ${fixture.group}` : ""}`,
         team1: teamSide(fixture.team1),
         team2: teamSide(fixture.team2),
       });

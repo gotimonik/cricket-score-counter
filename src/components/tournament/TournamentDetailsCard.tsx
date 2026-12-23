@@ -2,6 +2,7 @@ import React from "react";
 import { Box, Button, ButtonBase, Paper, Stack, Typography } from "@mui/material";
 import { CheckCircleRounded, DeleteOutlineRounded, EditRounded, RadioButtonUncheckedRounded } from "@mui/icons-material";
 import type { TournamentRecord, TournamentStatus } from "../../types/tournament";
+import { knockoutRoundName, knockoutSize, type KnockoutSize } from "../../utils/playoffs";
 import { ghostButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { shortDate } from "./CompletedMatchCard";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
@@ -27,6 +28,15 @@ export const statusTip = (status: TournamentStatus, startDate: string, endDate: 
   return "";
 };
 
+const stages = (t: TournamentRecord, teamsCount: number) => ({
+  groups: (t.groups ?? []).length >= 2 ? t.groups.length : 0,
+  knockout: knockoutSize(teamsCount, t.knockoutTeams),
+});
+const formatNote = (groups: number, knockout: KnockoutSize) => {
+  const first = groups ? `${groups} groups` : "Every team plays every other team";
+  return knockout ? `${first}, then ${knockout === 2 ? "a" : "the"} ${knockoutRoundName(knockout)}` : first;
+};
+
 interface Props {
   tournament: TournamentRecord;
   ball: string;
@@ -48,7 +58,9 @@ const cardSx = { ...softCardSx, p: { xs: 2, sm: 2.5 } } as const;
 const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCount, playersCount, today, savingStatus, onStatus, onEdit, onDelete }) => {
   const start = day(t.startDate);
   const end = day(t.endDate);
+  const { groups, knockout } = stages(t, teamsCount);
   const playoffs = [
+    t.quarterFinalOvers && t.quarterFinalOvers !== t.oversPerMatch && knockout === 8 ? `Quarter-finals: ${t.quarterFinalOvers} overs` : "",
     t.semiFinalOvers && t.semiFinalOvers !== t.oversPerMatch ? `Semi-finals: ${t.semiFinalOvers} overs` : "",
     t.finalOvers && t.finalOvers !== t.oversPerMatch ? `Final: ${t.finalOvers} overs` : "",
   ].filter(Boolean);
@@ -59,7 +71,7 @@ const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCoun
       t.matchLengthMode === "balls" ? `${t.ballsPerMatch} balls a side` : `${t.oversPerMatch} overs a side`,
       playoffs.join(" · ") || undefined,
     ],
-    ["Format", t.format === "league" ? "League" : "Knockout", t.format === "league" ? "Every team plays every other team" : "Lose and you're out"],
+    ["Format", t.format === "league" ? "League" : "Knockout", t.format === "league" ? formatNote(groups, knockout) : "Lose and you're out"],
     ["Ball", ball],
     ["Teams", String(teamsCount)],
     t.squadMode === "with_players" ? ["Players", String(playersCount)] : ["Players", "Not listed", "Only team scores are kept"],

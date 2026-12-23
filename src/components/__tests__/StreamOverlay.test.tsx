@@ -574,6 +574,24 @@ describe("analysis and tournament cards", () => {
     expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/live/TABC234/tournament-stats?key=test-key"));
     global.fetch = before;
   });
+
+  test("with groups, the points table is the group of the teams playing", async () => {
+    mockGameId = "TABC234";
+    const before = global.fetch;
+    const row = (team: string, group: string, points: number) => ({ team, group, logoUrl: "", played: 1, won: 1, lost: 0, tied: 0, points, netRunRate: 0 });
+    global.fetch = jest.fn((url: string) =>
+      String(url).includes("/tournament-stats")
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ points: [row("Eagles", "Group A", 9), row("Lions", "Group B", 6), row("Tigers", "Group B", 4)], topRuns: [], topWickets: [], topSixes: [], toss: null }) })
+        : (before as unknown as (u: string) => Promise<unknown>)(url),
+    ) as unknown as typeof fetch;
+    render(<StreamOverlay />);
+    push(match);
+    scene({ kind: "points" });
+    expect(await screen.findByText("Points table · Group B")).toBeInTheDocument();
+    expect(card().queryByText("Eagles")).not.toBeInTheDocument();
+    expect(card().getByText("Tigers")).toBeInTheDocument();
+    global.fetch = before;
+  });
 });
 
 describe("upcoming matches (tournament)", () => {

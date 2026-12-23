@@ -10,6 +10,7 @@
           { "/": "/t/*", "comment": "Shared tournament page" },
           { "/": "/u/*", "comment": "Shared player card" },
           { "/": "/players/*" },
+          { "/": "/camera/*", "comment": "Film a match with this phone" },
           { "/": "/score-here/*", "comment": "Move scoring to this phone" },
           { "/": "/scorer-invite/*", "comment": "Join as a tournament scorer" },
           { "/": "/" },

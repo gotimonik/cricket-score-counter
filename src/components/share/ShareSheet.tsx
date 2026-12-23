@@ -532,7 +532,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#fff !important" }}>{t("Film with another phone")}</Typography>
                   <Typography sx={{ mt: 0.25, fontWeight: 600, fontSize: 12.5, color: "#fff !important" }}>
-                    {t("Scan this with an Android phone that has the app, then tap Go live. Keep scoring here: every ball and card shows on the video.")}
+                    {t("Scan this with an iPhone or Android phone that has the newest version of the app, then tap Go live. Keep scoring here: every ball and card shows on the video.")}
                   </Typography>
                   <Button
                     data-ga-click="stream_camera_link"

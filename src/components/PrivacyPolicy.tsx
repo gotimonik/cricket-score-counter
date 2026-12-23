@@ -152,7 +152,7 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "If you choose to go live from the Android app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+                "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

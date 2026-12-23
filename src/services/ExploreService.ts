@@ -72,6 +72,11 @@ export interface PublicTournamentResponse {
     noResult: number;
     points: number;
     netRunRate: number;
+    /** What net run rate is made of; missing from older servers. */
+    runsFor?: number;
+    ballsFaced?: number;
+    runsAgainst?: number;
+    ballsBowled?: number;
   }>;
   teams: Array<{
     id: string;

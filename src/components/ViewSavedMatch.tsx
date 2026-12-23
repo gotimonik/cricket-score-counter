@@ -18,6 +18,11 @@ import {
 import PlayerMatchService from "../services/PlayerMatchService";
 import LoadingOverlay from "./LoadingOverlay";
 import PageTitleWithBack from "./PageTitleWithBack";
+import PdfButton from "./share/PdfButton";
+import { APP_URL } from "../utils/constant";
+import { pdfFileName } from "../utils/pdf";
+import { pdfInnings } from "../utils/pdfInnings";
+import { shortDate } from "./tournament/CompletedMatchCard";
 import { statCardBackground } from "../utils/cardSurface";
 
 const ViewSavedMatch: React.FC = () => {
@@ -207,6 +212,27 @@ const ViewSavedMatch: React.FC = () => {
                 {match.teams[0]} vs {match.teams[1]} |{" "}
                 {match.resultText ?? `${t("Winner")}: ${match.winningTeam}`}
               </Typography>
+              {innings.length > 0 && (
+                <PdfButton
+                  event="scorecard_pdf"
+                  fileName={pdfFileName(match.teams[0], "vs", match.teams[1], "scorecard")}
+                  url={APP_URL}
+                  sx={{ my: 1 }}
+                  make={async () => {
+                    const { scorecardPdf } = await import("../utils/cricketPdfs");
+                    return scorecardPdf({
+                      teams: match.teams,
+                      resultText: match.resultText ?? `Winner: ${match.winningTeam}`,
+                      note: revisedTargetText(snapshot),
+                      date: shortDate(match.savedAt),
+                      innings: pdfInnings(snapshot, snapshot.superOvers),
+                      url: APP_URL,
+                    });
+                  }}
+                >
+                  {t("Download PDF")}
+                </PdfButton>
+              )}
             </Box>
             <Divider
               sx={{

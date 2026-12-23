@@ -120,13 +120,17 @@ import {
   isLeagueComplete,
   isPlayoffMatch,
   knockoutSize,
+  leagueMatchesLeft,
   oversForSlot,
   playoffLabel,
   type PlayoffSlotId,
 } from "../utils/playoffs";
+import { orderTable } from "../utils/tableOrder";
 import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
 import StagesCard from "./tournament/StagesCard";
 import PointsTable from "./tournament/PointsTable";
+import PointsPdfButton from "./tournament/PointsPdfButton";
+import QualificationCard from "./tournament/QualificationCard";
 import KnockoutBracket from "./tournament/KnockoutBracket";
 import PlayoffsPanel from "./tournament/PlayoffsPanel";
 import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
@@ -570,8 +574,8 @@ const TournamentDetail: React.FC = () => {
   }, [savedPlayerTeams, selectedTeams]);
   const pointsTable = React.useMemo(
     () =>
-      selectedTeams
-        .map((team) => ({
+      orderTable(
+        selectedTeams.map((team) => ({
           teamId: team.id,
           teamName: team.name,
           played: team.statistics?.matchesPlayed ?? team.stats?.played ?? 0,
@@ -581,17 +585,14 @@ const TournamentDetail: React.FC = () => {
           points: team.statistics?.points ?? team.stats?.points ?? 0,
           runsFor: team.statistics?.runsFor ?? 0,
           runsAgainst: team.statistics?.runsAgainst ?? 0,
+          ballsFaced: team.statistics?.ballsFaced ?? 0,
+          ballsBowled: team.statistics?.ballsBowled ?? 0,
           netRunRate:
             team.statistics?.netRunRate ?? team.stats?.netRunRate ?? 0,
-        }))
-        .sort(
-          (a, b) =>
-            b.points - a.points ||
-            b.netRunRate - a.netRunRate ||
-            b.won - a.won ||
-            a.teamName.localeCompare(b.teamName),
-        ),
-    [selectedTeams],
+        })),
+        selectedTournament?.matches ?? [],
+      ),
+    [selectedTeams, selectedTournament],
   );
   const playerLeaderboard = React.useMemo(
     () =>
@@ -734,6 +735,10 @@ const TournamentDetail: React.FC = () => {
     selectedTournament?.format === "league"
       ? knockoutSize(groups.length ? groups.reduce((n, g) => n + g.teamIds.length, 0) : selectedTeams.length, selectedTournament.knockoutTeams)
       : 0;
+  const matchesLeft = React.useMemo(
+    () => leagueMatchesLeft(selectedTeams, selectedTournament?.matches ?? [], selectedTournament),
+    [selectedTeams, selectedTournament],
+  );
   const knockoutText = describeKnockouts(knockoutTeams, groups.length);
   /** Starts (or resumes) a knockout match. */
   const startPlayoff = (slot: PlayoffSlotId, team1: TournamentTeam, team2: TournamentTeam, match?: { id: string; status: string }) =>
@@ -1626,7 +1631,7 @@ const TournamentDetail: React.FC = () => {
     ) : (
       <Stack spacing={2}>
         <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: "#56665f" }}>
-          Sorted by points, then net run rate. {knockoutText}
+          Sorted by points, then wins, then net run rate. {knockoutText}
           {tablesByGroup(pointsTable, groups).some((t, i) => t.rows.length > throughOf(i) && throughOf(i) > 0) ? " Those places are green." : ""}
         </Typography>
         {tablesByGroup(pointsTable, groups).map((table, i) => (
@@ -1637,6 +1642,23 @@ const TournamentDetail: React.FC = () => {
             through={throughOf(i)}
           />
         ))}
+        {selectedTournament && (
+          <Box>
+            <PointsPdfButton
+              tournament={selectedTournament}
+              tables={tablesByGroup(pointsTable, groups).map((table, i) => ({
+                name: table.name,
+                rows: table.rows.map((row) => ({ ...row, name: row.teamName })),
+                through: throughOf(i),
+              }))}
+              rules={knockoutText}
+              plan={playoffPlan}
+            />
+          </Box>
+        )}
+        {selectedTournament && (
+          <QualificationCard rows={pointsTable} left={matchesLeft} size={knockoutTeams} groups={groups} oversPerMatch={selectedTournament.oversPerMatch} />
+        )}
         {playoffPlan.length > 0 && (
           <Box sx={{ pt: 1 }}>
             <Typography component="h3" sx={{ mb: 1.5, fontSize: 18, fontWeight: 800, color: "#0F2E25" }}>Knockouts</Typography>

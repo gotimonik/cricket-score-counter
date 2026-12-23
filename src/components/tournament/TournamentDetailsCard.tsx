@@ -19,7 +19,7 @@ export const tournamentStatusLabel = (status: TournamentStatus): string =>
   TOURNAMENT_STATUS_OPTIONS.find((option) => option.value === status)?.label ?? "Upcoming";
 
 /** Dates are saved as plain days, so read them as local days (not UTC, which can show the day before). */
-const day = (value: string) => shortDate(`${value.slice(0, 10)}T00:00`) || value;
+export const shortDay = (value: string) => shortDate(`${value.slice(0, 10)}T00:00`) || value;
 
 /** A nudge when the dates and the chosen status don't agree. */
 export const statusTip = (status: TournamentStatus, startDate: string, endDate: string, today: string): string => {
@@ -56,8 +56,8 @@ const cardSx = { ...softCardSx, p: { xs: 2, sm: 2.5 } } as const;
 
 /** Overview tab: the tournament at a glance, the venue, and its status. */
 const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCount, playersCount, today, savingStatus, onStatus, onEdit, onDelete }) => {
-  const start = day(t.startDate);
-  const end = day(t.endDate);
+  const start = shortDay(t.startDate);
+  const end = shortDay(t.endDate);
   const { groups, knockout } = stages(t, teamsCount);
   const playoffs = [
     t.quarterFinalOvers && t.quarterFinalOvers !== t.oversPerMatch && knockout === 8 ? `Quarter-finals: ${t.quarterFinalOvers} overs` : "",

@@ -134,6 +134,17 @@ export const isLeagueComplete = (
   return fixtures.every((f) => played.has(f.key));
 };
 
+/** League fixtures without a result yet, in playing order. */
+export const leagueMatchesLeft = (
+  teams: readonly PlayoffTeamLike[],
+  matches: readonly PlayoffMatchLike[],
+  schedule?: SavedSchedule | null,
+): Array<{ team1Id: string; team2Id: string }> => {
+  const fixtures = buildTournamentSchedule(teams, schedule);
+  const done = matchFixtures(fixtures, matches.filter((m) => !isPlayoffMatch(m) && m.status === "completed"));
+  return fixtures.filter((f) => !done.has(f.key)).map((f) => ({ team1Id: f.team1.id, team2Id: f.team2.id }));
+};
+
 type Seed = { label: string; id?: string };
 
 /** Seeds in bracket order: the first two pairs meet in SF1, the last two in SF2. */

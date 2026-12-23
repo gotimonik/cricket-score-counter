@@ -41,14 +41,20 @@ import { tournamentStoryCard } from "../utils/shareCards";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
 import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
-import { buildPlayoffPlan, describeKnockouts, directPlaces, isPlayoffMatch, knockoutSize, oversForSlot, playoffLabel } from "../utils/playoffs";
+import { buildPlayoffPlan, describeKnockouts, directPlaces, isPlayoffMatch, knockoutSize, leagueMatchesLeft, oversForSlot, playoffLabel } from "../utils/playoffs";
 import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
 import KnockoutBracket from "./tournament/KnockoutBracket";
+import PointsPdfButton from "./tournament/PointsPdfButton";
+import { shortDate } from "./tournament/CompletedMatchCard";
+import QualificationCard from "./tournament/QualificationCard";
+import PdfButton from "./share/PdfButton";
+import { pdfFileName } from "../utils/pdf";
 import { SOFT_SECTION_BACKGROUND } from "./tournament/softCard";
 import InningsWagonWheel from "./wagon/InningsWagonWheel";
 import ExploreService, { type PublicScorecardResponse, type PublicTournamentResponse } from "../services/ExploreService";
 import { APP_URL } from "../utils/constant";
 import { formatOvers } from "../utils/matchStats";
+import { dismissalText } from "../utils/dismissal";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerAvatar from "./player/PlayerAvatar";
@@ -60,24 +66,14 @@ import SlideTabs from "./ui/SlideTabs";
 type TabKey = "table" | "matches" | "stats" | "squads";
 const TABS: readonly TabKey[] = ["table", "matches", "stats", "squads"];
 
-/** Standard short dismissal text: "b Bumrah", "c Gill b Bumrah", "lbw b Bumrah". */
-const dismissalText = (b: { out?: boolean; wicketType?: string; fielder?: string; bowler?: string }) => {
-  if (!b.out) return "not out";
-  const type = (b.wicketType ?? "").toLowerCase();
-  if (type === "bowled") return b.bowler ? `b ${b.bowler}` : "bowled";
-  if (type === "caught") {
-    if (b.fielder && b.bowler && b.fielder === b.bowler) return `c & b ${b.bowler}`;
-    return [b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "caught";
-  }
-  if (type === "lbw") return b.bowler ? `lbw b ${b.bowler}` : "lbw";
-  if (type === "stumped") return [b.fielder ? `st ${b.fielder}` : "stumped", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
-  if (type === "hit-wicket") return ["hit wicket", b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ");
-  if (type === "run-out" || type === "run out") return b.fielder ? `run out (${b.fielder})` : "run out";
-  if (type.startsWith("retired")) return "retired hurt";
-  return [type.replace(/-/g, " "), b.fielder && `c ${b.fielder}`, b.bowler && `b ${b.bowler}`].filter(Boolean).join(" ") || "out";
-};
-
-const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose: () => void }> = ({ tournamentId, matchId, onClose }) => {
+const ScorecardDialog: React.FC<{
+  tournamentId: string;
+  matchId: string;
+  /** "City Cup · Final", for the PDF. */
+  event: string;
+  manOfTheMatch?: string;
+  onClose: () => void;
+}> = ({ tournamentId, matchId, event, manOfTheMatch, onClose }) => {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const [data, setData] = React.useState<PublicScorecardResponse | null>(null);
@@ -164,6 +160,25 @@ const ScorecardDialog: React.FC<{ tournamentId: string; matchId: string; onClose
                 ))}
               </SlideTabs>
             )}
+            <Box sx={{ px: { xs: 1.5, sm: 0 }, pt: 1.5 }}>
+              <PdfButton
+                event="scorecard_pdf"
+                fileName={pdfFileName(data.team1Name, "vs", data.team2Name, "scorecard")}
+                url={`${APP_URL}/t/${tournamentId}`}
+                make={async () => {
+                  const { scorecardPdf } = await import("../utils/cricketPdfs");
+                  return scorecardPdf({
+                    teams: [data.team1Name, data.team2Name],
+                    resultText: data.resultText,
+                    date: shortDate(data.date ?? ""),
+                    event,
+                    manOfTheMatch,
+                    innings: data.innings,
+                    url: `${APP_URL}/t/${tournamentId}`,
+                  });
+                }}
+              />
+            </Box>
             <Box {...swipe.handlers} key={inningsTab} sx={{ ...swipe.enterSx, pb: 2 }}>
             {data.innings.filter((_, i) => String(i) === inningsTab || data.innings.length < 2).map((inn) => {
               const bpo = inn.ballsPerOver || 6;
@@ -358,6 +373,8 @@ const PublicTournamentPage: React.FC = () => {
     data?.tournament.format === "league"
       ? knockoutSize(groups.length ? groups.reduce((n, g) => n + g.teamIds.length, 0) : data.teams.length, data.tournament.knockoutTeams)
       : 0;
+  const matchesLeft = React.useMemo(() => (data ? leagueMatchesLeft(data.teams, data.matches, data.tournament) : []), [data]);
+  const qualificationRows = React.useMemo(() => (data?.pointsTable ?? []).map((row) => ({ ...row, teamName: row.name })), [data]);
   // Marked in green, unless everyone in the table goes through.
   const throughPlaces = directPlaces(knockoutTeams, groups.length);
   const shown = (rows: number, table: number) => (table < Math.max(1, groups.length) && throughPlaces < rows ? throughPlaces : 0);
@@ -370,6 +387,7 @@ const PublicTournamentPage: React.FC = () => {
   const manOfTheTournament = data?.tournament.manOfTheTournament;
   const sponsors = React.useMemo(() => readSponsors(data?.tournament.sponsors), [data]);
 
+  const scorecardMatch = data?.matches.find((m) => m.id === scorecardId);
   const share = () => {
     if (t) setShareOpen(true);
   };
@@ -571,6 +589,21 @@ const PublicTournamentPage: React.FC = () => {
                     </Box>
                   </Paper>
                   ))}
+                  {data.pointsTable.length > 0 && (
+                    <Box>
+                      <PointsPdfButton
+                        tournament={t}
+                        tables={tablesByGroup(data.pointsTable, groups).map((table, i) => ({
+                          name: table.name,
+                          rows: table.rows.map((row) => ({ ...row, tied: row.tied + row.noResult })),
+                          through: shown(table.rows.length, i),
+                        }))}
+                        rules={describeKnockouts(knockoutTeams, groups.length)}
+                        plan={playoffPlan}
+                      />
+                    </Box>
+                  )}
+                  <QualificationCard rows={qualificationRows} left={matchesLeft} size={knockoutTeams} groups={groups} oversPerMatch={t.oversPerMatch} />
                   {knockoutTeams > 0 && (
                     <Paper elevation={0} sx={{ ...sectionSx, background: SOFT_SECTION_BACKGROUND }}>
                       <Typography component="h2" sx={{ fontWeight: 800, color: ink, fontSize: 17 }}>Knockouts</Typography>
@@ -821,7 +854,15 @@ const PublicTournamentPage: React.FC = () => {
           )}
         </Box>
       </Box>
-      {scorecardId && <ScorecardDialog tournamentId={tournamentId} matchId={scorecardId} onClose={() => setScorecardId("")} />}
+      {scorecardId && (
+        <ScorecardDialog
+          tournamentId={tournamentId}
+          matchId={scorecardId}
+          event={[t?.name, playoffLabel(scorecardMatch?.playoffSlot)].filter(Boolean).join(" · ")}
+          manOfTheMatch={scorecardMatch?.manOfTheMatch?.name}
+          onClose={() => setScorecardId("")}
+        />
+      )}
       <Snackbar open={Boolean(notice)} autoHideDuration={3000} onClose={() => setNotice("")} message={notice} />
       {t && data && (
         <ShareSheet

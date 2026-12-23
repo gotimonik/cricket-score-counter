@@ -21,6 +21,9 @@ import BackToListButton from "./BackToListButton";
 import ShareSheet from "./share/ShareSheet";
 import { matchStoryCard } from "../utils/shareCards";
 import { APP_URL } from "../utils/constant";
+import PdfButton from "./share/PdfButton";
+import { pdfFileName } from "../utils/pdf";
+import { pdfInnings } from "../utils/pdfInnings";
 import ScoreDisplay from "./ScoreDisplay";
 import { getLivePartnership } from "./PartnershipStrip";
 import RecentEvents from "./RecentEvents";
@@ -1210,6 +1213,27 @@ const ViewCricketScorer: React.FC = () => {
 
           {activeTab === "scorecard" && (
             <Box id="viewer-full-scorecard" sx={{ width: "100%", maxWidth: 940, pb: 1.2, display: "grid", gap: 1.5 }}>
+              {winningTeam && (
+                <Box>
+                  <PdfButton
+                    event="scorecard_pdf"
+                    fileName={pdfFileName(reg.teams[0], "vs", reg.teams[1], "scorecard")}
+                    url={`${APP_URL}/join-game/${gameId}`}
+                    make={async () => {
+                      const { scorecardPdf } = await import("../utils/cricketPdfs");
+                      return scorecardPdf({
+                        teams: reg.teams,
+                        resultText: winningResultText,
+                        note: revisedTargetText(reg),
+                        innings: pdfInnings(reg, phaseView.superOvers),
+                        url: `${APP_URL}/join-game/${gameId}`,
+                      });
+                    }}
+                  >
+                    {t("Download PDF")}
+                  </PdfButton>
+                </Box>
+              )}
               <Box>
                 {phaseView.regulation && <ScorecardHeading>{t("Match")}</ScorecardHeading>}
                 <PlayerScorecardPanel

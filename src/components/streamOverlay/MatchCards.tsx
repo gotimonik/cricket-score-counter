@@ -466,11 +466,17 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
 
   // --- Tournament ---------------------------------------------------------------------
   if (kind === "points") {
-    const rows = (tournament?.points ?? []).slice(0, 10);
+    const all = tournament?.points ?? [];
     const widths = stacked ? [50, 50, 50, 64, 96] : [80, 80, 80, 90, 130];
     const playing = [normalizeName(team1), normalizeName(team2)];
+    // With groups: the table of the teams playing (both, when they come from different groups).
+    const groupsHere = Array.from(new Set(all.filter((r) => r.group && playing.includes(normalizeName(r.team))).map((r) => r.group)));
+    const rows = all
+      .map((r) => ({ ...r, rank: all.filter((x) => (x.group ?? "") === (r.group ?? "")).indexOf(r) + 1 }))
+      .filter((r) => !groupsHere.length || groupsHere.includes(r.group))
+      .slice(0, 10);
     return card(
-      "Points table",
+      groupsHere.length ? `Points table · ${groupsHere.join(" and ")}` : "Points table",
       rows.length === 0 ? (
         empty("No teams yet")
       ) : (
@@ -481,11 +487,11 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
               <span key={h} style={{ width: widths[i], textAlign: "right" }}>{h}</span>
             ))}
           </div>
-          {rows.map((r, i) => {
+          {rows.map((r) => {
             const here = playing.includes(normalizeName(r.team));
             return (
               <div key={r.team} style={{ display: "flex", alignItems: "center", height: rows.length > 7 ? 38 : 44, margin: "0 -10px", padding: "0 10px", borderTop: `1px solid ${line}`, background: here ? strip : undefined, boxShadow: here ? `inset 4px 0 0 ${GOLD}` : undefined, fontSize: 21, fontWeight: here ? 900 : 700, color: ink }}>
-                <span style={{ width: 36, flex: "none", fontSize: 17, color: sub }}>{i + 1}</span>
+                <span style={{ width: 36, flex: "none", fontSize: 17, color: sub }}>{r.rank}</span>
                 <Fit style={{ flex: 1 }}>{r.team}</Fit>
                 {[r.played, r.won, r.lost, r.points, `${r.netRunRate > 0 ? "+" : ""}${r.netRunRate.toFixed(3)}`].map((v, n) => (
                   <span key={n} style={{ width: widths[n], textAlign: "right", color: n === 3 ? HI_INK : undefined, fontWeight: n === 3 ? 900 : undefined }}>{v}</span>

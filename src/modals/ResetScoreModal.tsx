@@ -249,7 +249,7 @@ export default function ResetScoreModal({
                 size="small"
                 inputProps={{
                   min: 1,
-                  max: 50,
+                  max: 100,
                   inputMode: "numeric",
                   pattern: "[0-9]*",
                   style: {

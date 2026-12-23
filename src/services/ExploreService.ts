@@ -1,4 +1,6 @@
 import type { TournamentVisibility } from "../components/privacy/VisibilityPicker";
+import type { PlayoffSlot, TournamentMatchStage } from "../types/tournament";
+import type { TournamentGroup } from "../utils/tournamentGroups";
 import type { InningsStats } from "../utils/matchStats";
 import AuthService from "./AuthService";
 import type { PublicPlayer } from "./PlayerAccountService";
@@ -29,6 +31,9 @@ export interface PublicTournamentSummary {
   format: "league" | "knockout";
   ballType: string;
   oversPerMatch: number;
+  matchLengthMode?: "overs" | "balls";
+  ballsPerMatch?: number;
+  quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
   visibility: TournamentVisibility;
@@ -54,6 +59,8 @@ export interface PublicTournamentResponse {
     /** Missing from older servers: the automatic round-robin. */
     scheduleMode?: "auto" | "custom";
     fixtures?: Array<{ id: string; team1Id: string; team2Id: string }>;
+    groups?: TournamentGroup[];
+    knockoutTeams?: number | null;
   };
   pointsTable: Array<{
     rank: number;
@@ -67,6 +74,11 @@ export interface PublicTournamentResponse {
     noResult: number;
     points: number;
     netRunRate: number;
+    /** What net run rate is made of; missing from older servers. */
+    runsFor?: number;
+    ballsFaced?: number;
+    runsAgainst?: number;
+    ballsBowled?: number;
   }>;
   teams: Array<{
     id: string;
@@ -83,8 +95,8 @@ export interface PublicTournamentResponse {
     team1Name: string;
     team2Name: string;
     status: "scheduled" | "in_progress" | "completed";
-    stage?: "league" | "semi_final" | "final";
-    playoffSlot?: "SF1" | "SF2" | "F" | "";
+    stage?: TournamentMatchStage;
+    playoffSlot?: PlayoffSlot | "";
     manOfTheMatch?: PublicAward | null;
     winnerTeamId: string;
     resultText: string;
@@ -182,6 +194,10 @@ export interface LeaderboardsResponse {
   /** Team boards (absent from older servers). */
   teamBoards?: Record<TeamBoardKind, TeamBoardRow[]>;
   minTeamMatches?: number;
+  /** The "mvp" board is a rating out of this. Missing on older servers, where it is a sum of points. */
+  ratingMax?: number;
+  /** Matches needed for a full rating in this period. */
+  fullRatingMatches?: number;
   period: string;
   city: string;
   updatedAt: string;

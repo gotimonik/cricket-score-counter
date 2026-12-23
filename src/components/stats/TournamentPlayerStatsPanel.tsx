@@ -1,4 +1,5 @@
 import React from "react";
+import { statCardsSx } from "../ui/statCards";
 import { useNavigate } from "react-router-dom";
 import { Alert, Box, Stack, Tab, Typography } from "@mui/material";
 import {
@@ -7,6 +8,7 @@ import {
   SportsBaseballRounded,
   BoltRounded,
   PanToolRounded,
+  TableChartRounded,
   WorkspacePremiumRounded,
 } from "@mui/icons-material";
 import { ListSkeleton, SkeletonBlock, SkeletonGroup } from "../ui/Skeletons";
@@ -298,14 +300,15 @@ const TournamentPlayerStatsPanel: React.FC<{
         value={view}
         onChange={(_, v: View) => setView(v)}
         size="sm"
+        app
         sx={{ mb: 1.5 }}
       >
-        {hasPoints && <Tab value="points" label="Point Table" />}
-        {mvpRows.length > 0 && <Tab value="mvp" label="MVP" />}
-        <Tab value="batting" label="Batting" />
-        <Tab value="bowling" label="Bowling" />
-        {data.boundaries && <Tab value="boundaries" label="Boundaries" />}
-        {recordsUnlocked && <Tab value="records" label={<Stack direction="row" spacing={0.6} alignItems="center"><span>Records</span><PremiumBadge compact /></Stack>} />}
+        {hasPoints && <Tab value="points" label="Table" icon={<TableChartRounded />} />}
+        {mvpRows.length > 0 && <Tab value="mvp" label="MVP" icon={<WorkspacePremiumRounded />} />}
+        <Tab value="batting" label="Batting" icon={<SportsCricketRounded />} />
+        <Tab value="bowling" label="Bowling" icon={<SportsBaseballRounded />} />
+        {data.boundaries && <Tab value="boundaries" label="4s & 6s" icon={<BoltRounded />} />}
+        {recordsUnlocked && <Tab value="records" icon={<EmojiEventsRounded />} label={<Stack direction="row" spacing={0.6} alignItems="center"><span>Records</span><Box component="span" sx={{ display: { xs: "none", sm: "inline-flex" } }}><PremiumBadge compact /></Box></Stack>} />}
       </SlideTabs>
       {view === "records" && <PremiumNote sx={{ mb: 1.5 }} />}
 
@@ -313,7 +316,7 @@ const TournamentPlayerStatsPanel: React.FC<{
 
       {view === "mvp" && mvpRows.length > 0 && (
         <Box sx={{ overflowX: "auto" }}>
-          <Box component="table" sx={tableSx}>
+          <Box component="table" sx={[tableSx, statCardsSx(["Matches", "Points", "Batting", "Bowling", "Fielding", "A match"], 3, { ranked: true, hide: [2] })]}>
             <thead>
               <tr>
                 <th>Player</th><th>M</th><th>Pts</th><th>Bat</th><th>Bowl</th><th>Field</th><th>Avg</th>
@@ -348,7 +351,7 @@ const TournamentPlayerStatsPanel: React.FC<{
 
       {view === "batting" && (
         <Box sx={{ overflowX: "auto" }}>
-          <Box component="table" sx={tableSx}>
+          <Box component="table" sx={[tableSx, statCardsSx(["Matches", "Innings", "Runs", "Highest", ...(advanced ? ["Average", "Strike rate"] : []), "Fours", "Sixes", ...(advanced ? ["50s"] : [])], 4, { ranked: true, hide: advanced ? [2, 8, 9, 10] : [2] })]}>
             <thead>
               <tr>
                 <th>Batter</th><th>M</th><th>Inn</th><th>Runs</th><th>HS</th>
@@ -381,7 +384,7 @@ const TournamentPlayerStatsPanel: React.FC<{
 
       {view === "bowling" && (
         <Box sx={{ overflowX: "auto" }}>
-          <Box component="table" sx={tableSx}>
+          <Box component="table" sx={[tableSx, statCardsSx(["Matches", "Overs", "Wickets", "Best", ...(advanced ? ["Economy", "Average", "Dot balls"] : [])], 4, { ranked: true, hide: advanced ? [2, 8] : [] })]}>
             <thead>
               <tr>
                 <th>Bowler</th><th>M</th><th>Overs</th><th>Wkts</th><th>Best</th>

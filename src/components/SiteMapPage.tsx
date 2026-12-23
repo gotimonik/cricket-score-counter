@@ -25,6 +25,11 @@ const publicLinks = [
     description: "Enter a match code to follow a live scoreboard.",
   },
   {
+    href: "/looking",
+    title: "Looking For",
+    description: "Find players, a team, an opponent, an umpire or a scorer near you.",
+  },
+  {
     href: "/download-app",
     title: "Download App",
     description: "Download the iPhone or Android app for faster match-day scoring.",

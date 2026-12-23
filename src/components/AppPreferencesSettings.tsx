@@ -589,8 +589,9 @@ const AppPreferencesSettings: React.FC<AppPreferencesSettingsProps> = ({
                 position: "fixed",
                 left: 0,
                 right: 0,
-                bottom: 0,
-                pb: "calc(12px + var(--app-ad-banner-height, 0px) + var(--app-bottom-inset, 0px))",
+                // Above the bottom menu on phones, which covers the ad and the edge.
+                bottom: "var(--app-tabbar-space, 0px)",
+                pb: "max(12px, calc(12px + var(--app-ad-banner-height, 0px) + var(--app-bottom-inset, 0px) - var(--app-tabbar-space, 0px)))",
               }),
           zIndex: 1200,
           pt: 1.25,

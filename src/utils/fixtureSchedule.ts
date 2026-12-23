@@ -1,3 +1,5 @@
+import { activeGroups, sharedGroup, type TournamentGroup } from "./tournamentGroups";
+
 /**
  * Builds a fixed, numbered round-robin fixture list for a tournament so the
  * organiser and the public page show the same "Match 1, Match 2, ..." order.
@@ -81,10 +83,35 @@ export function buildRoundRobinSchedule<T extends ScheduleTeam>(
   return fixtures;
 }
 
+/**
+ * With groups: everyone plays the others in their own group. The groups take
+ * turns (A, B, A, B, ...), so teams get a rest between matches.
+ */
+export function buildLeagueSchedule<T extends ScheduleTeam>(
+  teams: readonly T[],
+  groups?: readonly TournamentGroup[] | null,
+): ScheduledFixture<T>[] {
+  const active = activeGroups(teams, groups);
+  if (!active.length) return buildRoundRobinSchedule(teams);
+  const perGroup = active.map((g) => buildRoundRobinSchedule(teams.filter((t) => g.teamIds.includes(t.id))));
+  const list: ScheduledFixture<T>[] = [];
+  const rounds = Math.max(0, ...perGroup.flat().map((f) => f.round));
+  for (let round = 1; round <= rounds; round += 1) {
+    const now = perGroup.map((fixtures) => fixtures.filter((f) => f.round === round));
+    for (let i = 0; now.some((fixtures) => fixtures[i]); i += 1) {
+      now.forEach((fixtures) => fixtures[i] && list.push(fixtures[i]));
+    }
+  }
+  return list.map((f, i) => ({ ...f, number: i + 1 }));
+}
+
 /** A tournament's saved schedule (from the API); missing means "auto". */
 export type SavedSchedule = {
   scheduleMode?: "auto" | "custom";
   fixtures?: ReadonlyArray<{ id: string; team1Id: string; team2Id: string }>;
+  groups?: readonly TournamentGroup[];
+  /** Teams that go to the knockouts (0, 2, 4, 8); null or missing: see knockoutSize(). */
+  knockoutTeams?: number | null;
 };
 
 export type TournamentFixtureSlot<T extends ScheduleTeam> = ScheduledFixture<T> & {
@@ -92,6 +119,8 @@ export type TournamentFixtureSlot<T extends ScheduleTeam> = ScheduledFixture<T> 
   fixtureId?: string;
   /** fixtureKey of the two teams, also for saved fixtures. */
   pairKey: string;
+  /** "Group A" when both teams are in it, else "". */
+  group: string;
 };
 
 /**
@@ -103,8 +132,9 @@ export function buildTournamentSchedule<T extends ScheduleTeam>(
   teams: readonly T[],
   schedule?: SavedSchedule | null,
 ): TournamentFixtureSlot<T>[] {
+  const groups = activeGroups(teams, schedule?.groups);
   if (schedule?.scheduleMode !== "custom") {
-    return buildRoundRobinSchedule(teams).map((f) => ({ ...f, pairKey: f.key }));
+    return buildLeagueSchedule(teams, groups).map((f) => ({ ...f, pairKey: f.key, group: sharedGroup(groups, f.team1.id, f.team2.id) }));
   }
   const byId = new Map(teams.map((t) => [t.id, t]));
   const list: TournamentFixtureSlot<T>[] = [];
@@ -117,6 +147,7 @@ export function buildTournamentSchedule<T extends ScheduleTeam>(
       key: `fx_${saved.id}`,
       fixtureId: saved.id,
       pairKey: fixtureKey(team1.id, team2.id),
+      group: sharedGroup(groups, team1.id, team2.id),
       number,
       // Saved fixtures aren't grouped into rounds.
       round: 0,

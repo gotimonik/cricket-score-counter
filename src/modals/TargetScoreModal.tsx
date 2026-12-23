@@ -16,7 +16,13 @@ interface TargetScoreModalProps {
   /** Rain: how the target was revised. */
   note?: string;
   onRain?: () => void;
+  /** The scorer starts the chase. */
   handleSubmit?: () => void;
+  /** Scorer: the last ball was a mistake. */
+  onUndo?: () => void;
+  /** Viewers: close it and go on watching. One of the two is always needed, or people get stuck. */
+  onClose?: () => void;
+  onHome?: () => void;
 }
 
 const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
@@ -26,11 +32,15 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
   note,
   onRain,
   handleSubmit,
+  onUndo,
+  onClose,
+  onHome,
 }) => {
   const { t } = useTranslation();
   return (
     <Dialog
       open={open}
+      onClose={onClose}
       disableScrollLock
       sx={{
         "& .MuiDialog-paper": {
@@ -100,11 +110,30 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
             fontSize: "calc(16px * var(--app-font-scale, 1))",
           }}
         >
-          {t("First innings complete. Start the chase when you’re ready.")}
+          {handleSubmit ? t("First innings complete. Start the chase when you’re ready.") : t("First innings complete. The chase starts soon.")}
         </DialogContentText>
       </DialogContent>
+      {!handleSubmit && (onClose || onHome) && (
+        <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1, pb: 2 }}>
+          {onHome && (
+            <Button data-ga-click="target_home" onClick={onHome} variant="outlined" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: 44, background: "#fff", color: "var(--app-accent-text, #185a9d)" }}>
+              {t("Home")}
+            </Button>
+          )}
+          {onClose && (
+            <Button data-ga-click="target_keep_watching" onClick={onClose} variant="contained" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: 44, color: "#fff" }}>
+              {t("Keep watching")}
+            </Button>
+          )}
+        </DialogActions>
+      )}
       {handleSubmit && (
         <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1, pb: 2 }}>
+          {onUndo && (
+            <Button data-ga-click="target_undo_last_ball" onClick={onUndo} sx={{ fontWeight: 800, minHeight: 44, textTransform: "none", color: "#0F2E25" }}>
+              {t("Undo last ball")}
+            </Button>
+          )}
           {onRain && (
             <Button
               data-ga-click="rain_at_break"
@@ -123,6 +152,8 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
             sx={{
               fontWeight: 800,
               borderRadius: 2,
+              flex: "1 1 100%",
+              minHeight: 46,
               px: 3,
               py: 1,
               fontSize: "calc(15px * var(--app-font-scale, 1))",

@@ -236,7 +236,7 @@ const PlayerComparePage: React.FC = () => {
               <Typography sx={{ fontWeight: 900, color: "#c79a2a", fontSize: 18 }}>vs</Typography>
               {head(b, "b")}
             </Box>
-            <Stack direction="row" spacing={0.75} justifyContent="center" sx={{ mt: 1.5 }}>
+            <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.75} justifyContent="center" sx={{ mt: 1.5 }}>
               {([
                 ["overall", "All matches"],
                 ["tournament", "Tournaments"],

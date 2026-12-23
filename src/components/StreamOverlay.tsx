@@ -557,7 +557,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   // TV view: "Rotate" lays the stage out sideways on an upright screen.
   const [rotated, setRotated] = useState(false);
-  const screenSize = useViewportSize();
+  const screenSize = useViewportSize(!tv);
+  useFixedPageScale(!tv);
   const insets = useSafeInsets(tv);
   const viewport = tv && rotated ? { w: screenSize.h, h: screenSize.w } : screenSize;
   const fromRotate = Boolean((routeState as { fromRotate?: boolean } | null)?.fromRotate);
@@ -1018,8 +1019,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   } else {
     statusLine = `${teams[0]} vs ${teams[1]}`;
   }
-  if (status === "scorer_offline" && !winningTeam)
-    statusLine = `${statusLine} · scorer reconnecting`;
+  // On the wide bar this goes in the line under it: added to the main line it
+  // made that text smaller every time the scorer's internet dropped.
+  const reconnecting = status === "scorer_offline" && !winningTeam;
+  const mainLine = chaseLine || statusLine;
+  if (reconnecting) statusLine = `${statusLine} · scorer reconnecting`;
 
   const oversText = `${formatOvers(ballsBowled, ballsPerOver)}${
     inningsBalls
@@ -1332,6 +1336,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     if (liveInn.extras > 0) extraStats.push(`Extras ${liveInn.extras}`);
   }
   const extraStat = extraStats.length ? extraStats[statTick % extraStats.length] : "";
+  const underMainLine = reconnecting ? "Scorer reconnecting" : extraStat;
 
   const statusStrip = (
     <div
@@ -1396,22 +1401,22 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       <Fit
         lines={2}
         style={{
-          fontSize: (chaseLine || statusLine).length > 26 ? 15 : 19,
+          fontSize: mainLine.length > 26 ? 15 : 19,
           lineHeight: 1.15,
           fontWeight: 900,
           color: ink,
         }}
       >
-        {chaseLine || statusLine}
+        {mainLine}
       </Fit>
       {chaseRates && <Fit style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: sub }}>{chaseRates}</Fit>}
-      {extraStat && (
+      {underMainLine && (
         <Fit
-          key={extraStat}
+          key={underMainLine}
           data-testid="overlay-extra-stat"
           style={{ fontSize: 15, lineHeight: "18px", fontWeight: 800, color: goldInk, animation: CARD_IN }}
         >
-          {extraStat}
+          {underMainLine}
         </Fit>
       )}
     </div>
@@ -1805,19 +1810,59 @@ function useMeasuredHeight(): [(el: HTMLDivElement | null) => void, number] {
   return [setElement, height];
 }
 
-/** Size of the browser source; follows resizes (e.g. OBS source size changes). */
-function useViewportSize() {
-  const read = () => ({
-    w: typeof window === "undefined" ? 1920 : window.innerWidth || 1920,
-    h: typeof window === "undefined" ? 1080 : window.innerHeight || 1080,
-  });
-  const [size, setSize] = useState(read);
+/**
+ * Size of the browser source; follows resizes (e.g. OBS source size changes).
+ *
+ * `fixed` (streams): the size of the page itself. In a phone's web view
+ * innerWidth / innerHeight are the part of the page that's in view, and change
+ * by themselves (zoom, the keyboard, something wider than the page), which
+ * made the score bar on a live stream smaller and bigger. TV view fills the
+ * screen, so it does follow the part in view.
+ */
+function useViewportSize(fixed: boolean) {
+  const [size, setSize] = useState(() => readViewport(fixed));
   useEffect(() => {
-    const onResize = () => setSize(read());
+    const onResize = () =>
+      setSize((prev) => {
+        const next = readViewport(fixed);
+        return next.w === prev.w && next.h === prev.h ? prev : next;
+      });
+    onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, []);
+  }, [fixed]);
   return size;
+}
+
+function readViewport(fixed: boolean) {
+  if (typeof window === "undefined") return { w: 1920, h: 1080 };
+  const page = document.documentElement;
+  return {
+    w: (fixed && page.clientWidth) || window.innerWidth || 1920,
+    h: (fixed && page.clientHeight) || window.innerHeight || 1080,
+  };
+}
+
+/** A stream graphic is never zoomed: not by touch, and not by the browser to make something wide fit. */
+function useFixedPageScale(enabled: boolean) {
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const before = meta?.content ?? "";
+    if (meta) meta.content = "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no";
+    const root = document.documentElement.style;
+    const overflow = root.overflow;
+    root.overflow = "hidden";
+    // Phones may enlarge text in wide blocks by themselves.
+    root.setProperty("-webkit-text-size-adjust", "100%");
+    root.setProperty("text-size-adjust", "100%");
+    return () => {
+      if (meta) meta.content = before;
+      root.overflow = overflow;
+      root.removeProperty("-webkit-text-size-adjust");
+      root.removeProperty("text-size-adjust");
+    };
+  }, [enabled]);
 }
 
 /** Notch / home indicator sizes in px (TV view lays the video out in numbers). */

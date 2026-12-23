@@ -1,4 +1,5 @@
 import React from "react";
+import { statCardsSx } from "../ui/statCards";
 import { Box, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { CompareArrowsRounded } from "@mui/icons-material";
 import type { HeadToHeadRow } from "../../utils/careerInsights";
@@ -36,7 +37,7 @@ const HeadToHeadSection: React.FC<{
         <EmptyNote>No matches yet.</EmptyNote>
       ) : (
         <Box sx={{ overflowX: "auto" }}>
-          <Box component="table" sx={tableSx}>
+          <Box component="table" sx={[tableSx, statCardsSx(["Matches", "Won-Lost", "Runs", "Highest", "Average", "Strike rate", "Wickets", "Best", "Economy"], 4)]}>
             <thead>
               <tr>
                 <th>Team</th>

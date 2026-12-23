@@ -1,275 +1,115 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Typography,
-} from "@mui/material";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
-import SportsBaseballIcon from "@mui/icons-material/SportsBaseball";
+import React, { useEffect, useMemo, useRef } from "react";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { UndoRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import { BOARD } from "../utils/brand";
+import { AddPlayerRow, PICK, PickButton, PickGrid, PickTitle, pickDialogSx } from "./PickKit";
 
-const primaryButtonSx = {
-  textTransform: "none",
-  fontWeight: 700,
-  fontSize: "calc(14px * var(--app-font-scale, 1))",
-  minHeight: 40,
-  px: 2.25,
-  py: 0.9,
-  color: "#fff",
-  borderRadius: 2,
-  background:
-    "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-  boxShadow:
-    "0 2px 8px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 22%, transparent 78%)",
-  "&:hover": {
-    background:
-      "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)",
-  },
-};
+/** The screen opens under the finger that scored the last ball: a second tap landing this soon isn't a choice. */
+const GHOST_TAP_MS = 350;
 
-const playerButtonSx = {
-  justifyContent: "flex-start",
-  textTransform: "none",
-  borderRadius: 2,
-  minHeight: { xs: 40, sm: 46 },
-  px: 1.2,
-  fontWeight: 800,
-  color: "var(--app-accent-text, #185a9d)",
-  borderColor:
-    "color-mix(in srgb, var(--app-accent-end, #185a9d) 55%, transparent 45%)",
-  background:
-    "color-mix(in srgb, var(--app-accent-end, #185a9d) 10%, #fff 90%)",
-  "& .MuiButton-startIcon": {
-    mr: 0.8,
-  },
-};
+export interface BowlerFigures {
+  balls: number;
+  runsConceded: number;
+  wickets: number;
+}
 
 interface NextBowlerModalProps {
   open: boolean;
   bowlers: string[];
   currentBowler: string;
+  figures?: Record<string, BowlerFigures | undefined>;
+  ballsPerOver?: number;
+  /** Bowled the over before the last one, so most likely to go on. */
+  likely?: string;
   onConfirm: (bowler: string) => void;
+  onAddPlayer?: (name: string) => void;
+  taken?: string[];
+  /** The last ball was a mistake: take it back instead of picking a bowler. */
+  onUndo?: () => void;
 }
 
+/** One tap on a name starts the next over. */
 const NextBowlerModal: React.FC<NextBowlerModalProps> = ({
   open,
   bowlers,
   currentBowler,
+  figures = {},
+  ballsPerOver = 6,
+  likely = "",
   onConfirm,
+  onAddPlayer,
+  taken,
+  onUndo,
 }) => {
   const { t } = useTranslation();
-  const [bowler, setBowler] = useState("");
-  const [error, setError] = useState("");
-  const allowedBowlers = useMemo(
-    () => bowlers.filter((name) => name !== currentBowler),
-    [bowlers, currentBowler],
-  );
-
+  const openedAt = useRef(0);
   useEffect(() => {
-    if (!open) return;
-    setBowler((prev) =>
-      prev && allowedBowlers.includes(prev) ? prev : (allowedBowlers[0] ?? ""),
-    );
-    setError("");
-  }, [open, allowedBowlers]);
+    if (open) openedAt.current = Date.now();
+  }, [open]);
+
+  // The likely one first, then who has bowled already, then the rest of the team.
+  const ordered = useMemo(() => {
+    const rank = (name: string) => (name === likely ? 0 : figures[name]?.balls ? 1 : 2);
+    return bowlers.filter((name) => name !== currentBowler).sort((a, b) => rank(a) - rank(b));
+  }, [bowlers, currentBowler, figures, likely]);
+
+  const deliberate = (act: () => void) => () => {
+    if (Date.now() - openedAt.current >= GHOST_TAP_MS) act();
+  };
+  const meta = (name: string) => {
+    const f = figures[name];
+    if (!f?.balls) return undefined;
+    const balls = f.balls % ballsPerOver;
+    return t("{{overs}} ov · {{runs}} runs · {{wickets}} wkt", {
+      overs: `${Math.floor(f.balls / ballsPerOver)}${balls ? `.${balls}` : ""}`,
+      runs: f.runsConceded,
+      wickets: f.wickets,
+    });
+  };
 
   return (
-    <Dialog
-      open={open}
-      disableScrollLock
-      fullWidth
-      maxWidth="xs"
-      sx={{
-        "& .MuiDialog-paper": {
-          borderRadius: 5,
-          background:
-            "linear-gradient(135deg, color-mix(in srgb, var(--app-accent-start, #43cea2) 14%, #e0eafc 86%) 0%, #f8fffc 100%)",
-          boxShadow:
-            "0 8px 32px 0 color-mix(in srgb, var(--app-accent-start, #43cea2) 35%, transparent 65%)",
-          border: "2px solid var(--app-accent-start, #43cea2)",
-          backdropFilter: "blur(8px)",
-          maxWidth: "94vw",
-          width: { xs: "94vw", md: "50vw", sm: "94vw" },
-          maxHeight: { xs: "calc(100% - 16px)", sm: "calc(100% - 32px)" }, // inside the safe-area padding of .MuiDialog-container
-          m: { xs: "8px", sm: 2 },
-          p: { xs: 1.5, sm: 2 },
-        },
-      }}
-    >
-      <DialogTitle
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 1,
-          color: "var(--app-accent-text, #185a9d)",
-          fontWeight: 800,
-          pb: 1,
-        }}
-      >
-        <SportsBaseballIcon />
-        {t("Select Next Bowler")}
-      </DialogTitle>
-      <DialogContent
-        sx={{
-          width: "100%",
-          px: { xs: 1.5, sm: 3 },
-          overflowY: "auto",
-          scrollbarGutter: "stable",
-        }}
-      >
-        <Typography
-          sx={{
-            color: "var(--app-accent-text, #185a9d)",
-            fontWeight: 800,
-            fontSize: "calc(13px * var(--app-font-scale, 1))",
-            mb: 1.5,
-          }}
-        >
-          {t("Over completed. Choose bowler for next over.")}
-        </Typography>
-        <Box
-          sx={{
-            p: 1.6,
-            borderRadius: 2,
-            border:
-              "1.5px solid color-mix(in srgb, var(--app-accent-end, #185a9d) 45%, transparent 55%)",
-            background:
-              "linear-gradient(135deg, color-mix(in srgb, var(--app-accent-end, #185a9d) 10%, #ffffff 90%) 0%, #f8fffc 100%)",
-            boxShadow:
-              "0 2px 8px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 14%, transparent 86%)",
-          }}
-        >
-          <Typography
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 0.7,
-              fontWeight: 900,
-              fontSize: "calc(15px * var(--app-font-scale, 1))",
-              color: "var(--app-accent-text, #185a9d)",
-            }}
-          >
-            <SportsBaseballIcon fontSize="small" />
-            {t("Pick the Next Bowler")}
-          </Typography>
-          <Typography
-            sx={{
-              color: "var(--app-accent-text, #185a9d)",
-              fontSize: "calc(13px * var(--app-font-scale, 1))",
-              mb: 1.2,
-            }}
-          >
-            {t("Last over bowler cannot bowl consecutive overs.")}
-          </Typography>
-          {currentBowler && (
-            <Box
-              sx={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 0.6,
-                borderRadius: 999,
-                px: 1.2,
-                py: 0.4,
-                mb: 1.2,
-                border:
-                  "1px solid color-mix(in srgb, var(--app-accent-end, #185a9d) 35%, transparent 65%)",
-                background:
-                  "color-mix(in srgb, var(--app-accent-end, #185a9d) 8%, #fff 92%)",
-                color: "var(--app-accent-text, #185a9d)",
-                fontSize: "calc(12px * var(--app-font-scale, 1))",
-                fontWeight: 600,
-              }}
-            >
-              {t("Last over")}: {currentBowler}
-            </Box>
-          )}
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" },
-              gap: 0.9,
-            }}
-          >
-            {allowedBowlers.map((name) => {
-              const selected = name === bowler;
-              return (
-                <Button
-                  key={`next-bowler-${name}`}
-                  variant={selected ? "contained" : "outlined"}
-                  startIcon={
-                    selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />
-                  }
-                  onClick={() => {
-                    setError("");
-                    setBowler(name);
-                  }}
-                  sx={{
-                    ...playerButtonSx,
-                    color: selected
-                      ? "#fff"
-                      : "var(--app-accent-text, #185a9d)",
-                    background: selected
-                      ? "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)"
-                      : "color-mix(in srgb, var(--app-accent-end, #185a9d) 10%, #fff 90%)",
-                  }}
-                >
-                  {name}
-                </Button>
-              );
-            })}
-          </Box>
+    <Dialog open={open} disableScrollLock sx={pickDialogSx}>
+      <DialogTitle>
+        {t("Who bowls next?")}
+        <Box component="span" className="modal-subtitle" sx={{ display: "block" }}>
+          {currentBowler
+            ? t("Over complete. {{name}} can't bowl two in a row.", { name: currentBowler })
+            : t("Over complete.")}
         </Box>
-        {!allowedBowlers.length && (
-          <Typography
-            sx={{
-              color: "#e53935",
-              fontSize: "calc(13px * var(--app-font-scale, 1))",
-              mt: 1,
-            }}
-          >
-            {t(
-              "No eligible bowler available. Previous over bowler cannot bowl consecutive overs.",
-            )}
-          </Typography>
+      </DialogTitle>
+      <DialogContent sx={{ px: { xs: 1.75, sm: 2.5 }, pb: 2 }}>
+        <PickTitle>{t("Tap a name to start the over")}</PickTitle>
+        {ordered.length ? (
+          <PickGrid label={t("Who bowls next?")}>
+            {ordered.map((name) => (
+              <PickButton key={name} label={name} meta={meta(name)} gaClick="confirm_next_bowler" onClick={deliberate(() => onConfirm(name))} />
+            ))}
+          </PickGrid>
+        ) : (
+          <Box sx={{ color: PICK.muted, fontWeight: 700 }}>{t("Nobody else can bowl. Add a player to go on.")}</Box>
         )}
-        {error && (
-          <Typography
-            sx={{
-              color: "#e53935",
-              fontSize: "calc(13px * var(--app-font-scale, 1))",
-              mt: 1,
+        {onAddPlayer ? (
+          <AddPlayerRow
+            taken={taken ?? bowlers}
+            onAdd={(name) => {
+              onAddPlayer(name);
             }}
-          >
-            {error}
-          </Typography>
-        )}
+          />
+        ) : null}
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button
-          data-ga-click="confirm_next_bowler"
-          variant="contained"
-          onClick={() => {
-            if (!bowler) {
-              setError(t("Please select a bowler."));
-              return;
-            }
-            if (bowler === currentBowler) {
-              setError(t("Same bowler cannot bowl the next over."));
-              return;
-            }
-            onConfirm(bowler);
-          }}
-          disabled={!allowedBowlers.length}
-          sx={primaryButtonSx}
-        >
-          {t("Confirm")}
-        </Button>
-      </DialogActions>
+      {onUndo ? (
+        <DialogActions sx={{ justifyContent: "flex-start" }}>
+          <Button
+            data-ga-click="next_bowler_undo"
+            startIcon={<UndoRounded />}
+            onClick={deliberate(onUndo)}
+            sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+          >
+            {t("Undo last ball")}
+          </Button>
+        </DialogActions>
+      ) : null}
     </Dialog>
   );
 };

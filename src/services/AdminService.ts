@@ -1,5 +1,6 @@
 import AuthService from "./AuthService";
 import type { PaginationMeta } from "./TournamentService";
+import type { LookingKind } from "./LookingService";
 
 /** Platform admin API (/api/v1/admin) -- only works for ADMIN_EMAILS accounts. */
 
@@ -25,6 +26,24 @@ export type AdminOverview = {
   };
   connectedNow: number;
   liveNow?: number;
+  /** Missing on servers without the "Looking for" board. */
+  looking?: { reported: number };
+};
+
+/** A post on the "Looking for" board, with the reports about it. */
+export type AdminLookingPost = {
+  id: string;
+  kind: LookingKind;
+  city: string;
+  teamName: string;
+  details: string;
+  date: string;
+  status: string;
+  hiddenBy: "" | "admin" | "reports";
+  createdAt: string;
+  account: AdminContact;
+  /** `replyText` is null when the report is about the post itself. */
+  reports: Array<{ reason: string; at: string; replyText: string | null; replyBy: AdminContact }>;
 };
 
 export type AdminTournament = {
@@ -130,6 +149,19 @@ const AdminService = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ banned, reason }),
+    }),
+  /** Leaves "all" in the address on purpose: without it the server shows the reported ones. */
+  lookingPosts: (p: { page: number; q?: string; status: string }) =>
+    AuthService.request<Page<"posts", AdminLookingPost>>(
+      `/admin/looking?${new URLSearchParams({ status: p.status, page: String(p.page), ...(p.q ? { q: p.q } : {}) })}`,
+      { method: "GET" },
+    ),
+  /** Showing a post again also clears its reports. */
+  setLookingPostHidden: (id: string, hidden: boolean) =>
+    AuthService.request<{ hidden: boolean }>(`/admin/looking/${encodeURIComponent(id)}/hidden`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hidden }),
     }),
   live: () =>
     AuthService.request<{ games: AdminLiveGame[]; autoEndAfterMinutes: number }>("/admin/live", { method: "GET" }),

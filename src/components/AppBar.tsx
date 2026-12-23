@@ -1,5 +1,6 @@
 import {
   BadgeRounded,
+  CloseRounded,
   CampaignRounded,
   ContentCopy,
   // SportsCricket,
@@ -33,6 +34,7 @@ import {
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
+  PersonSearchRounded,
 } from "@mui/icons-material";
 import {
   Avatar,
@@ -44,12 +46,14 @@ import {
   Link,
   ListSubheader,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import AppBarMUI from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
+import Slide from "@mui/material/Slide";
 import Snackbar from "@mui/material/Snackbar";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
@@ -58,10 +62,17 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import AuthService from "../services/AuthService";
 import { BOARD } from "../utils/brand";
+import { setHeaderSlot } from "../utils/headerSlot";
 import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
 import AppLogo from "./AppLogo";
 import ConfirmDialog from "./ConfirmDialog";
 import NotificationBell from "./player/NotificationBell";
+
+// Phones: the account menu comes up from the bottom, like an app's.
+const SheetUp = React.forwardRef<unknown, React.ComponentProps<typeof Slide>>((props, ref) => (
+  <Slide {...props} direction="up" ref={ref} />
+));
+SheetUp.displayName = "SheetUp";
 
 // App-bar menus open downward from the bar. MUI caps their height against the
 // whole window, so the bottom items (Account Settings, Logout) ended up under
@@ -104,26 +115,52 @@ const profileRowSx = {
     "& .profile-menu-icon": { background: BOARD.green, color: BOARD.chalk },
   },
 } as const;
+// The four tiles are one white strip with round icons.
 const profileTileSx = {
-  my: 0.375,
-  minHeight: 78,
-  p: 1.25,
   flexDirection: "column",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
+  my: 0.75,
+  minHeight: 100,
+  px: 0,
+  pt: 1.5,
+  pb: 1.25,
+  alignItems: "center",
+  justifyContent: "flex-start",
   gap: 1,
-  borderRadius: 3,
-  fontWeight: 800,
-  fontSize: "calc(13.5px * var(--app-font-scale, 1))",
-  color: `${BOARD.green} !important`,
-  background: "#fff",
-  border: "1px solid rgba(15,46,37,0.1)",
+  textAlign: "center",
+  lineHeight: 1.2,
+  border: 0,
+  borderRadius: 0,
   whiteSpace: "normal",
-  "&:hover": { background: "#fff", borderColor: "rgba(15,46,37,0.3)" },
-  "&.Mui-selected, &.Mui-selected:hover": {
-    background: "#fff",
-    borderColor: BOARD.green,
+  color: `${BOARD.green} !important`,
+  background: "#fff !important",
+  fontWeight: 700,
+  fontSize: "calc(clamp(11px, 3.2vw, 13px) * var(--app-font-scale, 1))",
+  "&:hover .profile-menu-icon": { boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${BOARD.gold}` },
+  "&:active .profile-menu-icon": { transform: "scale(0.94)" },
+  "&.Mui-selected .profile-menu-icon": { boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${BOARD.green}` },
+  "& .profile-menu-icon": {
+    width: 52,
+    height: 52,
+    borderRadius: "50%",
+    background: "rgba(15,46,37,0.08)",
+    transition: "transform 0.12s, box-shadow 0.12s",
+    "& svg": { fontSize: 25 },
   },
+} as const;
+const profileSheetSx = {
+  position: "fixed",
+  left: 0,
+  right: 0,
+  bottom: 0,
+  width: "100%",
+  maxWidth: "100%",
+  maxHeight: "calc(100% - 28px - var(--app-safe-top, env(safe-area-inset-top, 0px)))",
+  borderRadius: "22px 22px 0 0",
+  pb: "calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px))",
+  overscrollBehavior: "contain",
+  scrollbarWidth: "none",
+  "&::-webkit-scrollbar": { display: "none" },
+  "& .MuiMenuItem-root:not(.profile-menu-tile)": { minHeight: 52, mx: 1.5 },
 } as const;
 const profileSectionSx = {
   px: 2.25,
@@ -230,6 +267,7 @@ export default function AppBar({
     type: "endInning" | "endGame" | "logout" | null;
   }>({ open: false, type: null });
   const navigate = useNavigate();
+  const phone = useMediaQuery("(max-width:599.95px)");
   const [pendingNav, setPendingNav] = React.useState<{
     path: string;
     state?: unknown;
@@ -473,14 +511,16 @@ export default function AppBar({
         onClose={handleProfileClose}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
+        {...(phone ? { anchorReference: "none" as const, TransitionComponent: SheetUp } : {})}
         PaperProps={{
           className: "app-profile-menu",
-          sx: {
+          sx: phone ? profileSheetSx : {
             mt: 1,
-            width: 300,
+            width: 460,
             maxWidth: "calc(100vw - 16px)",
             maxHeight: menuMaxHeightBelow(profileAnchorEl),
             borderRadius: 4,
+            scrollbarWidth: "thin",
           },
         }}
         MenuListProps={{
@@ -488,10 +528,10 @@ export default function AppBar({
             p: 0,
             pb: 1,
             display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-            columnGap: 0.75,
+            gridTemplateColumns: "12px repeat(4, minmax(0, 1fr)) 12px",
             "& > *": { gridColumn: "1 / -1" },
-            "& > .profile-menu-tile": { gridColumn: "auto" },
+            // Computers: two columns, so the whole menu fits without scrolling.
+            ...(phone ? {} : { "& > .profile-menu-left": { gridColumn: "2 / span 2", mx: 0.25 }, "& > .profile-menu-right": { gridColumn: "4 / span 2", mx: 0.25 } }),
           },
         }}
       >
@@ -550,12 +590,17 @@ export default function AppBar({
               </Box>
             )}
           </Box>
+          {phone && (
+            <IconButton aria-label={t("Close menu")} onClick={handleProfileClose} sx={{ ml: "auto", flexShrink: 0, width: 44, height: 44, color: BOARD.chalk, background: "rgba(255,255,255,0.12)" }}>
+              <CloseRounded fontSize="small" />
+            </IconButton>
+          )}
         </ListSubheader>
 
         {/* Quick actions: the four things people open most, as tiles. */}
         {[
-          { key: "create", ga: "open_create_game_from_profile", path: "/create-game", icon: <SportsCricketRounded />, label: t("Create Game"), onClick: handleCreateGameClick, featured: true },
-          { key: "join", ga: "open_join_game_from_profile", path: "/join-game", icon: <JoinInner />, label: t("Join Game"), onClick: handleJoinGameClick },
+          { key: "create", ga: "open_create_game_from_profile", path: "/create-game", icon: <SportsCricketRounded />, label: t("New match"), onClick: handleCreateGameClick, featured: true },
+          { key: "join", ga: "open_join_game_from_profile", path: "/join-game", icon: <JoinInner />, label: t("Join"), onClick: handleJoinGameClick },
           { key: "tournaments", ga: "open_tournaments_from_profile", path: "/tournaments", icon: <EmojiEventsRounded />, label: t("Tournaments"), onClick: handleTournamentsClick },
           { key: "history", ga: "open_match_history_from_profile", path: "/match-history", icon: <HistoryRounded />, label: t("History"), onClick: handleHistoryClick },
         ].map((tile, index) => (
@@ -567,15 +612,12 @@ export default function AppBar({
             onClick={tile.onClick}
             sx={{
               ...profileTileSx,
-              ml: index % 2 === 0 ? 1.25 : 0,
-              mr: index % 2 === 0 ? 0 : 1.25,
-              ...(tile.featured
-                ? {
-                    background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%) !important`,
-                    borderColor: "transparent",
-                    "& .profile-menu-icon": { background: "rgba(255,255,255,0.55)" },
-                  }
-                : {}),
+              gridColumn: `${index + 2} !important`,
+              ...(index === 0 ? { borderRadius: "18px 0 0 18px" } : index === 3 ? { borderRadius: "0 18px 18px 0" } : {}),
+              "& .profile-menu-icon": {
+                ...profileTileSx["& .profile-menu-icon"],
+                ...(tile.featured ? { background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)` } : {}),
+              },
             }}
           >
             <Box className="profile-menu-icon" sx={profileIconSx}>
@@ -589,6 +631,7 @@ export default function AppBar({
           {t("You")}
         </ListSubheader>
         <MenuItem
+          className="profile-menu-left"
           data-ga-click="open_my_player_from_profile"
           selected={location.pathname === "/me"}
           onClick={handleMyPlayerClick}
@@ -598,6 +641,7 @@ export default function AppBar({
           {t("My player profile")}
         </MenuItem>
         <MenuItem
+          className="profile-menu-right"
           data-ga-click="open_my_teams_from_profile"
           selected={location.pathname.startsWith("/my-teams")}
           onClick={handleMyTeamsClick}
@@ -607,6 +651,7 @@ export default function AppBar({
           {t("My Teams")}
         </MenuItem>
         <MenuItem
+          className="profile-menu-left"
           data-ga-click="open_explore_from_profile"
           selected={location.pathname.startsWith("/explore")}
           onClick={() => {
@@ -618,11 +663,25 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><TravelExploreRounded /></Box>
           {t("Explore players & tournaments")}
         </MenuItem>
+        <MenuItem
+          className="profile-menu-right"
+          data-ga-click="open_looking_from_profile"
+          selected={location.pathname.startsWith("/looking")}
+          onClick={() => {
+            handleProfileClose();
+            go("/looking");
+          }}
+          sx={profileRowSx}
+        >
+          <Box className="profile-menu-icon" sx={profileIconSx}><PersonSearchRounded /></Box>
+          {t("Find players, teams & umpires")}
+        </MenuItem>
 
         <ListSubheader disableSticky sx={profileSectionSx}>
           {t("More")}
         </ListSubheader>
         <MenuItem
+          className="profile-menu-left"
           data-ga-click="open_learn_from_profile"
           selected={location.pathname.startsWith("/learn")}
           onClick={() => {
@@ -634,7 +693,10 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><MenuBookRounded /></Box>
           {t("Learn Cricket")}
         </MenuItem>
+        {/* Phones have Home in the bottom bar. */}
+        {!phone && (
         <MenuItem
+          className="profile-menu-right"
           data-ga-click="go_home_from_profile"
           onClick={() => {
             handleProfileClose();
@@ -645,6 +707,7 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><HomeIcon /></Box>
           {t("Home")}
         </MenuItem>
+        )}
 
         {isAnalyticsAdmin && (
           <ListSubheader disableSticky sx={profileSectionSx}>
@@ -653,6 +716,7 @@ export default function AppBar({
         )}
         {isAnalyticsAdmin && (
           <MenuItem
+            className="profile-menu-left"
             data-ga-click="open_admin_analytics_from_profile"
             selected={location.pathname.startsWith("/admin/analytics")}
             onClick={handleAnalyticsClick}
@@ -664,6 +728,7 @@ export default function AppBar({
         )}
         {isAnalyticsAdmin && (
           <MenuItem
+            className="profile-menu-right"
             data-ga-click="open_admin_data_from_profile"
             selected={location.pathname.startsWith("/admin/data")}
             onClick={handleAdminDataClick}
@@ -675,6 +740,7 @@ export default function AppBar({
         )}
         {isAnalyticsAdmin && (
           <MenuItem
+            className="profile-menu-left"
             data-ga-click="open_admin_promo_banner_from_profile"
             selected={location.pathname.startsWith("/admin/promo-banner")}
             onClick={handlePromoBannerClick}
@@ -691,6 +757,7 @@ export default function AppBar({
           sx={{ mx: 2, my: 1, height: "1px", lineHeight: 0, p: 0, background: "rgba(15,46,37,0.12)" }}
         />
         <MenuItem
+          className="profile-menu-left"
           data-ga-click="open_account_settings_from_profile"
           selected={location.pathname.startsWith("/account")}
           onClick={handleAccountSettingsClick}
@@ -700,6 +767,7 @@ export default function AppBar({
           {t("Account Settings")}
         </MenuItem>
         <MenuItem
+          className="profile-menu-right"
           data-ga-click="logout_from_appbar"
           onClick={handleLogoutClick}
           sx={{
@@ -719,6 +787,7 @@ export default function AppBar({
   return (
     <Box>
       <AppBarMUI
+        className="app-header"
         position="static"
         sx={{
           pt: "var(--app-safe-top, env(safe-area-inset-top, 0px))",
@@ -756,6 +825,7 @@ export default function AppBar({
           >
             {/* Use MUI Link and useNavigate for redirection */}
             <Link
+              className="app-header-logo"
               underline="none"
               sx={{
                 fontSize: {
@@ -774,6 +844,8 @@ export default function AppBar({
             >
               <AppLogo size="clamp(44px, 9vw, 54px)" />
             </Link>
+            {/* Phones: the page puts its back button and title here (PageTitleWithBack). */}
+            <Box ref={phone ? setHeaderSlot : undefined} className="app-header-title" />
           </Box>
           {/* {!gameId && (
             <Box
@@ -865,6 +937,7 @@ export default function AppBar({
               <>
                 <IconButton
                   data-ga-click="go_home_from_game"
+                  aria-label={t("Home")}
                   color="inherit"
                   onClick={handleHomeClick}
                   sx={{
@@ -1176,6 +1249,8 @@ export default function AppBar({
                 {!isNativeWebView && (
                   <>
                     <Button
+                      className="app-header-get-app"
+                      aria-label={t("Get the app")}
                       data-ga-click="open_download_app_from_appbar"
                       onClick={handleDownloadAppClick}
                       variant="contained"
@@ -1277,6 +1352,7 @@ export default function AppBar({
                 {showHomeMenuItem && (
                   <Tooltip title={t("Home")}>
                     <IconButton
+                      className="app-header-home"
                       data-ga-click="go_home"
                       aria-label="home"
                       sx={{

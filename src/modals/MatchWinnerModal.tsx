@@ -21,6 +21,7 @@ export default function MatchWinnerModal({
   endsHere = false,
   handleSubmit,
   onClose,
+  onUndo,
   onViewScorecard,
   onShare,
   onHome,
@@ -35,6 +36,8 @@ export default function MatchWinnerModal({
   handleSubmit?: () => void | Promise<void>;
   /** Viewers (not the scorer) can dismiss the result and move on. */
   onClose?: () => void;
+  /** Scorer: the last ball was a mistake, so the match isn't over. */
+  onUndo?: () => void;
   onViewScorecard?: () => void;
   onShare?: () => void;
   onHome?: () => void;
@@ -286,7 +289,12 @@ export default function MatchWinnerModal({
         </DialogActions>
       )}
       {handleSubmit && (
-        <DialogActions sx={{ justifyContent: "center", pb: 2 }}>
+        <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", pb: 2 }}>
+          {onUndo && (
+            <Button data-ga-click="winner_undo_last_ball" onClick={onUndo} disabled={isSubmitting} sx={{ fontWeight: 800, minHeight: 44, textTransform: "none", color: "#0F2E25" }}>
+              {t("Undo last ball")}
+            </Button>
+          )}
           <Button
             data-ga-click="confirm_match_winner"
             onClick={handleFinishClick}
@@ -301,6 +309,7 @@ export default function MatchWinnerModal({
             sx={{
               fontWeight: 700,
               borderRadius: 2,
+              minHeight: 46,
               px: 3,
               py: 1,
               fontSize: "calc(16px * var(--app-font-scale, 1))",

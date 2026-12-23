@@ -37,8 +37,15 @@ const Fit: React.FC<Props> = ({ as = "span", row = false, lines = 1, style, chil
     const lineHeight = el.offsetHeight;
     let scale = room / natural;
     if (!row && (lines > 1 || scale < WRAP_BELOW) && /\s/.test((el.textContent ?? "").trim())) {
-      const width = Math.max(room, Math.ceil(natural * (lines > 1 ? 1.12 / lines : 0.56)));
+      let width = Math.max(room, Math.ceil(natural * (lines > 1 ? 1.12 / lines : 0.56)));
       Object.assign(el.style, { width: `${width}px`, whiteSpace: "normal", lineHeight: "1.15" });
+      // A place for one line takes two small ones, not three: where the words
+      // don't break evenly, a little wider and smaller.
+      const twoLines = 2.4 * 1.15 * (parseFloat(css.fontSize) || 16);
+      for (let i = 0; lines === 1 && i < 6 && el.offsetHeight > twoLines; i += 1) {
+        width = Math.ceil(width * 1.08);
+        el.style.width = `${width}px`;
+      }
       // One word alone can be wider than that.
       const widest = Math.max(width, el.scrollWidth);
       if (widest > width) el.style.width = `${widest}px`;

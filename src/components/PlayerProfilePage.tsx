@@ -1,4 +1,5 @@
 import React from "react";
+import { statCardsSx } from "./ui/statCards";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -12,10 +13,14 @@ import {
   Chip,
 } from "@mui/material";
 import {
+  CompareArrowsRounded,
+  EmojiEventsRounded,
+  InsightsRounded,
   LockRounded,
+  QueryStatsRounded,
   ShowChartRounded,
   SportsCricketRounded,
-  CompareArrowsRounded,
+  TrackChangesRounded,
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import { CardSkeleton, HeroSkeleton, SkeletonGroup } from "./ui/Skeletons";
@@ -58,8 +63,8 @@ import {
 import SlideTabs from "./ui/SlideTabs";
 
 type Scope = "overall" | "tournament" | "friendly";
-type View = "overview" | "achievements" | "analysis" | "h2h" | "matches";
-const VIEWS: readonly View[] = ["overview", "achievements", "analysis", "h2h", "matches"];
+type View = "overview" | "achievements" | "analysis" | "wagon" | "matches";
+const VIEWS: readonly View[] = ["overview", "analysis", "wagon", "achievements", "matches"];
 const SCOPES: readonly Scope[] = ["overall", "tournament", "friendly"];
 
 const BattingTiles: React.FC<{ s: CareerStats }> = ({ s }) => {
@@ -364,9 +369,10 @@ const PlayerProfilePage: React.FC = () => {
                 onEdit={() => navigate("/me")}
                 follow={!isOwner && <FollowButton kind="player" id={player.id} />}
                 onAchievements={() => setView("achievements")}
+                onCompare={() => navigate(`/players/compare?a=${encodeURIComponent(player.id)}`)}
               />
 
-              <Box sx={{ display: "flex", justifyContent: "flex-end", mt: -1 }}>
+              <Box sx={{ display: { xs: "none", sm: "flex" }, justifyContent: "flex-end", mt: -1 }}>
                 <Button
                   size="small"
                   startIcon={<CompareArrowsRounded />}
@@ -395,10 +401,21 @@ const PlayerProfilePage: React.FC = () => {
 
               <CareerFilterChips data={data} filters={filters} onChange={setFilters} />
 
+              <SlideTabs value={view} onChange={(_, v: View) => setView(v)} size="sm" fill app sticky aria-label="Parts of the profile">
+                <Tab value="overview" label="Stats" icon={<QueryStatsRounded />} />
+                <Tab value="analysis" label="Analysis" icon={<InsightsRounded />} />
+                <Tab value="wagon" label="Wagon" aria-label="Wagon wheel" icon={<TrackChangesRounded />} />
+                <Tab value="achievements" label="Awards" icon={<EmojiEventsRounded />} />
+                <Tab value="matches" label="Matches" icon={<SportsCricketRounded />} />
+              </SlideTabs>
+
+              {/* Achievements count every match, so there is nothing to choose there. */}
+              {view !== "achievements" && (
               <SlideTabs
                 value={scope}
                 onChange={(_, v: Scope) => setScope(v)}
                 fill
+                plain
                 size="sm"
                 aria-label="Which matches to count"
               >
@@ -406,18 +423,7 @@ const PlayerProfilePage: React.FC = () => {
                 <Tab disableRipple value="tournament" label={`Tournaments ${data.tournament.matches}`} />
                 <Tab disableRipple value="friendly" label={`Friendly ${data.friendly.matches}`} />
               </SlideTabs>
-
-              <SlideTabs
-                value={view}
-                onChange={(_, v: View) => setView(v)}
-                size="sm"
-              >
-                <Tab value="overview" label="Overview" />
-                <Tab value="achievements" label="Achievements" />
-                <Tab value="analysis" label="Analysis" />
-                <Tab value="h2h" label="Head-to-head" />
-                <Tab value="matches" label="Matches" />
-              </SlideTabs>
+              )}
 
               <Stack spacing={2} {...swipe.handlers} key={view} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
               {stats.matches === 0 && view !== "achievements" ? (
@@ -454,7 +460,7 @@ const PlayerProfilePage: React.FC = () => {
                   {careerUnlocked && scope !== "friendly" && data.tournaments.length > 0 && (
                     <Section title="By tournament" premium>
                       <Box sx={{ overflowX: "auto" }}>
-                        <Box component="table" sx={tableSx}>
+                        <Box component="table" sx={[tableSx, statCardsSx(["Matches", "Runs", "Highest", "Average", "Strike rate", "Wickets", "Best", "Economy"], 3)]}>
                           <thead>
                             <tr>
                               <th>Tournament</th>
@@ -505,11 +511,6 @@ const PlayerProfilePage: React.FC = () => {
                 </>
               ) : view === "achievements" ? (
                 <>
-                  {scope !== "overall" && (
-                    <Alert severity="info">
-                      Achievements count every match, so they're the same on all three tabs.
-                    </Alert>
-                  )}
                   <AchievementsSection
                     achievements={data.achievements ?? []}
                     nextMilestones={data.nextMilestones ?? []}
@@ -520,17 +521,19 @@ const PlayerProfilePage: React.FC = () => {
               ) : view === "analysis" ? (
                 <>
                   {pro && (proUnlocked ? <ProInsightsSection p={pro} premium /> : <LockedCard title="Pro insights" />)}
-                  {wagonUnlocked ? <CareerWagonSection wagon={stats?.wagon} premium /> : <LockedCard title="Wagon wheel" />}
                   {insights && careerUnlocked ? <AnalysisSection a={insights.analysis} premium /> : <LockedCard title="Analysis" />}
                 </>
-              ) : view === "h2h" ? (
-                insights && careerUnlocked ? (
-                  <HeadToHeadSection opponents={insights.headToHead.opponents} teams={insights.headToHead.teams} premium />
-                ) : (
-                  <LockedCard title="Head-to-head" />
-                )
+              ) : view === "wagon" ? (
+                wagonUnlocked ? <CareerWagonSection wagon={stats?.wagon} premium /> : <LockedCard title="Wagon wheel" />
               ) : (
-                recentList
+                <>
+                  {recentList}
+                  {insights && careerUnlocked ? (
+                    <HeadToHeadSection opponents={insights.headToHead.opponents} teams={insights.headToHead.teams} premium />
+                  ) : (
+                    <LockedCard title="Head-to-head" />
+                  )}
+                </>
               )}
               </Stack>
 

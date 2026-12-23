@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import AuthService from "../../services/AuthService";
 import PlayerAccountService from "../../services/PlayerAccountService";
 import { startAs } from "../../utils/playerOnboarding";
+import { scoreboardBackground, shirtBackground } from "./sporty";
 
 type Viewer = "anonymous" | "no-profile" | "has-profile";
 type Persona = "player" | "organizer";
@@ -277,9 +278,9 @@ const PlayerFeaturesSection: React.FC = () => {
   }, []);
 
   const steps = [
-    { n: 1, title: t("Score ball by ball"), body: t("Quick taps on any phone") },
-    { n: 2, title: t("Stats build themselves"), body: t("Scorecards, tables, career records") },
-    { n: 3, title: t("Share one link"), body: t("Fans watch live, players show their record") },
+    { n: 1, shirt: "red" as const, title: t("Score ball by ball"), body: t("Quick taps on any phone") },
+    { n: 2, shirt: "blue" as const, title: t("Stats build themselves"), body: t("Scorecards, tables, career records") },
+    { n: 3, shirt: "green" as const, title: t("Share one link"), body: t("Fans watch live, players show their record") },
   ];
 
   const content =
@@ -332,6 +333,7 @@ const PlayerFeaturesSection: React.FC = () => {
     <Box
       component="section"
       aria-labelledby="player-features-heading"
+      className="home-sport home-sport-field"
       sx={{
         width: "100%",
         boxSizing: "border-box",
@@ -388,16 +390,17 @@ const PlayerFeaturesSection: React.FC = () => {
                 px: 1.75,
                 py: 1.25,
                 borderRadius: 3,
-                background: "rgba(255,255,255,0.12)",
-                border: "1px solid rgba(255,255,255,0.18)",
+                background: shirtBackground(step.shirt),
+                border: "1px solid rgba(255,255,255,0.2)",
+                boxShadow: "0 6px 16px rgba(0,0,0,0.3)",
               }}
             >
-              <Box sx={{ flex: "none", width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", fontWeight: 900, color: NAVY, background: "#fff" }}>
+              <Box sx={{ flex: "none", minWidth: 34, textAlign: "center", fontWeight: 900, fontStyle: "italic", fontSize: 38, lineHeight: 1, color: "#fff", textShadow: "2px 2px 0 rgba(0,0,0,0.3)" }}>
                 {step.n}
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 900, color: "#fff", fontSize: "calc(14.5px * var(--app-font-scale, 1))", lineHeight: 1.25 }}>{step.title}</Typography>
-                <Typography sx={{ color: "rgba(255,255,255,0.8)", fontSize: "calc(12.5px * var(--app-font-scale, 1))", fontWeight: 600 }}>{step.body}</Typography>
+                <Typography sx={{ fontWeight: 900, fontStyle: "italic", color: "#fff", fontSize: "calc(16px * var(--app-font-scale, 1))", lineHeight: 1.25 }}>{step.title}</Typography>
+                <Typography sx={{ color: "rgba(255,255,255,0.92)", fontSize: "calc(13.5px * var(--app-font-scale, 1))", fontWeight: 600 }}>{step.body}</Typography>
               </Box>
             </Box>
           ))}
@@ -508,8 +511,7 @@ const PlayerFeaturesSection: React.FC = () => {
               alignItems: "center",
               justifyContent: "center",
               p: { xs: 2.5, sm: 3.5 },
-              background:
-                "linear-gradient(160deg, color-mix(in srgb, var(--app-accent-start, #43cea2) 14%, #ffffff 86%) 0%, color-mix(in srgb, var(--app-accent-end, #185a9d) 12%, #ffffff 88%) 100%)",
+              background: scoreboardBackground,
             }}
           >
             {content.preview}

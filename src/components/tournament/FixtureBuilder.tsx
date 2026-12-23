@@ -4,12 +4,17 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
+  ListItemIcon,
+  Menu,
   MenuItem,
   Paper,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import {
@@ -19,11 +24,15 @@ import {
   DeleteOutlineRounded,
   KeyboardArrowDownRounded,
   KeyboardArrowUpRounded,
+  MoreVertRounded,
 } from "@mui/icons-material";
 import type { TournamentRecord, TournamentTeam } from "../../types/tournament";
 import { TournamentService } from "../../services/TournamentService";
-import { buildRoundRobinSchedule, buildTournamentSchedule, fixtureKey, matchFixtures } from "../../utils/fixtureSchedule";
+import { buildLeagueSchedule, buildTournamentSchedule, fixtureKey, matchFixtures } from "../../utils/fixtureSchedule";
 import { isPlayoffMatch } from "../../utils/playoffs";
+import { activeGroups } from "../../utils/tournamentGroups";
+import MatchTeams from "./MatchTeams";
+import { SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -51,6 +60,9 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   const [team1Id, setTeam1Id] = React.useState("");
   const [team2Id, setTeam2Id] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+  const [adding, setAdding] = React.useState(false);
+  /** The match whose menu is open. */
+  const [menu, setMenu] = React.useState<{ anchor: HTMLElement; index: number } | null>(null);
   const isCustom = tournament.scheduleMode === "custom";
   const nameOf = React.useMemo(() => new Map(teams.map((t) => [t.id, t.name])), [teams]);
 
@@ -63,6 +75,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     const played = matchFixtures(schedule, league);
     return schedule.map((f) => ({ ...f, match: played.get(f.key) }));
   }, [teams, tournament]);
+  const groups = React.useMemo(() => activeGroups(teams, tournament.groups), [teams, tournament.groups]);
   const locked = (row: (typeof rows)[number]) =>
     row.match?.status === "in_progress" || row.match?.status === "completed";
 
@@ -92,23 +105,24 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     if (await save([...current, { team1Id, team2Id }], `Match ${n}: ${nameOf.get(team1Id)} vs ${nameOf.get(team2Id)} added.`)) {
       setTeam1Id("");
       setTeam2Id("");
+      setAdding(false);
     }
   };
 
-  // Every team plays every other team once: add the pairings still missing,
+  // Every team plays every other team (of its group) once: add the pairings still missing,
   // in round-robin order (so teams get a rest between games).
   const autoSchedule = async () => {
     const have = new Set(current.map((f) => fixtureKey(f.team1Id, f.team2Id)));
-    const missing = buildRoundRobinSchedule(teams)
+    const missing = buildLeagueSchedule(teams, groups)
       .filter((f) => !have.has(f.key))
       .map((f) => ({ team1Id: f.team1.id, team2Id: f.team2.id }));
     if (missing.length === 0) {
-      onMessage({ success: "Every team already plays every other team in the schedule." });
+      onMessage({ success: groups.length ? "Every team already plays the others in its group." : "Every team already plays every other team in the schedule." });
       return;
     }
     await save(
       [...current, ...missing],
-      `${missing.length} ${missing.length === 1 ? "fixture" : "fixtures"} added: every team plays each other once.`,
+      `${missing.length} ${missing.length === 1 ? "fixture" : "fixtures"} added: every team plays ${groups.length ? "the others in its group" : "each other"} once.`,
     );
   };
 
@@ -128,6 +142,11 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     );
   };
 
+  // Left over from before the groups were made.
+  const betweenGroups = groups.length ? rows.filter((r) => !r.group && !locked(r)) : [];
+  const removeBetweenGroups = () =>
+    void save(current.filter((_, i) => !betweenGroups.includes(rows[i])), "Matches between different groups were removed.");
+
   const clearUnplayed = () => {
     const kept = current.filter((_, i) => locked(rows[i]));
     void save(kept, kept.length ? "Fixtures not yet played were removed." : "Schedule cleared.");
@@ -136,7 +155,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   // Older tournaments: the automatic round-robin, until the organizer edits it.
   if (!isCustom) {
     return (
-      <Paper elevation={0} sx={pavilionSectionSx}>
+      <Paper elevation={0} sx={{ ...pavilionSectionSx, background: SOFT_SECTION_BACKGROUND }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between">
           <Stack direction="row" spacing={1.2} alignItems="center">
             <CalendarMonthRounded sx={{ color: "#D9B45A" }} />
@@ -145,7 +164,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
                 Schedule
               </Typography>
               <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
-                Made automatically: every team plays every other team once.
+                Made automatically: every team plays {groups.length ? "the others in its group" : "every other team"} once.
               </Typography>
             </Box>
           </Stack>
@@ -165,114 +184,136 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   const unplayedCount = rows.filter((r) => !locked(r)).length;
 
   return (
-    <Paper elevation={0} sx={pavilionSectionSx}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between" sx={{ mb: 1.5 }}>
-        <Stack direction="row" spacing={1.2} alignItems="center">
-          <CalendarMonthRounded sx={{ color: "#D9B45A" }} />
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.2 }}>
-              Schedule
-              <Chip size="small" label={`${rows.length} matches`} sx={{ ml: 1, fontWeight: 900, bgcolor: "rgba(27,84,67,0.12)", color: "#1b5443" }} />
-            </Typography>
-            <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 14 }}>
-              Add fixtures yourself, or let the app add one match between every pair of teams.
-            </Typography>
-          </Box>
-        </Stack>
-        <Button
-          variant="contained"
-          startIcon={<AutoFixHighRounded />}
-          disabled={saving || teams.length < 2}
-          onClick={() => void autoSchedule()}
-          sx={goldButtonSx}
-        >
-          Auto schedule
-        </Button>
+    <Paper elevation={0} sx={{ ...pavilionSectionSx, background: SOFT_SECTION_BACKGROUND }}>
+      <Stack direction="row" spacing={1.2} alignItems="flex-start" sx={{ mb: 1.75 }}>
+        <CalendarMonthRounded aria-hidden sx={{ color: "#D9B45A", mt: 0.25 }} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.25 }}>Schedule</Typography>
+          <Typography sx={{ color: "#55665f", fontWeight: 500, fontSize: 14.5, lineHeight: 1.45 }}>
+            {rows.length === 0 ? "No matches yet." : `${rows.length} ${rows.length === 1 ? "match" : "matches"}, in playing order.`}
+          </Typography>
+        </Box>
       </Stack>
 
       {teams.length < 2 ? (
         <Alert severity="info">Make at least two teams to schedule matches.</Alert>
       ) : (
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mb: 1.5 }}>
-          <TextField select size="small" label="Team 1" value={team1Id} onChange={(e) => setTeam1Id(e.target.value)} sx={{ ...fieldSx, flex: 1 }}>
-            {teams.map((t) => (
-              <MenuItem key={t.id} value={t.id}>
-                {t.name}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Typography sx={{ alignSelf: "center", fontWeight: 900, color: "#6b7a74" }}>vs</Typography>
-          <TextField select size="small" label="Team 2" value={team2Id} onChange={(e) => setTeam2Id(e.target.value)} sx={{ ...fieldSx, flex: 1 }}>
-            {team2Options.map((t) => (
-              <MenuItem key={t.id} value={t.id}>
-                {t.name}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Button
-            variant="contained"
-            startIcon={<AddRounded />}
-            disabled={saving || !team1Id || !team2Id || team1Id === team2Id}
-            onClick={() => void addFixture()}
-            sx={boardButtonSx}
-          >
-            Add fixture
+        <>
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1, maxWidth: { sm: 420 } }}>
+            <Button startIcon={<AddRounded />} disabled={saving} onClick={() => setAdding(true)} sx={{ ...goldButtonSx, px: 1, minHeight: 48 }}>
+              Add match
+            </Button>
+            <Button startIcon={<AutoFixHighRounded />} disabled={saving} onClick={() => void autoSchedule()} sx={{ ...ghostButtonSx, px: 1, minHeight: 48 }}>
+              Auto schedule
+            </Button>
+          </Box>
+          <Typography sx={{ mt: 1, mb: 1.75, color: "#55665f", fontWeight: 500, fontSize: 13.5, lineHeight: 1.45 }}>
+            Auto schedule adds one match between every pair of teams{groups.length ? " in each group" : ""}.
+          </Typography>
+        </>
+      )}
+
+      <Dialog open={adding} onClose={() => !saving && setAdding(false)} fullWidth maxWidth="xs">
+        <DialogTitle>Add a match</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.25} sx={{ pt: 1.5 }}>
+            <TextField select label="First team" value={team1Id} onChange={(e) => setTeam1Id(e.target.value)} sx={fieldSx} fullWidth>
+              {teams.map((t) => (
+                <MenuItem key={t.id} value={t.id} sx={{ whiteSpace: "normal" }}>
+                  {t.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Typography sx={{ textAlign: "center", fontWeight: 900, color: "#6b7a74" }}>vs</Typography>
+            <TextField select label="Second team" value={team2Id} onChange={(e) => setTeam2Id(e.target.value)} sx={fieldSx} fullWidth>
+              {team2Options.map((t) => (
+                <MenuItem key={t.id} value={t.id} sx={{ whiteSpace: "normal" }}>
+                  {t.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button disabled={saving} onClick={() => setAdding(false)} sx={{ ...ghostButtonSx, minHeight: 48 }}>
+            Cancel
           </Button>
-        </Stack>
+          <Button disabled={saving || !team1Id || !team2Id || team1Id === team2Id} onClick={() => void addFixture()} sx={{ ...boardButtonSx, flex: 1, minHeight: 48 }}>
+            Add match
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {betweenGroups.length > 0 && (
+        <Alert
+          severity="info"
+          sx={{ mb: 1.5, borderRadius: 3, flexWrap: "wrap" }}
+          action={<Button size="small" disabled={saving} onClick={removeBetweenGroups} sx={{ ...ghostButtonSx, minHeight: 36 }}>Remove them</Button>}
+        >
+          {betweenGroups.length} {betweenGroups.length === 1 ? "match is" : "matches are"} between teams of different groups. If you keep them, they count for the points tables.
+        </Alert>
       )}
 
       {rows.length === 0 ? (
         teams.length >= 2 && (
           <Alert severity="info">
-            No fixtures yet. Add one above, or tap Auto schedule to add a match between every pair of teams.
+            Add your first match, or let Auto schedule make them all.
           </Alert>
         )
       ) : (
         <Stack spacing={0.75}>
           {rows.map((row, index) => {
-            const isLocked = locked(row);
             const status = row.match?.status;
             return (
-              <Stack
-                key={row.key}
-                direction="row"
-                alignItems="center"
-                spacing={1}
-                sx={{ p: 1, pl: 1.25, borderRadius: 2, border: "1px solid rgba(15,46,37,0.12)", background: "#fff" }}
-              >
-                <Typography sx={{ fontWeight: 900, color: "#6b7a74", fontSize: 12.5, width: 58, flex: "none" }}>
-                  Match {row.number}
-                </Typography>
-                <Typography sx={{ fontWeight: 800, color: "#0F2E25", flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                  {row.team1.name} <Box component="span" sx={{ color: "#8a94a6", fontWeight: 700 }}>vs</Box> {row.team2.name}
-                </Typography>
-                {status === "completed" && <Chip size="small" label="Played" sx={{ fontWeight: 800, bgcolor: "rgba(11,127,97,0.12)", color: "#0b7f61" }} />}
-                {status === "in_progress" && <Chip size="small" label="Live" sx={{ fontWeight: 800, bgcolor: "#fdecea", color: "#c62828" }} />}
-                <Stack direction="row" sx={{ flex: "none" }}>
-                  <IconButton size="small" aria-label="Move up" disabled={saving || index === 0} onClick={() => move(index, -1)}>
-                    <KeyboardArrowUpRounded fontSize="small" />
-                  </IconButton>
-                  <IconButton size="small" aria-label="Move down" disabled={saving || index === rows.length - 1} onClick={() => move(index, 1)}>
-                    <KeyboardArrowDownRounded fontSize="small" />
-                  </IconButton>
-                  <Tooltip title={isLocked ? "Started or played: can't be removed" : "Remove"}>
-                    <span>
-                      <IconButton size="small" aria-label="Remove fixture" disabled={saving || isLocked} onClick={() => remove(index)}>
-                        <DeleteOutlineRounded fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </Stack>
+              <Stack key={row.key} direction="row" alignItems="center" spacing={1} sx={{ ...softCardSx, borderRadius: 3, p: 1.5, pr: 0.5 }}>
+                <MatchTeams team1={row.team1} team2={row.team2} caption={`Match ${row.number}${row.group ? ` · ${row.group}` : ""}`} />
+                {status === "completed" && <Chip size="small" label="Played" sx={{ flex: "none", fontWeight: 800, bgcolor: "rgba(11,127,97,0.12)", color: "#0b7f61" }} />}
+                {status === "in_progress" && <Chip size="small" label="Live" sx={{ flex: "none", fontWeight: 800, bgcolor: "#fdecea", color: "#c62828" }} />}
+                <IconButton
+                  aria-label={`Change match ${row.number}: ${row.team1.name} vs ${row.team2.name}`}
+                  aria-haspopup="menu"
+                  disabled={saving}
+                  onClick={(e) => setMenu({ anchor: e.currentTarget, index })}
+                  sx={{ width: 44, height: 44, flex: "none", color: "#56665f" }}
+                >
+                  <MoreVertRounded />
+                </IconButton>
               </Stack>
             );
           })}
           {unplayedCount > 1 && (
             <Button size="small" disabled={saving} onClick={clearUnplayed} sx={{ ...ghostButtonSx, alignSelf: "flex-start" }}>
-              Clear fixtures not yet played
+              Remove all matches not played yet
             </Button>
           )}
         </Stack>
       )}
+      <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        {[
+          { text: "Move up", icon: <KeyboardArrowUpRounded />, off: !menu || menu.index === 0, act: (i: number) => move(i, -1) },
+          { text: "Move down", icon: <KeyboardArrowDownRounded />, off: !menu || menu.index === rows.length - 1, act: (i: number) => move(i, 1) },
+          {
+            text: menu && rows[menu.index] && locked(rows[menu.index]) ? "Started or played: can't be removed" : "Remove match",
+            icon: <DeleteOutlineRounded />,
+            off: !menu || !rows[menu.index] || locked(rows[menu.index]),
+            act: remove,
+          },
+        ].map(({ text, icon, off, act }) => (
+          <MenuItem
+            key={icon.type === DeleteOutlineRounded ? "remove" : text}
+            disabled={off}
+            onClick={() => {
+              const index = menu?.index;
+              setMenu(null);
+              if (index !== undefined) act(index);
+            }}
+            sx={{ minHeight: 48 }}
+          >
+            <ListItemIcon>{icon}</ListItemIcon>
+            {text}
+          </MenuItem>
+        ))}
+      </Menu>
     </Paper>
   );
 };

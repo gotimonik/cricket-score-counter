@@ -58,7 +58,8 @@ export type OverlayMessage = { title: string; detail: string };
 type OverlayLeader = { name: string; team: string; value: number; detail: string };
 /** GET /api/v1/live/:code/tournament-stats */
 export type OverlayTournamentStats = {
-  points: { team: string; logoUrl: string; played: number; won: number; lost: number; tied: number; points: number; netRunRate: number }[];
+  /** `group`: missing from older servers, "" without groups. */
+  points: { team: string; group?: string; logoUrl: string; played: number; won: number; lost: number; tied: number; points: number; netRunRate: number }[];
   topRuns: OverlayLeader[];
   topWickets: OverlayLeader[];
   topSixes: OverlayLeader[];

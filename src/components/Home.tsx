@@ -4,19 +4,23 @@ import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
 import HomePlayerPromo from "./home/HomePlayerPromo";
-import HomeBenefits from "./home/HomeBenefits";
+import HomeBrowse from "./home/HomeBrowse";
+import { shirtBackground, sportyHomeStyles } from "./home/sporty";
+import LiveScoreChip from "./home/LiveScoreChip";
+import HomeBanner from "./home/HomeBanner";
+import HomeCounts from "./home/HomeCounts";
+import HomeWhatsNew, { HomeNewLine } from "./home/HomeWhatsNew";
 import { SkeletonBlock } from "./ui/Skeletons";
 import HomeAwardsShowcase from "./home/HomeAwardsShowcase";
 import HomeStreamShowcase from "./home/HomeStreamShowcase";
 import HomeGrounds3DPromo from "./home/HomeGrounds3DPromo";
 import PromoBannerCard from "./PromoBannerCard";
-import { Box, Typography, Chip, Stack, Button } from "@mui/material";
+import { Box, Typography, Chip, Stack, Button, GlobalStyles } from "@mui/material";
 import {
   Android as AndroidIcon,
   Apple as AppleIcon,
   EmojiEventsRounded,
   GroupsRounded,
-  HistoryRounded,
   JoinInner,
   SportsCricketRounded,
 } from "@mui/icons-material";
@@ -24,7 +28,7 @@ import { BOARD } from "../utils/brand";
 
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ANDROID_APP_URL,
@@ -259,6 +263,7 @@ const Home: React.FC = () => {
 
   return (
     <>
+      <GlobalStyles styles={sportyHomeStyles} />
       <MetaHelmet
         pageTitle="Free Cricket Scoring App for Local Matches"
         canonical={location.pathname}
@@ -475,73 +480,10 @@ const Home: React.FC = () => {
               names typed by other users, which App Review can treat as
               unmoderated user-generated content (Guideline 1.2). */}
           {IS_IOS_APP ? null : (
-          <Box
-            sx={{
-              width: "100%",
-              maxWidth: 760,
-              mb: 1.8,
-              px: { xs: 1.2, sm: 1.6 },
-              py: 0.9,
-              height: 44,
-              flexShrink: 0,
-              borderRadius: 999,
-              background:
-                "linear-gradient(90deg, rgba(4, 18, 48, 0.58) 0%, rgba(4, 18, 48, 0.38) 100%)",
-              border: "1px solid rgba(255,255,255,0.28)",
-              boxShadow: "0 0 0 1px rgba(255,255,255,0.1) inset",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 1,
-              overflow: "hidden",
-              position: "relative",
-            }}
-          >
-            <Box
-              sx={{
-                width: 10,
-                height: 10,
-                flexShrink: 0,
-                borderRadius: "50%",
-                bgcolor: "#ff4d4f",
-                boxShadow: "0 0 0 0 rgba(255,77,79,0.9)",
-                animation: "homePing 1.4s ease-out infinite",
-                zIndex: 1,
-              }}
+            <LiveScoreChip
+              updates={liveUpdatesReady ? liveUpdates : [t("Fetching live scores…")]}
+              index={liveUpdatesReady ? liveIndex % liveUpdates.length : 0}
             />
-            <Typography
-              key={liveIndex}
-              sx={{
-                minHeight: 22,
-                width: "100%",
-                minWidth: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: {
-                  xs: "calc(15px * var(--app-font-scale, 1))",
-                  sm: "calc(15px * var(--app-font-scale, 1))",
-                },
-              }}
-            >
-              <Box
-                component="span"
-                sx={{
-                  display: "block",
-                  width: "100%",
-                  whiteSpace: "normal",
-                  overflowWrap: "break-word",
-                  textAlign: "center",
-                }}
-              >
-                {liveUpdatesReady
-                  ? liveUpdates[liveIndex]
-                  : t("Fetching live scores…")}
-              </Box>
-            </Typography>
-          </Box>
           )}
           {/* iOS: only show real user counts, never the simulated placeholder. */}
           {IS_IOS_APP && totalUsersCount === null ? (
@@ -635,6 +577,7 @@ const Home: React.FC = () => {
               },
             }}
           >
+            <HomeNewLine />
             <Typography
               id="home-hero-title"
               component="h1"
@@ -771,97 +714,17 @@ const Home: React.FC = () => {
                 {t("Create Tournament")}
               </Button>
             </Box>
-            <HomeBenefits
-              onCreateGame={handleCreateGame}
-              onCreateProfile={() => startAs(navigate, "player")}
-              onCreateTournament={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
-            />
+            {showLiveSections ? <HomeCounts totals={platformStats?.totals} loading={!platformStats && !platformStatsError} /> : null}
+            <HomeBrowse onMyCard={() => startAs(navigate, "player")} />
           </Box>
+          {/* Lately added features, so everyone gets to know them. */}
+          <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}
           {showLiveSections ? <HomePlayerPromo /> : null}
-          <Box
-            component="nav"
-            aria-label={t("Quick links")}
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: { xs: 1, sm: 1.5 },
-              width: "100%",
-              maxWidth: 1080,
-              mx: "auto",
-              mb: 2,
-              animation: "homeRise 0.85s ease-out both",
-            }}
-          >
-            {[
-              { to: "/my-teams", ga: "my_teams", icon: <GroupsRounded />, title: t("My Teams"), hint: t("Saved squads, ready to pick") },
-              { to: "/match-history", ga: "recent_history", icon: <HistoryRounded />, title: t("History"), hint: t("Matches on this device") },
-            ].map((tile) => (
-              <Box
-                key={tile.to}
-                component={RouterLink}
-                to={tile.to}
-                data-ga-click={tile.ga}
-                sx={{
-                  display: "flex",
-                  alignItems: { xs: "flex-start", sm: "center" },
-                  flexDirection: { xs: "column", sm: "row" },
-                  gap: { xs: 1, sm: 1.5 },
-                  p: { xs: 1.5, sm: 2 },
-                  minHeight: { xs: 112, sm: 84 },
-                  borderRadius: 4,
-                  textDecoration: "none",
-                  textAlign: "left",
-                  color: BOARD.chalk,
-                  background: "rgba(10,31,26,0.55)",
-                  border: "1px solid rgba(237,233,220,0.12)",
-                  transition: "border-color 0.15s, background 0.15s",
-                  "&:hover": {
-                    borderColor: "rgba(217,180,90,0.6)",
-                    background: "rgba(10,31,26,0.75)",
-                  },
-                  "&:focus-visible": { outline: `3px solid ${BOARD.gold}`, outlineOffset: 2 },
-                }}
-              >
-                <Box
-                  sx={{
-                    width: 44,
-                    height: 44,
-                    flexShrink: 0,
-                    borderRadius: 3,
-                    display: "grid",
-                    placeItems: "center",
-                    color: BOARD.goldLight,
-                    background: "rgba(217,180,90,0.14)",
-                    border: "1px solid rgba(217,180,90,0.3)",
-                    "& svg": { fontSize: 24 },
-                  }}
-                >
-                  {tile.icon}
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Box sx={{ fontWeight: 900, fontSize: "calc(16px * var(--app-font-scale, 1))", lineHeight: 1.2 }}>
-                    {tile.title}
-                  </Box>
-                  <Box
-                    sx={{
-                      mt: 0.3,
-                      fontWeight: 600,
-                      fontSize: "calc(12.5px * var(--app-font-scale, 1))",
-                      color: "rgba(237,233,220,0.66)",
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {tile.hint}
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
           {/* Live-stream score overlay: what it is and how to set it up. */}
           <HomeStreamShowcase />
           {/* Medals and certificates players can win. */}
@@ -986,7 +849,7 @@ const Home: React.FC = () => {
                 height: { xs: 100, sm: 122 },
                 borderRadius: 2.4,
                 background:
-                  "linear-gradient(145deg, rgba(15, 63, 86, 0.88) 0%, rgba(34, 108, 140, 0.82) 100%)",
+                  shirtBackground("blue"),
                 border: "1.5px solid rgba(255,255,255,0.28)",
                 boxShadow: "0 12px 26px rgba(0,0,0,0.18)",
                 transition: "transform 0.25s ease, box-shadow 0.25s ease",
@@ -1000,7 +863,7 @@ const Home: React.FC = () => {
                 component="h2"
                 variant="h6"
                 sx={{
-                  color: "#d6efff",
+                  color: "#fff",
                   fontWeight: 700,
                   mb: 0.5,
                   wordBreak: "break-word",
@@ -1048,7 +911,7 @@ const Home: React.FC = () => {
                 height: { xs: 100, sm: 122 },
                 borderRadius: 2.4,
                 background:
-                  "linear-gradient(145deg, rgba(18, 90, 71, 0.88) 0%, rgba(24, 126, 100, 0.84) 100%)",
+                  shirtBackground("green"),
                 border: "1.5px solid rgba(255,255,255,0.28)",
                 boxShadow: "0 12px 26px rgba(0,0,0,0.18)",
                 transition: "transform 0.25s ease, box-shadow 0.25s ease",
@@ -1062,7 +925,7 @@ const Home: React.FC = () => {
                 component="h2"
                 variant="h6"
                 sx={{
-                  color: "#b7ffe8",
+                  color: "#fff",
                   fontWeight: 700,
                   mb: 0.5,
                   wordBreak: "break-word",
@@ -1110,7 +973,7 @@ const Home: React.FC = () => {
                 height: { xs: 100, sm: 122 },
                 borderRadius: 2.4,
                 background:
-                  "linear-gradient(145deg, rgba(74, 50, 42, 0.9) 0%, rgba(96, 66, 50, 0.86) 100%)",
+                  shirtBackground("red"),
                 border: "1.5px solid rgba(255,255,255,0.28)",
                 boxShadow: "0 12px 26px rgba(0,0,0,0.18)",
                 transition: "transform 0.25s ease, box-shadow 0.25s ease",
@@ -1124,7 +987,7 @@ const Home: React.FC = () => {
                 component="h2"
                 variant="h6"
                 sx={{
-                  color: "#ffc878",
+                  color: "#fff",
                   fontWeight: 700,
                   mb: 0.5,
                   wordBreak: "break-word",
@@ -1187,35 +1050,7 @@ const Home: React.FC = () => {
             "var(--app-page-gradient, linear-gradient(135deg, #43cea2 0%, #185a9d 100%))",
         }}
       >
-        <Box
-          sx={{
-            width: "100%",
-            maxWidth: 1100,
-            borderRadius: { xs: 2.5, sm: 4 },
-            overflow: "hidden",
-            border: "1.5px solid rgba(255,255,255,0.34)",
-            boxShadow:
-              "0 18px 44px color-mix(in srgb, var(--app-accent-end, #185a9d) 34%, transparent 66%)",
-            background: "rgba(4, 18, 48, 0.24)",
-          }}
-        >
-          <Box
-            component="img"
-            src="/images/home-app-banner.webp"
-            alt={t(
-              "Cricket Score Counter app banner showing live scoring, scorecard, and match tracking screens.",
-            )}
-            width={1488}
-            height={720}
-            loading="lazy"
-            sx={{
-              display: "block",
-              width: "100%",
-              height: "auto",
-              aspectRatio: "1488 / 720",
-            }}
-          />
-        </Box>
+        <HomeBanner />
       </Box>
       {/* In-content ads: same on desktop and mobile, between sections */}
       {hasContent && <AdSenseBanner show={hasContent} />}
@@ -1247,7 +1082,8 @@ const Home: React.FC = () => {
                 <Box
                   sx={{
                     fontWeight: 900,
-                    color: homeContentTextColor,
+                    fontStyle: "italic",
+                    color: BOARD.goldLight,
                     fontSize: "calc(22px * var(--app-font-scale, 1))",
                     mb: 1,
                   }}
@@ -1293,7 +1129,8 @@ const Home: React.FC = () => {
                 <Box
                   sx={{
                     fontWeight: 900,
-                    color: homeContentTextColor,
+                    fontStyle: "italic",
+                    color: BOARD.goldLight,
                     fontSize: "calc(18px * var(--app-font-scale, 1))",
                     mb: 1,
                   }}
@@ -1441,7 +1278,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}
@@ -1537,7 +1375,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}
@@ -1590,7 +1429,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}
@@ -1632,7 +1472,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}
@@ -1680,7 +1521,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}
@@ -1738,7 +1580,8 @@ const Home: React.FC = () => {
               component="h2"
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 m: 0,
                 mb: 1,
@@ -1804,7 +1647,8 @@ const Home: React.FC = () => {
             <Box
               sx={{
                 fontWeight: 900,
-                color: homeContentTextColor,
+                fontStyle: "italic",
+                color: BOARD.goldLight,
                 fontSize: "calc(20px * var(--app-font-scale, 1))",
                 mb: 1,
               }}

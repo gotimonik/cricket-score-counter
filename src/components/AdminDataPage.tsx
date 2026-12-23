@@ -48,9 +48,10 @@ import AdminService, {
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
 import SlideTabs from "./ui/SlideTabs";
+import AdminLookingPosts from "./looking/AdminLookingPosts";
 
-type TabId = "overview" | "live" | "tournaments" | "players" | "matches";
-const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "matches"];
+type TabId = "overview" | "live" | "tournaments" | "players" | "matches" | "looking";
+const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "matches", "looking"];
 const NAVY = "#0c3558";
 const MUTED = "#526274";
 // Set explicitly: the app theme otherwise greys out text buttons.
@@ -329,6 +330,7 @@ const AdminDataPage: React.FC = () => {
         <StatCard label="Live right now" value={o.liveNow ?? 0} detail="Matches on air" />
         <StatCard label="Banned accounts" value={o.users.banned ?? 0} />
         <StatCard label="Hidden tournaments" value={o.tournaments.hidden ?? 0} detail="Hidden from public by admin" />
+        <StatCard label="Reported posts" value={o.looking?.reported ?? 0} detail="On the Looking for board" />
       </Box>
     );
 
@@ -770,12 +772,14 @@ const AdminDataPage: React.FC = () => {
                 <Tab value="tournaments" label={`Tournaments${o ? ` (${num(o.tournaments.total)})` : ""}`} />
                 <Tab value="players" label={`Players${o ? ` (${num(o.players.registered + o.players.records)})` : ""}`} />
                 <Tab value="matches" label={`Matches${o ? ` (${num(o.matches.tournament.total + o.matches.friendly.total)})` : ""}`} />
+                <Tab value="looking" label={`Looking for${o?.looking?.reported ? ` (${num(o.looking.reported)})` : ""}`} />
               </SlideTabs>
               {tab === "overview" && renderOverview()}
               {tab === "live" && renderLive()}
               {tab === "tournaments" && renderTournaments()}
               {tab === "players" && renderPlayers()}
               {tab === "matches" && renderMatches()}
+              {tab === "looking" && <AdminLookingPosts onChanged={() => overview.mutate()} />}
             </>
           )}
         </Paper>

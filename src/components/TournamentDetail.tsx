@@ -9,7 +9,6 @@ import {
   DeleteRounded,
   EditRounded,
   EventBusyRounded,
-  MapRounded,
   MoreVertRounded,
   EmojiEventsRounded,
   GroupsRounded,
@@ -55,7 +54,6 @@ import {
   ToggleButtonGroup,
   Tooltip,
   Typography,
-  InputAdornment,
 } from "@mui/material";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import ShareSheet from "./share/ShareSheet";
@@ -115,20 +113,36 @@ import TeamLogoPicker from "./team/TeamLogoPicker";
 import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
 import {
   buildPlayoffPlan,
+  describeKnockouts,
+  directPlaces,
   isLeagueComplete,
   isPlayoffMatch,
+  knockoutSize,
+  leagueMatchesLeft,
+  oversForSlot,
   playoffLabel,
   type PlayoffSlotId,
 } from "../utils/playoffs";
+import { orderTable } from "../utils/tableOrder";
+import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
+import MatchFormatPicker from "./match/MatchFormatPicker";
+import { ballsInMatch, lengthProblem } from "../utils/matchFormats";
+import StagesCard from "./tournament/StagesCard";
+import PointsTable from "./tournament/PointsTable";
+import PointsPdfButton from "./tournament/PointsPdfButton";
+import QualificationCard from "./tournament/QualificationCard";
+import KnockoutBracket from "./tournament/KnockoutBracket";
 import PlayoffsPanel from "./tournament/PlayoffsPanel";
 import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
-import { SOFT_SECTION_BACKGROUND } from "./tournament/softCard";
+import { SOFT_SECTION_BACKGROUND, softCardSx } from "./tournament/softCard";
 import TeamCard from "./tournament/TeamCard";
 import TournamentDetailsCard, { tournamentStatusLabel } from "./tournament/TournamentDetailsCard";
 import TeamPlayerStats from "./tournament/TeamPlayerStats";
+import { showTabStart } from "../utils/tabScroll";
+import MatchTeams from "./tournament/MatchTeams";
 import FixtureBuilder from "./tournament/FixtureBuilder";
-import LocationAutocomplete from "./tournament/LocationAutocomplete";
-import { isGoogleMapsUrl, mapsSearchUrl } from "../utils/maps";
+import PlaceField from "./location/PlaceField";
+import { isGoogleMapsUrl } from "../utils/maps";
 import {
   boardButtonSx,
   dangerGhostButtonSx,
@@ -155,10 +169,12 @@ type PlayableFixture = {
   /** Position in the round-robin schedule ("Match 3"), when it's a scheduled fixture. */
   number?: number;
   round?: number;
-  /** Set for semi-finals and the final. */
+  /** Set for knockout matches. */
   playoffSlot?: PlayoffSlotId;
   /** The saved fixture (custom schedule). */
   fixtureId?: string;
+  /** "Group A", or "". */
+  group?: string;
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -225,6 +241,7 @@ const defaultTournamentForm: TournamentInput = {
   oversPerMatch: 10,
   matchLengthMode: "overs",
   ballsPerMatch: 30,
+  quarterFinalOvers: null,
   semiFinalOvers: null,
   finalOvers: null,
   format: "league",
@@ -297,20 +314,10 @@ const normalizeTournamentInput = (form: TournamentInput): TournamentInput => ({
     Math.max(5, Math.round((Number(form.ballsPerMatch) || 30) / 5) * 5),
   ),
   // Empty = same as the regular overs.
+  quarterFinalOvers: Math.round(Number(form.quarterFinalOvers)) > 0 ? Math.min(100, Math.round(Number(form.quarterFinalOvers))) : null,
   semiFinalOvers: Math.round(Number(form.semiFinalOvers)) > 0 ? Math.min(100, Math.round(Number(form.semiFinalOvers))) : null,
   finalOvers: Math.round(Number(form.finalOvers)) > 0 ? Math.min(100, Math.round(Number(form.finalOvers))) : null,
 });
-
-/** Overs for a fixture: playoffs can be longer than league matches. */
-const oversForFixture = (
-  tournament: Pick<TournamentRecord, "oversPerMatch" | "semiFinalOvers" | "finalOvers">,
-  playoffSlot?: string,
-) =>
-  playoffSlot === "F"
-    ? tournament.finalOvers || tournament.oversPerMatch
-    : playoffSlot === "SF1" || playoffSlot === "SF2"
-      ? tournament.semiFinalOvers || tournament.oversPerMatch
-      : tournament.oversPerMatch;
 
 const normalizeTeamInput = (form: TeamFormState): TournamentTeamInput => ({
   ...form,
@@ -329,17 +336,6 @@ const normalizeTeamInput = (form: TeamFormState): TournamentTeamInput => ({
     }))
     .filter((player) => player.name),
 });
-
-const POINTS_TABLE_HEADER_LABELS: Record<string, string> = {
-  P: "Played",
-  W: "Won",
-  L: "Lost",
-  T: "Tied or no result",
-  Pts: "Points",
-  RF: "Runs for",
-  RA: "Runs against",
-  NRR: "Net run rate",
-};
 
 const squadModeLabel = (mode?: TournamentSquadMode) =>
   mode === "with_players" ? "Teams with players" : "Teams only";
@@ -465,7 +461,6 @@ const TournamentDetail: React.FC = () => {
   const [showCompletedMatches, setShowCompletedMatches] = React.useState(true);
   const [tournamentMenuAnchor, setTournamentMenuAnchor] = React.useState<HTMLElement | null>(null);
   // Maps link filled in by picking a Google suggestion (vs pasted by hand).
-  const pickedMapUrlRef = useRef("");
   const [showRegisteredTeams, setShowRegisteredTeams] = React.useState(true);
   const [teamForm, setTeamForm] =
     React.useState<TeamFormState>(defaultTeamForm);
@@ -580,8 +575,8 @@ const TournamentDetail: React.FC = () => {
   }, [savedPlayerTeams, selectedTeams]);
   const pointsTable = React.useMemo(
     () =>
-      selectedTeams
-        .map((team) => ({
+      orderTable(
+        selectedTeams.map((team) => ({
           teamId: team.id,
           teamName: team.name,
           played: team.statistics?.matchesPlayed ?? team.stats?.played ?? 0,
@@ -591,17 +586,14 @@ const TournamentDetail: React.FC = () => {
           points: team.statistics?.points ?? team.stats?.points ?? 0,
           runsFor: team.statistics?.runsFor ?? 0,
           runsAgainst: team.statistics?.runsAgainst ?? 0,
+          ballsFaced: team.statistics?.ballsFaced ?? 0,
+          ballsBowled: team.statistics?.ballsBowled ?? 0,
           netRunRate:
             team.statistics?.netRunRate ?? team.stats?.netRunRate ?? 0,
-        }))
-        .sort(
-          (a, b) =>
-            b.points - a.points ||
-            b.netRunRate - a.netRunRate ||
-            b.won - a.won ||
-            a.teamName.localeCompare(b.teamName),
-        ),
-    [selectedTeams],
+        })),
+        selectedTournament?.matches ?? [],
+      ),
+    [selectedTeams, selectedTournament],
   );
   const playerLeaderboard = React.useMemo(
     () =>
@@ -659,7 +651,7 @@ const TournamentDetail: React.FC = () => {
       schedule,
       [...matches].sort((a, b) => (a.startedAt || a.createdAt).localeCompare(b.startedAt || b.createdAt)),
     );
-    for (const { key, team1, team2, number, round, fixtureId } of schedule) {
+    for (const { key, team1, team2, number, round, fixtureId, group } of schedule) {
       const match = played.get(key);
       if (match?.status === "completed") continue;
       fixtures.push({
@@ -671,6 +663,7 @@ const TournamentDetail: React.FC = () => {
         number,
         round,
         fixtureId,
+        group,
       });
     }
 
@@ -737,6 +730,20 @@ const TournamentDetail: React.FC = () => {
         : [],
     [pointsTable, selectedTeams, selectedTournament],
   );
+
+  const groups = React.useMemo(() => activeGroups(selectedTeams, selectedTournament?.groups), [selectedTeams, selectedTournament]);
+  const knockoutTeams =
+    selectedTournament?.format === "league"
+      ? knockoutSize(groups.length ? groups.reduce((n, g) => n + g.teamIds.length, 0) : selectedTeams.length, selectedTournament.knockoutTeams)
+      : 0;
+  const matchesLeft = React.useMemo(
+    () => leagueMatchesLeft(selectedTeams, selectedTournament?.matches ?? [], selectedTournament),
+    [selectedTeams, selectedTournament],
+  );
+  const knockoutText = describeKnockouts(knockoutTeams, groups.length);
+  /** Starts (or resumes) a knockout match. */
+  const startPlayoff = (slot: PlayoffSlotId, team1: TournamentTeam, team2: TournamentTeam, match?: { id: string; status: string }) =>
+    void handleStartFixture({ key: `playoff-${slot}`, team1, team2, status: match?.status, matchId: match?.id, playoffSlot: slot });
 
   // Man of the Match / Man of the Tournament suggestions, ranked by the
   // backend from the ball-by-ball scorecards of completed matches.
@@ -1088,49 +1095,13 @@ const TournamentDetail: React.FC = () => {
     });
   };
 
-  // Supports the "Use in Tournament" shortcut on My Teams: arrives via
-  // navigate("/tournaments", { state: { focusSavedTeamId } }) and, once a
-  // players-enabled tournament is selected, preselects that saved team in
-  // the Register Team form so the user only has to click Register.
-  const pendingFocusTeamIdRef = React.useRef<string | undefined>(
-    (location.state as { focusSavedTeamId?: string } | null)?.focusSavedTeamId,
-  );
-
-  React.useEffect(() => {
-    const teamId = pendingFocusTeamIdRef.current;
-    if (!teamId || loading || !isLoggedIn || !selectedTournament) return;
-
-    if (!selectedTournamentUsesPlayers) {
-      // Nothing more we can do for a team-only tournament; stop watching.
-      pendingFocusTeamIdRef.current = undefined;
-      return;
-    }
-
-    const alreadyAdded = savedTeamStatusById.get(teamId) ?? false;
-    const isAvailable = savedPlayerTeams.some((team) => team.id === teamId);
-    const openTeams = isAvailable && !alreadyAdded;
-    if (openTeams) {
-      setShowTeamForm(true);
-      applySavedTeam(teamId);
-    }
-    pendingFocusTeamIdRef.current = undefined;
-    // Clear the one-time state, keeping (or switching to) the tab in the URL.
-    navigate(
-      { pathname: location.pathname, search: openTeams ? "?tab=teams" : location.search },
-      { replace: true, state: null },
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    loading,
-    isLoggedIn,
-    selectedTournament,
-    selectedTournamentUsesPlayers,
-    savedTeamStatusById,
-    savedPlayerTeams,
-  ]);
-
   const handleSaveTournament = async (event: React.FormEvent) => {
     event.preventDefault();
+    const wrongLength = lengthProblem({ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 });
+    if (wrongLength) {
+      setError(wrongLength);
+      return;
+    }
     const payload = normalizeTournamentInput(tournamentForm);
     if (!payload.name || !payload.organizerName || !payload.location) {
       setError("Please add tournament name, organizer name, and location.");
@@ -1190,7 +1161,8 @@ const TournamentDetail: React.FC = () => {
       customBallType: tournament.customBallType ?? "",
       oversPerMatch: tournament.oversPerMatch,
       matchLengthMode: tournament.matchLengthMode ?? "overs",
-      ballsPerMatch: tournament.ballsPerMatch || tournament.oversPerMatch * 6,
+      ballsPerMatch: tournament.ballsPerMatch || 100,
+      quarterFinalOvers: tournament.quarterFinalOvers ?? null,
       semiFinalOvers: tournament.semiFinalOvers ?? null,
       finalOvers: tournament.finalOvers ?? null,
       format: tournament.format,
@@ -1274,17 +1246,8 @@ const TournamentDetail: React.FC = () => {
       setError("Please add at least one player.");
       return;
     }
-    if (
-      selectedTournamentUsesPlayers &&
-      !selectedSavedTeamId &&
-      saveTeamForLater &&
-      payload.players.length < MIN_SAVED_TEAM_PLAYERS
-    ) {
-      setError(
-        `Add at least ${MIN_SAVED_TEAM_PLAYERS} players to save this team for later, or uncheck that option.`,
-      );
-      return;
-    }
+    // Fewer players than My Teams takes: the team still joins, it just isn't saved there.
+    const tooSmallToKeep = payload.players.length < MIN_SAVED_TEAM_PLAYERS;
 
     const teamPayload = selectedTournamentUsesPlayers
       ? payload
@@ -1299,6 +1262,13 @@ const TournamentDetail: React.FC = () => {
       await TournamentService.addTeam(selectedTournament.id, teamPayload);
       refreshMyPlayers();
       if (
+        selectedTournamentUsesPlayers &&
+        !selectedSavedTeamId &&
+        saveTeamForLater &&
+        tooSmallToKeep
+      ) {
+        saveForLaterMessage = ` Not kept in My Teams: that needs ${MIN_SAVED_TEAM_PLAYERS} players.`;
+      } else if (
         selectedTournamentUsesPlayers &&
         !selectedSavedTeamId &&
         saveTeamForLater
@@ -1447,7 +1417,7 @@ const TournamentDetail: React.FC = () => {
           tournamentMatchId: fixture.matchId,
           liveCode: liveCodeByMatchId.get(fixture.matchId) || undefined,
           resumeMatch: true,
-          oversPerMatch: oversForFixture(selectedTournament, fixture.playoffSlot),
+          oversPerMatch: oversForSlot(selectedTournament, fixture.playoffSlot),
           matchLengthMode: selectedTournament.matchLengthMode,
           ballsPerMatch: selectedTournament.ballsPerMatch,
           battingFirstTeamId: fixture.team1.id,
@@ -1570,7 +1540,7 @@ const TournamentDetail: React.FC = () => {
         tournamentMatchId,
         liveCode: liveCode || undefined,
         resumeMatch: false,
-        oversPerMatch: oversForFixture(selectedTournament, fixtureToStart.playoffSlot),
+        oversPerMatch: oversForSlot(selectedTournament, fixtureToStart.playoffSlot),
         matchLengthMode: selectedTournament.matchLengthMode,
         ballsPerMatch: selectedTournament.ballsPerMatch,
         battingFirstTeamId: battingFirst.id,
@@ -1617,216 +1587,49 @@ const TournamentDetail: React.FC = () => {
 
   // The points table body: the first tab of the stats panel ("Point Table"),
   // or its own section when the tournament has no player stats.
-  const pointsTableContent = (
-    <>
-      {pointsTable.length === 0 ? (
-        <Alert severity="info">
-          Register teams to build the points table.
-        </Alert>
-      ) : (
-        <>
-          <Stack
-            direction="row"
-            spacing={0.6}
-            alignItems="center"
-            sx={{ mb: 1, color: "#8a94a6" }}
-          >
-            <InfoRounded sx={{ fontSize: 16 }} />
-            <Typography sx={{ fontSize: 12.5, fontWeight: 650 }}>
-              Hover a column heading for its full name. Sorted by
-              points, then net run rate, then wins.
-            </Typography>
-          </Stack>
-          <Stack
-            spacing={1}
-            sx={{ display: { xs: "flex", sm: "none" } }}
-          >
-            {pointsTable.map((row, rowIndex) => (
-              <Box
-                key={row.teamId}
-                sx={{
-                  p: 1.2,
-                  borderRadius: 1.5,
-                  border: "1px solid rgba(15,46,37,0.12)",
-                  background: "#fff",
-                }}
-              >
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  spacing={1}
-                >
-                  <Stack
-                    direction="row"
-                    spacing={0.8}
-                    alignItems="center"
-                    sx={{ minWidth: 0 }}
-                  >
-                    <Chip
-                      size="small"
-                      label={rowIndex + 1}
-                      sx={{
-                        height: 20,
-                        minWidth: 20,
-                        fontSize: 11,
-                        fontWeight: 900,
-                        bgcolor: "rgba(27,84,67,0.1)",
-                        color: "#1b5443",
-                      }}
-                    />
-                    <Typography
-                      sx={{
-                        color: "#0F2E25",
-                        fontWeight: 900,
-                        whiteSpace: "normal",
-                        overflowWrap: "break-word",
-                      }}
-                    >
-                      {row.teamName}
-                    </Typography>
-                  </Stack>
-                  <Chip
-                    size="small"
-                    label={`${row.points} pts`}
-                    sx={{
-                      flexShrink: 0,
-                      fontWeight: 900,
-                      bgcolor: "rgba(11,127,97,0.12)",
-                      color: "#0b7f61",
-                    }}
-                  />
-                </Stack>
-                <Stack
-                  direction="row"
-                  spacing={1.4}
-                  flexWrap="wrap"
-                  useFlexGap
-                  sx={{ mt: 0.8 }}
-                >
-                  {[
-                    ["P", row.played],
-                    ["W", row.won],
-                    ["L", row.lost],
-                    ["T", row.tied],
-                    ["NRR", row.netRunRate.toFixed(3)],
-                  ].map(([label, value]) => (
-                    <Box key={label} sx={{ minWidth: 34 }}>
-                      <Typography
-                        sx={{
-                          fontSize: 10.5,
-                          color: "#8a94a6",
-                          fontWeight: 800,
-                          lineHeight: 1.3,
-                        }}
-                      >
-                        {label}
-                      </Typography>
-                      <Typography
-                        sx={{
-                          color: "#0F2E25",
-                          fontWeight: 850,
-                          fontSize: 13.5,
-                        }}
-                      >
-                        {value}
-                      </Typography>
-                    </Box>
-                  ))}
-                </Stack>
-              </Box>
-            ))}
-          </Stack>
-          <Box
-            sx={{
-              overflowX: "auto",
-              display: { xs: "none", sm: "block" },
-            }}
-          >
-            <Box
-              sx={{
-                minWidth: 760,
-                display: "grid",
-                gridTemplateColumns:
-                  "minmax(180px, 1.6fr) repeat(8, minmax(72px, 0.7fr))",
-                alignItems: "stretch",
-                // Premium table look (see components/ui/premiumTable.ts).
-                borderRadius: "14px",
-                overflow: "hidden",
-                border: "1px solid rgba(15,46,37,0.12)",
-                boxShadow: "0 1px 2px rgba(6,24,18,0.04), 0 8px 22px rgba(6,24,18,0.06)",
-                background: "#fff",
-              }}
-            >
-              {[
-                "Team",
-                "P",
-                "W",
-                "L",
-                "T",
-                "Pts",
-                "RF",
-                "RA",
-                "NRR",
-              ].map((label) => (
-                <Tooltip
-                  key={label}
-                  title={POINTS_TABLE_HEADER_LABELS[label] ?? ""}
-                >
-                  <Typography
-                    sx={{
-                      p: 1.1,
-                      color: "#F1D68A",
-                      background: "linear-gradient(160deg, #1d4b3b 0%, #0F2E25 70%, #0A1F1A 100%)",
-                      borderBottom: "2px solid #D9B45A",
-                      fontSize: 11.5,
-                      fontWeight: 800,
-                      letterSpacing: 1,
-                      textTransform: "uppercase",
-                      cursor: POINTS_TABLE_HEADER_LABELS[label]
-                        ? "help"
-                        : "default",
-                    }}
-                  >
-                    {label}
-                  </Typography>
-                </Tooltip>
-              ))}
-              {pointsTable.map((row, rowIndex) => (
-                <React.Fragment key={row.teamId}>
-                  {[
-                    row.teamName,
-                    row.played,
-                    row.won,
-                    row.lost,
-                    row.tied,
-                    row.points,
-                    row.runsFor,
-                    row.runsAgainst,
-                    row.netRunRate.toFixed(3),
-                  ].map((value, index) => (
-                    <Typography
-                      key={`${row.teamId}-${index}`}
-                      sx={{
-                        p: 1.1,
-                        color: index === 0 ? "#0F2E25" : "#24332d",
-                        background: rowIndex % 2 ? "#f6faf8" : "#ffffff",
-                        borderBottom: rowIndex === pointsTable.length - 1 ? "none" : "1px solid rgba(15,46,37,0.08)",
-                        fontWeight: index === 0 ? 900 : index === 5 ? 900 : 600,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {value}
-                    </Typography>
-                  ))}
-                </React.Fragment>
-              ))}
-            </Box>
+  const throughOf = (table: number) => (table < Math.max(1, groups.length) ? directPlaces(knockoutTeams, groups.length) : 0);
+  const pointsTableContent =
+    pointsTable.length === 0 ? (
+      <Alert severity="info">Register teams to build the points table.</Alert>
+    ) : (
+      <Stack spacing={2}>
+        <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: "#56665f" }}>
+          Sorted by points, then wins, then net run rate. {knockoutText}
+          {tablesByGroup(pointsTable, groups).some((t, i) => t.rows.length > throughOf(i) && throughOf(i) > 0) ? " Those places are green." : ""}
+        </Typography>
+        {tablesByGroup(pointsTable, groups).map((table, i) => (
+          <PointsTable
+            key={table.name || i}
+            name={table.name}
+            rows={table.rows}
+            through={throughOf(i)}
+          />
+        ))}
+        {selectedTournament && (
+          <Box>
+            <PointsPdfButton
+              tournament={selectedTournament}
+              tables={tablesByGroup(pointsTable, groups).map((table, i) => ({
+                name: table.name,
+                rows: table.rows.map((row) => ({ ...row, name: row.teamName })),
+                through: throughOf(i),
+              }))}
+              rules={knockoutText}
+              plan={playoffPlan}
+            />
           </Box>
-        </>
-      )}
-    </>
-  );
+        )}
+        {selectedTournament && (
+          <QualificationCard rows={pointsTable} left={matchesLeft} size={knockoutTeams} groups={groups} matchBalls={ballsInMatch(selectedTournament)} />
+        )}
+        {playoffPlan.length > 0 && (
+          <Box sx={{ pt: 1 }}>
+            <Typography component="h3" sx={{ mb: 1.5, fontSize: 18, fontWeight: 800, color: "#0F2E25" }}>Knockouts</Typography>
+            <KnockoutBracket plan={playoffPlan} />
+          </Box>
+        )}
+      </Stack>
+    );
   const pointsTableTab = (
     <Box>
       <Stack
@@ -1837,7 +1640,7 @@ const TournamentDetail: React.FC = () => {
         sx={{ mb: 1.5 }}
       >
         <Typography sx={{ color: "#55665f", fontWeight: 600, fontSize: 13.5 }}>
-          Synced from backend tournament results after each completed match.
+          Updates after every finished match.
         </Typography>
         {isOrganizer && (
           <Button
@@ -2088,64 +1891,16 @@ const TournamentDetail: React.FC = () => {
                         required
                         sx={fieldSx}
                       />
-                      <LocationAutocomplete
-                        value={tournamentForm.location}
-                        onChange={(text) => {
-                          updateTournamentField("location", text);
-                          // Typing a different place drops the pin from an
-                          // earlier suggestion (a pasted link is kept).
-                          if (
-                            pickedMapUrlRef.current &&
-                            tournamentForm.mapUrl === pickedMapUrlRef.current
-                          ) {
-                            updateTournamentField("mapUrl", "");
-                            pickedMapUrlRef.current = "";
-                          }
-                        }}
-                        onPlaceSelected={({ location, mapUrl }) => {
-                          updateTournamentField("location", location);
-                          updateTournamentField("mapUrl", mapUrl);
-                          pickedMapUrlRef.current = mapUrl;
-                        }}
+                      <PlaceField
+                        suggest
+                        label="Location"
                         required
-                        sx={fieldSx}
-                      />
-                      <TextField
-                        label="Google Maps link (optional)"
-                        placeholder="https://maps.app.goo.gl/…"
-                        value={tournamentForm.mapUrl ?? ""}
-                        onChange={(event) =>
-                          updateTournamentField("mapUrl", event.target.value)
-                        }
-                        error={Boolean(tournamentForm.mapUrl?.trim()) && !isGoogleMapsUrl(tournamentForm.mapUrl ?? "")}
-                        helperText={
-                          tournamentForm.mapUrl?.trim() && !isGoogleMapsUrl(tournamentForm.mapUrl)
-                            ? "That isn't a Google Maps link. In Google Maps, tap Share → Copy link."
-                            : (
-                              <>
-                                For exact directions to the ground.{" "}
-                                {tournamentForm.location.trim() && (
-                                  <Box
-                                    component="a"
-                                    href={mapsSearchUrl(tournamentForm.location)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    sx={{ fontWeight: 850, color: "#1b5443" }}
-                                  >
-                                    Find "{tournamentForm.location.trim()}" on Google Maps
-                                  </Box>
-                                )}
-                              </>
-                            )
-                        }
-                        InputProps={{
-                          startAdornment: (
-                            <InputAdornment position="start">
-                              <MapRounded sx={{ color: "#D9B45A" }} />
-                            </InputAdornment>
-                          ),
+                        value={{ name: tournamentForm.location, mapUrl: tournamentForm.mapUrl ?? "" }}
+                        onChange={({ name, mapUrl }) => {
+                          updateTournamentField("location", name);
+                          updateTournamentField("mapUrl", mapUrl);
                         }}
-                        sx={fieldSx}
+                        inputSx={fieldSx}
                       />
                       <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
                         <LogoUploadField
@@ -2178,57 +1933,20 @@ const TournamentDetail: React.FC = () => {
                           <MenuItem value="custom">Custom</MenuItem>
                         </Select>
                       </FormControl>
-                      <ToggleButtonGroup
-                        value={tournamentForm.matchLengthMode ?? "overs"}
-                        exclusive
-                        fullWidth
-                        size="small"
-                        onChange={(_event, value) => {
-                          if (value)
-                            updateTournamentField("matchLengthMode", value);
-                        }}
-                        sx={{ ...pavilionToggleGroupSx, gridColumn: { sm: "1 / -1" } }}
-                      >
-                        <ToggleButton value="overs">By Overs</ToggleButton>
-                        <ToggleButton value="balls">By Balls</ToggleButton>
-                      </ToggleButtonGroup>
-                      {tournamentForm.matchLengthMode === "balls" ? (
-                        <TextField
-                          label="Balls Per Match"
-                          type="number"
-                          value={tournamentForm.ballsPerMatch}
-                          onChange={(event) =>
-                            updateTournamentField(
-                              "ballsPerMatch",
-                              Number(event.target.value),
-                            )
-                          }
-                          helperText="In steps of 5 (e.g. 5, 10, 15, ...)"
-                          inputProps={{ min: 5, max: 300, step: 5 }}
-                          sx={fieldSx}
+                      <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
+                        <Typography sx={{ fontWeight: 900, color: "#0F2E25", mb: 0.75 }}>Match format</Typography>
+                        <MatchFormatPicker
+                          value={{ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 }}
+                          onChange={({ mode, overs, balls }) => setTournamentForm((current) => ({ ...current, matchLengthMode: mode, oversPerMatch: overs, ballsPerMatch: balls }))}
                         />
-                      ) : (
-                        <TextField
-                          label="Overs Per Match"
-                          type="number"
-                          value={tournamentForm.oversPerMatch}
-                          onChange={(event) =>
-                            updateTournamentField(
-                              "oversPerMatch",
-                              Number(event.target.value),
-                            )
-                          }
-                          inputProps={{ min: 1, max: 50 }}
-                          sx={fieldSx}
-                        />
-                      )}
+                      </Box>
                       {tournamentForm.format === "league" &&
                         tournamentForm.matchLengthMode !== "balls" && (
                           <>
-                            {(["semiFinalOvers", "finalOvers"] as const).map((field) => (
+                            {([...(selectedTournament?.knockoutTeams === 8 ? ["quarterFinalOvers" as const] : []), "semiFinalOvers", "finalOvers"] as const).map((field) => (
                               <TextField
                                 key={field}
-                                label={field === "semiFinalOvers" ? "Semi-final overs" : "Final overs"}
+                                label={{ quarterFinalOvers: "Quarter-final overs", semiFinalOvers: "Semi-final overs", finalOvers: "Final overs" }[field]}
                                 type="number"
                                 value={tournamentForm[field] ?? ""}
                                 placeholder={String(tournamentForm.oversPerMatch || "")}
@@ -2445,13 +2163,15 @@ const TournamentDetail: React.FC = () => {
                           format: selectedTournament.format,
                           ballType: ballTypeLabel(selectedTournament.ballType, selectedTournament.customBallType),
                           oversPerMatch: selectedTournament.oversPerMatch,
+                          matchLengthMode: selectedTournament.matchLengthMode,
+                          ballsPerMatch: selectedTournament.ballsPerMatch,
                           visibility: selectedTournament.visibility,
                           isOrganizer,
                         }}
                         teamsCount={selectedTeams.length}
                         playedCount={completedMatches.length}
                         liveCount={(selectedTournament.matches ?? []).filter((m) => m.status === "in_progress").length}
-                        leaderName={completedMatches.length > 0 ? pointsTable[0]?.teamName : undefined}
+                        leaderName={completedMatches.length > 0 && !groups.length ? pointsTable[0]?.teamName : undefined}
                         actions={!isOrganizer ? <></> : (
                           <>
                             <Button
@@ -2525,25 +2245,27 @@ const TournamentDetail: React.FC = () => {
                   </Alert>
                 )}
 
-                {selectedTournament && isOrganizer && (
-                  <TournamentShareCard tournament={selectedTournament} onSaved={setTournament} />
-                )}
-
                 {selectedTournament && (isOrganizer || selectedTeams.length > 1) && (() => {
                   const liveFixture = playableFixtures.find((f) => f.status === "in_progress");
                   const nextFixture = playableFixtures.find((f) => f.status !== "in_progress");
                   const completedCount = (selectedTournament.matches ?? []).filter((m) => m.status === "completed").length;
                   const toSummary = (f?: typeof liveFixture) =>
                     f ? { key: f.key, team1Name: f.team1.name, team2Name: f.team2.name } : undefined;
+                  // Then the knockouts.
+                  const unplayed = playoffPlan.filter((p) => p.match?.status !== "completed");
+                  const playoffSummary = (p?: (typeof unplayed)[number]) =>
+                    p?.team1 && p.team2 ? { key: `playoff-${p.slot}`, team1Name: p.team1.name, team2Name: p.team2.name, round: p.label } : undefined;
+                  const livePlayoff = playoffSummary(unplayed.find((p) => p.match?.status === "in_progress"));
+                  const nextPlayoff = playoffSummary(unplayed.find((p) => p.ready && p.match?.status !== "in_progress"));
                   return (
                     <TournamentProgress
                       isCompleted={selectedTournament.status === "completed"}
                       teamsCount={selectedTeams.length}
                       completedCount={completedCount}
-                      totalFixtures={completedCount + playableFixtures.length}
-                      liveFixture={toSummary(liveFixture)}
-                      nextFixture={toSummary(nextFixture)}
-                      leader={pointsTable[0] && pointsTable[0].played > 0 ? { teamName: pointsTable[0].teamName, points: pointsTable[0].points } : undefined}
+                      totalFixtures={completedCount + playableFixtures.length + unplayed.length}
+                      liveFixture={toSummary(liveFixture) ?? livePlayoff}
+                      nextFixture={toSummary(nextFixture) ?? nextPlayoff}
+                      leader={!groups.length && pointsTable[0] && pointsTable[0].played > 0 ? { teamName: pointsTable[0].teamName, points: pointsTable[0].points } : undefined}
                       busy={Boolean(startingMatchId)}
                       onTab={(tab) => setActiveTournamentTab(tab)}
                       onAddTeam={() => {
@@ -2558,6 +2280,11 @@ const TournamentDetail: React.FC = () => {
                       }}
                       onStartFixture={(key) => {
                         setActiveTournamentTab("matches");
+                        const playoff = playoffPlan.find((p) => `playoff-${p.slot}` === key);
+                        if (playoff?.team1 && playoff.team2) {
+                          startPlayoff(playoff.slot, playoff.team1, playoff.team2, playoff.match);
+                          return;
+                        }
                         setSelectedFixtureKey(key);
                         setPendingStartKey(key);
                       }}
@@ -2567,16 +2294,21 @@ const TournamentDetail: React.FC = () => {
 
                 {selectedTournament && (
                   <Paper
+                    className="tournament-tabs"
                     elevation={0}
-                    sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 }, background: SOFT_SECTION_BACKGROUND }}
+                    sx={{ ...pavilionSectionSx, p: 0, overflow: "hidden", borderRadius: { xs: 3, sm: 4 }, background: SOFT_SECTION_BACKGROUND, position: { xs: "sticky", sm: "static" }, top: "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px) + 6px)", zIndex: 5 }}
                   >
                     <SlideTabs
                       value={activeTournamentTab}
-                      onChange={(_event, value: TournamentTab) =>
-                        setActiveTournamentTab(value)
-                      }
+                      onChange={(event, value: TournamentTab) => {
+                        const bar = (event.currentTarget as HTMLElement).closest<HTMLElement>(".tournament-tabs");
+                        setActiveTournamentTab(value);
+                        window.setTimeout(() => showTabStart(bar), 0);
+                      }}
+                      app
+                      tabsSx={{ "@media (min-width: 600px)": { "& .MuiTab-iconWrapper": { display: "inline-flex" } } }}
                       fill
-                      sx={{ m: { xs: 1, sm: 1.25 } }}
+                      sx={{ m: { xs: 0.75, sm: 1.25 } }}
                     >
                       <Tab
                         value="overview"
@@ -2622,6 +2354,10 @@ const TournamentDetail: React.FC = () => {
                         : undefined
                     }
                   />
+                )}
+
+                {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
+                  <TournamentShareCard tournament={selectedTournament} onSaved={setTournament} />
                 )}
 
                 {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
@@ -3135,22 +2871,8 @@ const TournamentDetail: React.FC = () => {
 
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
-            selectedTournament &&
-            isOrganizer && (
-              <Box sx={{ mt: 2 }}>
-                <FixtureBuilder
-                  tournament={selectedTournament}
-                  teams={selectedTeams}
-                  onSaved={setTournament}
-                  onMessage={showPoolMessage}
-                />
-              </Box>
-            )}
-
-          {activeTournamentTab === "matches" &&
-            isLoggedIn &&
             selectedTournament && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
                   justifyContent="space-between"
@@ -3164,13 +2886,11 @@ const TournamentDetail: React.FC = () => {
                         variant="h6"
                         sx={{ fontWeight: 900, color: "#0F2E25" }}
                       >
-                        Fixtures
+                        Matches to play
                       </Typography>
                     </Stack>
                     <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Matches are listed in playing order. Tap Start to open the
-                      scorer with both teams, players and overs already set.
-                      Live matches are shown first.
+                      Tap Start to open the scorer. Teams, players and overs are already set.
                     </Typography>
                   </Box>
                 </Stack>
@@ -3185,10 +2905,10 @@ const TournamentDetail: React.FC = () => {
                       <Alert severity="info">
                         {selectedTournament.scheduleMode === "custom" &&
                         selectedTournament.fixtures.length === 0
-                          ? "No fixtures in the schedule yet. Add them in Schedule above (or tap Auto schedule), or start a one-off match below."
+                          ? "No fixtures in the schedule yet. Add them in Schedule below (or tap Auto schedule), or start a one-off match below."
                           : playoffPlan.length > 0 && leagueComplete
-                            ? "League stage complete. The playoffs are below."
-                            : "All scheduled fixtures are completed. Add more in Schedule above, or start a one-off match below."}
+                            ? "All matches before the knockouts are finished. The knockouts are below."
+                            : "All scheduled fixtures are completed. Add more in Schedule below, or start a one-off match below."}
                       </Alert>
                     )}
                     {[...playableFixtures]
@@ -3204,41 +2924,26 @@ const TournamentDetail: React.FC = () => {
                             spacing={1.25}
                             alignItems="center"
                             sx={{
-                              p: 1.25,
-                              borderRadius: 2,
-                              border: "1px solid",
-                              borderColor: live ? "rgba(224,70,60,0.35)" : "rgba(15,46,37,0.12)",
-                              background: live ? "rgba(224,70,60,0.05)" : isUpNext ? "rgba(47,122,98,0.07)" : "#fff",
+                              ...softCardSx,
+                              p: 1.5,
+                              borderRadius: 3,
+                              ...(live ? { boxShadow: "inset 4px 0 0 #e0463c, 0 4px 14px rgba(15,46,37,0.08)" } : isUpNext ? { boxShadow: "inset 4px 0 0 #D9B45A, 0 4px 14px rgba(15,46,37,0.08)" } : {}),
                             }}
                           >
-                            <Stack direction="row" alignItems="center" sx={{ flex: "none" }}>
-                              {[fixture.team1, fixture.team2].map((team, i) => (
-                                <Avatar
-                                  key={team.id}
-                                  src={team.logoUrl || undefined}
-                                  sx={{
-                                    width: 34,
-                                    height: 34,
-                                    ml: i ? -1 : 0,
-                                    border: "2px solid #fff",
-                                    fontWeight: 900,
-                                    fontSize: 14,
-                                    background: team.logoUrl ? undefined : getTeamAvatarGradient(team.id || team.name),
-                                  }}
-                                >
-                                  {team.name.slice(0, 1).toUpperCase()}
-                                </Avatar>
-                              ))}
-                            </Stack>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                                {fixture.team1.name} <Box component="span" sx={{ color: "#8d9b95", fontWeight: 700 }}>vs</Box> {fixture.team2.name}
-                              </Typography>
-                              <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: live ? "#c0352c" : "#6b7a74" }}>
-                                {fixture.number ? `Match ${fixture.number}${fixture.round ? ` · Round ${fixture.round}` : ""} · ` : ""}
-                                {live ? "● Live – in progress" : isUpNext ? "Up next" : "Not played yet"}
-                              </Typography>
-                            </Box>
+                            <MatchTeams
+                              team1={fixture.team1}
+                              team2={fixture.team2}
+                              caption={
+                                <>
+                                  {fixture.number ? `Match ${fixture.number}${fixture.group ? ` · ${fixture.group}` : ""}${fixture.round ? ` · Round ${fixture.round}` : ""}` : "Extra match"}
+                                  {(live || isUpNext) && (
+                                    <Box component="span" sx={{ fontWeight: 800, color: live ? "#c0352c" : "#8a6a22" }}>{live ? " · Live now" : " · Up next"}</Box>
+                                  )}
+                                </>
+                              }
+                            />
+                            {/* Phones: one above the other, so the team names keep their room. */}
+                            <Stack direction={{ xs: "column-reverse", sm: "row" }} alignItems="center" spacing={0} gap={1} sx={{ flex: "none" }}>
                             {live && fixture.matchId && liveCodeByMatchId.get(fixture.matchId) && (
                               <IconButton
                                 aria-label={`Share live link for ${fixture.team1.name} vs ${fixture.team2.name}`}
@@ -3261,12 +2966,13 @@ const TournamentDetail: React.FC = () => {
                               sx={{
                                 ...boardButtonSx,
                                 flex: "none",
-                                minHeight: 38,
+                                minHeight: 44,
                                 px: 2,
                               }}
                             >
                               {live ? "Resume" : "Start"}
                             </Button>
+                            </Stack>
                           </Stack>
                         );
                       })}
@@ -3277,7 +2983,7 @@ const TournamentDetail: React.FC = () => {
                       }}
                       sx={{ ...softButtonSx, alignSelf: "flex-start", minHeight: 36 }}
                     >
-                      + Custom match (pick any two teams)
+                      + Play any two teams
                     </Button>
                   </Stack>
                 )}
@@ -3291,26 +2997,29 @@ const TournamentDetail: React.FC = () => {
                 plan={playoffPlan}
                 teams={selectedTeams}
                 leagueComplete={leagueComplete}
-                oversBySlot={{
-                  SF1: oversForFixture(selectedTournament, "SF1"),
-                  SF2: oversForFixture(selectedTournament, "SF2"),
-                  F: oversForFixture(selectedTournament, "F"),
-                }}
+                description={knockoutText}
+                oversOf={(slot) => (selectedTournament.matchLengthMode === "balls" ? 0 : oversForSlot(selectedTournament, slot))}
                 busySlot={startingMatchId.startsWith("playoff-") ? startingMatchId.slice(8) : ""}
                 disabled={Boolean(startingMatchId)}
-                sectionSx={sectionSx}
-                buttonSx={boardButtonSx}
-                onStart={(slot, team1, team2, match) =>
-                  void handleStartFixture({
-                    key: `playoff-${slot}`,
-                    team1,
-                    team2,
-                    status: match?.status,
-                    matchId: match?.id,
-                    playoffSlot: slot,
-                  })
-                }
+                onStart={startPlayoff}
               />
+            )}
+
+          {activeTournamentTab === "matches" &&
+            isLoggedIn &&
+            selectedTournament &&
+            isOrganizer && (
+              <Stack spacing={2} sx={{ mt: 2 }}>
+                {selectedTournament.format === "league" && (
+                  <StagesCard tournament={selectedTournament} teams={selectedTeams} onSaved={setTournament} onMessage={showPoolMessage} />
+                )}
+                <FixtureBuilder
+                  tournament={selectedTournament}
+                  teams={selectedTeams}
+                  onSaved={setTournament}
+                  onMessage={showPoolMessage}
+                />
+              </Stack>
             )}
 
           {activeTournamentTab === "matches" &&
@@ -3365,7 +3074,7 @@ const TournamentDetail: React.FC = () => {
             isLoggedIn &&
             selectedTournament &&
             selectedTournamentUsesPlayers && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
                   <EmojiEventsRounded sx={{ color: "#D9B45A" }} />
                   <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25" }}>
@@ -3458,7 +3167,7 @@ const TournamentDetail: React.FC = () => {
             selectedTournament &&
             // With player stats the points table is their first tab instead.
             !selectedTournamentUsesPlayers && (
-              <Paper elevation={0} sx={{ ...sectionSx, mt: 2 }}>
+              <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
                 <Stack
                   direction={{ xs: "column", md: "row" }}
                   justifyContent="space-between"
@@ -3477,9 +3186,8 @@ const TournamentDetail: React.FC = () => {
                         Points table
                       </Typography>
                     </Stack>
-                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Synced from backend tournament results after each
-                      completed match.
+                    <Typography sx={{ color: "#56665f", fontSize: 14.5 }}>
+                      Updates after every finished match.
                     </Typography>
                   </Box>
                   <Stack direction="row" spacing={1} alignItems="center">

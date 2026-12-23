@@ -1,44 +1,65 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, Tab, TextField, Typography } from "@mui/material";
-import { EmojiEventsRounded } from "@mui/icons-material";
+import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import {
+  BackHandRounded,
+  BoltRounded,
+  EmojiEventsRounded,
+  LocalFireDepartmentRounded,
+  MilitaryTechRounded,
+  PercentRounded,
+  SavingsRounded,
+  SportsBaseballRounded,
+  SportsCricketRounded,
+  StarRounded,
+  TrendingUpRounded,
+  TuneRounded,
+  WhatshotRounded,
+} from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
-import PageTitleWithBack from "./PageTitleWithBack";
-import PlayerAvatar from "./player/PlayerAvatar";
+import type { Shirt } from "./home/sporty";
+import BoardList, { type BoardEntry } from "./leaderboards/BoardList";
 import { ListRowSkeleton, SkeletonGroup } from "./ui/Skeletons";
-import { ink, muted, sectionSx } from "./profile/ProfileUi";
+import { SportyHeader, SportyNotice, SportyPage } from "./ui/SportyKit";
+import { BarChips, FilterSheet, BarSwitch, SheetPill, FilterBar, barButtonSx, usePhone } from "./ui/FilterBar";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import ExploreService, { type LeaderboardKind, type LeaderboardsResponse, type TeamBoardKind } from "../services/ExploreService";
-import SlideTabs from "./ui/SlideTabs";
 
-const BOARDS: ReadonlyArray<{ kind: LeaderboardKind; label: string; unit: string }> = [
-  { kind: "runs", label: "Most runs", unit: "Runs" },
-  { kind: "mvp", label: "MVP", unit: "Pts" },
-  { kind: "wickets", label: "Most wickets", unit: "Wkts" },
-  { kind: "sixes", label: "Most sixes", unit: "6s" },
-  { kind: "highestScore", label: "Highest score", unit: "HS" },
-  { kind: "bestBowling", label: "Best bowling", unit: "BBI" },
-  { kind: "strikeRate", label: "Best strike rate", unit: "SR" },
-  { kind: "economy", label: "Best economy", unit: "Econ" },
-  { kind: "catches", label: "Most catches", unit: "Ct" },
+/** `bar`: a bar next to the best one makes sense (not where lower is better). */
+type Board<K extends string> = { kind: K; label: string; unit: string; icon: React.ReactNode; shirt: Shirt; bar: boolean };
+const BOARDS: ReadonlyArray<Board<LeaderboardKind>> = [
+  { kind: "runs", label: "Most runs", unit: "runs", icon: <SportsCricketRounded />, shirt: "blue", bar: true },
+  { kind: "wickets", label: "Most wickets", unit: "wickets", icon: <SportsBaseballRounded />, shirt: "red", bar: true },
+  { kind: "sixes", label: "Most sixes", unit: "sixes", icon: <WhatshotRounded />, shirt: "purple", bar: true },
+  { kind: "mvp", label: "Best player", unit: "points", icon: <StarRounded />, shirt: "amber", bar: true },
+  { kind: "highestScore", label: "Highest score", unit: "best score", icon: <TrendingUpRounded />, shirt: "teal", bar: true },
+  { kind: "bestBowling", label: "Best bowling", unit: "best figures", icon: <LocalFireDepartmentRounded />, shirt: "pink", bar: false },
+  { kind: "strikeRate", label: "Strike rate", unit: "strike rate", icon: <BoltRounded />, shirt: "amber", bar: true },
+  { kind: "economy", label: "Economy", unit: "runs an over", icon: <SavingsRounded />, shirt: "green", bar: false },
+  { kind: "catches", label: "Most catches", unit: "catches", icon: <BackHandRounded />, shirt: "steel", bar: true },
 ];
 const KINDS = BOARDS.map((b) => b.kind);
 /** While the server answers `preparing`: ask again this often, this many times. */
 const LEADERBOARD_RETRY_MS = 3000;
 const LEADERBOARD_RETRIES = 8;
-const TEAM_BOARDS: ReadonlyArray<{ kind: TeamBoardKind; label: string; unit: string }> = [
-  { kind: "teamWins", label: "Most wins", unit: "Wins" },
-  { kind: "teamWinPct", label: "Best win %", unit: "Won" },
-  { kind: "teamHighest", label: "Highest total", unit: "Runs" },
+const TEAM_BOARDS: ReadonlyArray<Board<TeamBoardKind>> = [
+  { kind: "teamWins", label: "Most wins", unit: "wins", icon: <EmojiEventsRounded />, shirt: "amber", bar: true },
+  { kind: "teamWinPct", label: "Best win %", unit: "won", icon: <PercentRounded />, shirt: "green", bar: true },
+  { kind: "teamHighest", label: "Highest total", unit: "runs", icon: <MilitaryTechRounded />, shirt: "blue", bar: true },
 ];
 const TEAM_KINDS = TEAM_BOARDS.map((b) => b.kind);
+const choices = <K extends string>(boards: ReadonlyArray<Board<K>>) => boards.map((b) => ({ value: b.kind, text: b.label, icon: b.icon, shirt: b.shirt }));
+const playerChoices = choices(BOARDS);
+const teamChoices = choices(TEAM_BOARDS);
 
-const medal = (rank: number) => (rank === 1 ? "#D9B45A" : rank === 2 ? "#b9c3cc" : rank === 3 ? "#c98b5a" : "transparent");
+const selectSx = { "& .MuiOutlinedInput-root": { minHeight: 46, borderRadius: 3, background: "#fff", fontWeight: 700 } } as const;
 
 /** Public leaderboards across every public tournament. */
 const LeaderboardsPage: React.FC = () => {
   const navigate = useNavigate();
+  const phone = usePhone();
+  const [filtering, setFiltering] = React.useState(false);
   const [params, setParams] = useSearchParams();
   const thisYear = new Date().getFullYear();
   const period = params.get("period") || "all";
@@ -103,10 +124,31 @@ const LeaderboardsPage: React.FC = () => {
     };
   }, [period, city, reloadKey]);
 
-  const board = BOARDS.find((b) => b.kind === kind)!;
-  const rows = data?.boards[kind] ?? [];
-  const teamBoard = TEAM_BOARDS.find((b) => b.kind === teamKind)!;
-  const teamRows = data?.teamBoards?.[teamKind] ?? [];
+  const board = forTeams ? TEAM_BOARDS.find((b) => b.kind === teamKind)! : BOARDS.find((b) => b.kind === kind)!;
+  const matchesText = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
+  const found: Array<BoardEntry & { value: number }> = forTeams
+    ? (data?.teamBoards?.[teamKind] ?? []).map((r) => ({ id: r.team, rank: r.rank, name: r.team, detail: r.detail, display: r.display, value: r.value }))
+    : (data?.boards[kind] ?? []).map((r) => ({
+        id: r.player.id,
+        rank: r.rank,
+        name: r.player.name,
+        avatarUrl: r.player.avatarUrl,
+        detail: [r.player.city, matchesText(r.matches), r.detail].filter(Boolean).join(" · "),
+        display: r.display,
+        value: r.value,
+        onOpen: () => navigate(`/players/${r.player.id}`),
+      }));
+  const ratingMax = !forTeams && kind === "mvp" ? data?.ratingMax : undefined;
+  // A rating is shown against its maximum, everything else against the best one.
+  const best = ratingMax ?? Math.max(...found.map((r) => r.value), 0);
+  const entries: BoardEntry[] = found.map(({ value, ...entry }) => ({ ...entry, share: board.bar && best > 0 ? value / best : undefined }));
+  const setView = (view: "players" | "teams") => {
+    const next = new URLSearchParams(params);
+    next.delete("board");
+    if (view === "teams") next.set("view", "teams");
+    else next.delete("view");
+    setParams(next, { replace: true });
+  };
   const periods: Array<[string, string]> = [
     ["week", "This week"],
     ["month", "This month"],
@@ -114,6 +156,36 @@ const LeaderboardsPage: React.FC = () => {
     [String(thisYear), String(thisYear)],
     [String(thisYear - 1), String(thisYear - 1)],
   ];
+  // Teams have no city.
+  const filterCity = forTeams ? "" : city;
+  const filtered = period !== "all" || Boolean(filterCity);
+  const filterText = [periods.find(([value]) => value === period)?.[1] ?? period, filterCity].filter(Boolean).join(" · ");
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    next.delete("period");
+    next.delete("city");
+    setParams(next, { replace: true });
+  };
+  const cityField = (
+    <TextField
+      select
+      size="small"
+      value={city}
+      onChange={(e) => setParam("city", e.target.value)}
+      SelectProps={{ displayEmpty: true }}
+      inputProps={{ "aria-label": "City" }}
+      fullWidth={phone}
+      sx={{ minWidth: { xs: 180, sm: 150, md: 180 }, ...selectSx }}
+    >
+      <MenuItem value="">All cities</MenuItem>
+      {city && !(data?.cities ?? []).includes(city) && <MenuItem value={city}>{city}</MenuItem>}
+      {(data?.cities ?? []).map((c) => (
+        <MenuItem key={c} value={c}>
+          {c}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
 
   return (
     <>
@@ -123,99 +195,75 @@ const LeaderboardsPage: React.FC = () => {
         canonical="/explore/leaderboards"
       />
       <AppBar showHomeMenuItem />
-      <Box sx={{ flex: "1 0 auto", bgcolor: "#eef5f7", pb: 6 }}>
-        <Box sx={{ maxWidth: 880, mx: "auto", px: { xs: 1.4, md: 3 }, pt: 2 }}>
-          <PageTitleWithBack
-            fallbackTo="/explore"
-            titleSx={{ fontSize: { xs: "calc(24px * var(--app-font-scale, 1))", sm: "calc(32px * var(--app-font-scale, 1))" }, fontWeight: 900, color: "var(--app-accent-text, #185a9d)" }}
-          >
-            Leaderboards
-          </PageTitleWithBack>
-          <Typography sx={{ color: "#526274", fontWeight: 600, mb: 1.5, fontSize: { xs: 14, sm: 16 } }}>
-            The best performers across every public tournament, this week, this month or all time. Only public player profiles are listed.
-          </Typography>
-
-          <Paper elevation={0} sx={{ ...sectionSx, p: 1.25, mb: 2 }}>
-            <Stack direction="row" spacing={0.75} sx={{ mb: 1 }}>
-              {([
-                ["players", "Players"],
-                ["teams", "Teams"],
-              ] as const).map(([value, label]) => {
-                const active = (value === "teams") === forTeams;
-                return (
-                  <Chip
-                    key={value}
-                    label={label}
-                    data-ga-click={`leaderboard_view_${value}`}
-                    onClick={() => {
-                      const next = new URLSearchParams(params);
-                      next.delete("board");
-                      if (value === "teams") next.set("view", "teams");
-                      else next.delete("view");
-                      setParams(next, { replace: true });
-                    }}
-                    sx={{
-                      fontWeight: 900,
-                      px: 1,
-                      bgcolor: active ? "#D9B45A" : "#fff",
-                      color: "#0F2E25",
-                      border: "1px solid #D9B45A",
-                      "&:hover": { bgcolor: active ? "#c79a2a" : "#fff8e6" },
-                    }}
-                  />
-                );
-              })}
-            </Stack>
-            <SlideTabs
-              value={forTeams ? teamKind : kind}
-              onChange={(_, v: string) =>
-                setParam("board", v === "runs" || v === "teamWins" ? "" : v)
-              }
-              sx={{ mb: 1.5 }}
-            >
-              {(forTeams ? TEAM_BOARDS : BOARDS).map((b) => (
-                <Tab key={b.kind} value={b.kind} label={b.label} data-ga-click={`leaderboard_${b.kind}`} />
-              ))}
-            </SlideTabs>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
-              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ flex: 1 }}>
-                {periods.map(([value, label]) => {
-                  const active = period === value;
-                  return (
-                    <Chip
-                      key={value}
-                      label={label}
-                      onClick={() => setParam("period", value === "all" ? "" : value)}
-                      sx={{
-                        fontWeight: 800,
-                        bgcolor: active ? "#0F2E25" : "#f1eee4",
-                        color: active ? "#fff" : "#0F2E25",
-                        "&:hover": { bgcolor: active ? "#0F2E25" : "#e8e3d4" },
-                      }}
-                    />
-                  );
-                })}
-              </Stack>
-              <TextField
-                select
-                size="small"
-                label="City"
-                value={city}
-                onChange={(e) => setParam("city", e.target.value)}
-                sx={{ minWidth: 180, "& .MuiOutlinedInput-root": { borderRadius: 2, background: "#fff" } }}
+      <SportyPage>
+        <SportyHeader
+          title="Leaderboards"
+          text="The best players and teams from every public tournament. Tap a player to see their profile."
+          icon={<EmojiEventsRounded />}
+          shirt="purple"
+          fallbackTo="/explore"
+        />
+          <FilterBar watch={[forTeams, board.kind, period, city].join("|")}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <BarSwitch
+                label="Players or teams"
+                ga="leaderboard_view"
+                options={[{ value: "players", text: "Players" }, { value: "teams", text: "Teams" }]}
+                value={forTeams ? "teams" : "players"}
+                onPick={setView}
+              />
+              {phone ? (
+              <Button
+                onClick={() => setFiltering(true)}
+                aria-label={`Filter: ${filterText}`}
+                aria-haspopup="dialog"
+                data-ga-click="leaderboard_filter"
+                startIcon={<TuneRounded />}
+                sx={{ ...barButtonSx, maxWidth: "52%", ...(filtered ? { color: "#F1D68A", boxShadow: "inset 0 0 0 1.5px #D9B45A" } : {}) }}
               >
-                <MenuItem value="">All cities</MenuItem>
-                {city && !(data?.cities ?? []).includes(city) && <MenuItem value={city}>{city}</MenuItem>}
-                {(data?.cities ?? []).map((c) => (
-                  <MenuItem key={c} value={c}>
-                    {c}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
-          </Paper>
+                {filterText}
+              </Button>
+              ) : (
+                <>
+                  <TextField
+                    select
+                    size="small"
+                    value={period}
+                    onChange={(e) => setParam("period", e.target.value === "all" ? "" : e.target.value)}
+                    inputProps={{ "aria-label": "When" }}
+                    sx={{ minWidth: 140, ...selectSx }}
+                  >
+                    {!periods.some(([value]) => value === period) && <MenuItem value={period}>{period}</MenuItem>}
+                    {periods.map(([value, label]) => (
+                      <MenuItem key={value} value={value}>{label}</MenuItem>
+                    ))}
+                  </TextField>
+                  {!forTeams && cityField}
+                </>
+              )}
+            </Box>
+            {forTeams ? (
+              <BarChips label="Team leaderboards" ga="leaderboard" options={teamChoices} value={teamKind} onPick={(v) => setParam("board", v === "teamWins" ? "" : v)} />
+            ) : (
+              <BarChips label="Player leaderboards" ga="leaderboard" options={playerChoices} value={kind} onPick={(v) => setParam("board", v === "runs" ? "" : v)} />
+            )}
+          </FilterBar>
+        <FilterSheet open={phone && filtering} onClose={() => setFiltering(false)} onReset={filtered ? clearFilters : undefined}>
+          <Typography sx={{ mb: 1, fontWeight: 900 }}>When</Typography>
+          <Stack role="group" aria-label="When" direction="row" gap={1} flexWrap="wrap" useFlexGap>
+            {periods.map(([value, label]) => (
+              <SheetPill key={value} on={period === value} onClick={() => setParam("period", value === "all" ? "" : value)}>{label}</SheetPill>
+            ))}
+          </Stack>
+          {!forTeams && (
+            <>
+              <Typography sx={{ mt: 2.5, mb: 1, fontWeight: 900 }}>City</Typography>
+              {cityField}
+            </>
+          )}
+        </FilterSheet>
 
-          <Box {...swipe.handlers} key={kind} sx={{ ...swipe.enterSx, minHeight: "50vh" }}>
+          <Box {...swipe.handlers} key={board.kind} sx={{ ...swipe.enterSx, minHeight: "50vh" }}>
             {error && (
               <Alert
                 severity="error"
@@ -238,132 +286,51 @@ const LeaderboardsPage: React.FC = () => {
               <SkeletonGroup label="Loading leaderboards">
                 <Stack spacing={1}>
                   {Array.from({ length: 8 }, (_, i) => (
-                    <ListRowSkeleton key={i} />
+                    <ListRowSkeleton key={i} tone="dark" />
                   ))}
                 </Stack>
               </SkeletonGroup>
-            ) : forTeams ? (
-              teamRows.length === 0 ? (
-                <Paper elevation={0} sx={{ ...sectionSx, textAlign: "center", py: 4 }}>
-                  <EmojiEventsRounded sx={{ color: "#c79a2a", fontSize: 36 }} />
-                  <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17 }}>No teams on this board yet</Typography>
-                  <Typography sx={{ color: muted, fontWeight: 600, mt: 0.5 }}>
-                    {teamKind === "teamWinPct"
+            ) : entries.length === 0 ? (
+              <SportyNotice
+                icon={<EmojiEventsRounded />}
+                title={forTeams ? "No teams on this board yet" : "Nobody on this board yet"}
+                text={
+                  forTeams
+                    ? teamKind === "teamWinPct"
                       ? `Needs at least ${data?.minTeamMatches ?? 3} matches in public tournaments.`
-                      : "Teams appear once they play in a public tournament."}
-                  </Typography>
-                </Paper>
-              ) : (
-                <Paper elevation={0} sx={{ ...sectionSx, p: 0, overflow: "hidden" }}>
-                  {teamRows.map((r) => (
-                    <Box
-                      key={r.team}
-                      sx={{
-                        display: "grid",
-                        gridTemplateColumns: "34px 40px minmax(0, 1fr) auto",
-                        alignItems: "center",
-                        gap: 1.25,
-                        px: { xs: 1.25, sm: 2 },
-                        py: 1.1,
-                        borderBottom: "1px solid #edf1f4",
-                        background: r.rank <= 3 ? "linear-gradient(90deg, rgba(217,180,90,0.10), transparent 60%)" : "#fff",
-                      }}
-                    >
-                      <Box sx={{ width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", fontWeight: 900, fontSize: 14, color: r.rank <= 3 ? "#0F2E25" : "#526274", background: medal(r.rank), border: r.rank <= 3 ? 0 : "1px solid #dfe6ec" }}>
-                        {r.rank}
-                      </Box>
-                      <PlayerAvatar name={r.team} size={40} />
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>{r.team}</Typography>
-                        <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>{r.detail}</Typography>
-                      </Box>
-                      <Box sx={{ textAlign: "right" }}>
-                        <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 20, lineHeight: 1.1 }}>{r.display}</Typography>
-                        <Typography sx={{ color: muted, fontWeight: 800, fontSize: 11, textTransform: "uppercase" }}>{teamBoard.unit}</Typography>
-                      </Box>
-                    </Box>
-                  ))}
-                </Paper>
-              )
-            ) : rows.length === 0 ? (
-              <Paper elevation={0} sx={{ ...sectionSx, textAlign: "center", py: 4 }}>
-                <EmojiEventsRounded sx={{ color: "#c79a2a", fontSize: 36 }} />
-                <Typography sx={{ fontWeight: 900, color: ink, fontSize: 17 }}>Nobody on this board yet</Typography>
-                <Typography sx={{ color: muted, fontWeight: 600, mt: 0.5 }}>
-                  {kind === "strikeRate" || kind === "economy"
-                    ? `Needs at least ${data?.minBallsForRates ?? 60} balls in public tournaments.`
-                    : "Players appear once they play in a public tournament."}
-                </Typography>
-              </Paper>
+                      : "Teams appear once they play in a public tournament."
+                    : kind === "strikeRate" || kind === "economy"
+                      ? `Needs at least ${data?.minBallsForRates ?? 60} balls in public tournaments.`
+                      : "Players appear once they play in a public tournament."
+                }
+              />
             ) : (
-              <Paper elevation={0} sx={{ ...sectionSx, p: 0, overflow: "hidden" }}>
-                {rows.map((r) => (
-                  <Box
-                    key={r.player.id}
-                    component="button"
-                    type="button"
-                    onClick={() => navigate(`/players/${r.player.id}`)}
-                    data-ga-click="leaderboard_player"
-                    sx={{
-                      display: "grid",
-                      gridTemplateColumns: "34px 40px minmax(0, 1fr) auto",
-                      alignItems: "center",
-                      gap: 1.25,
-                      width: "100%",
-                      px: { xs: 1.25, sm: 2 },
-                      py: 1.1,
-                      border: 0,
-                      borderBottom: "1px solid #edf1f4",
-                      background: r.rank <= 3 ? "linear-gradient(90deg, rgba(217,180,90,0.10), transparent 60%)" : "#fff",
-                      textAlign: "left",
-                      cursor: "pointer",
-                      font: "inherit",
-                      "&:hover": { background: "#f6f9fb" },
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: 30,
-                        height: 30,
-                        borderRadius: "50%",
-                        display: "grid",
-                        placeItems: "center",
-                        fontWeight: 900,
-                        fontSize: 14,
-                        color: r.rank <= 3 ? "#0F2E25" : "#526274",
-                        background: medal(r.rank),
-                        border: r.rank <= 3 ? 0 : "1px solid #dfe6ec",
-                      }}
-                    >
-                      {r.rank}
-                    </Box>
-                    <PlayerAvatar name={r.player.name} avatarUrl={r.player.avatarUrl} size={40} />
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                        {r.player.name}
-                      </Typography>
-                      <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                        {[r.player.city, `${r.matches} ${r.matches === 1 ? "match" : "matches"}`, r.detail].filter(Boolean).join(" · ")}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ textAlign: "right" }}>
-                      <Typography sx={{ fontWeight: 900, color: "#0F2E25", fontSize: 20, lineHeight: 1.1 }}>{r.display}</Typography>
-                      <Typography sx={{ color: muted, fontWeight: 800, fontSize: 11, textTransform: "uppercase" }}>{board.unit}</Typography>
-                    </Box>
-                  </Box>
-                ))}
-              </Paper>
+              // Faded while the next filter's list is on its way.
+              <Box aria-busy={loading} sx={{ opacity: loading ? 0.45 : 1, transition: "opacity 150ms" }}>
+                <BoardList entries={entries} unit={ratingMax ? "rating" : board.unit} />
+              </Box>
+            )}
+            {data && ratingMax && entries.length > 0 && (
+              <Box component="section" aria-label="How the rating works" sx={{ mt: 2, p: 2, borderRadius: 3, border: "1px solid rgba(217,180,90,0.45)", background: "rgba(0,0,0,0.25)", "& p, & li": { color: "#fff", fontWeight: 500, fontSize: 14, lineHeight: 1.5 } }}>
+                <Typography component="h2" sx={{ mb: 0.75, fontWeight: 900, fontSize: 16, color: "#F1D68A !important" }}>How the rating works</Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
+                  <li>Each match gives a score out of {ratingMax} for batting, bowling and fielding.</li>
+                  <li>The rating is the average. Newer matches count more.</li>
+                  <li>
+                    A full rating needs {data.fullRatingMatches ?? 10} matches{period === "week" ? " this week" : period === "month" ? " this month" : ""}. Until then only part of it counts.
+                  </li>
+                </Box>
+              </Box>
             )}
             {data && (
-              <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12.5, mt: 1.5, textAlign: "center" }}>
+              <Typography sx={{ color: "rgba(255,255,255,0.85) !important", fontWeight: 500, fontSize: 13.5, lineHeight: 1.5, mt: 2, textAlign: "center" }}>
                 {forTeams
-                  ? `Teams are matched by name across public tournaments (the city filter applies to players only). Win % needs ${data.minTeamMatches ?? 3}+ matches.`
-                  : `Updated every few minutes. Strike rate and economy need ${data.minBallsForRates}+ balls.`}
+                  ? `Teams are matched by name across public tournaments. Win % needs ${data.minTeamMatches ?? 3}+ matches.`
+                  : `Only public player profiles are listed. Updated every few minutes. Strike rate and economy need ${data.minBallsForRates}+ balls.`}
               </Typography>
             )}
           </Box>
-        </Box>
-      </Box>
+      </SportyPage>
     </>
   );
 };

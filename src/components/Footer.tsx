@@ -71,6 +71,7 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/join-game", label: "Join a Match" },
       { href: "/tournaments", label: "Tournaments" },
       { href: "/explore", label: "Explore players & tournaments" },
+      { href: "/looking", label: "Find players, teams & umpires" },
       { href: "/me", label: "Player Profile" },
       { href: "/download-app", label: "Download App" },
     ],
@@ -127,6 +128,8 @@ const Footer: React.FC = () => {
     );
   }, []);
   const privacySettings = usePrivacySettingsLink(isNativeWebView);
+  /** Phones: the long list of links opens on request. */
+  const [allLinks, setAllLinks] = React.useState(false);
 
   return (
     <Box
@@ -137,8 +140,8 @@ const Footer: React.FC = () => {
         textAlign: "center",
         mt: "auto",
         pt: 2,
-        pb: 12,
-        minHeight: { xs: 120, sm: 104 },
+        pb: { xs: 3, sm: 12 },
+        minHeight: { xs: 0, sm: 104 },
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
@@ -155,8 +158,17 @@ const Footer: React.FC = () => {
         letterSpacing: 0.5,
       }}
     >
+      <Box component="nav" aria-label={t("Short footer")} sx={{ display: { xs: "flex", sm: "none" }, flexWrap: "wrap", justifyContent: "center", px: 1 }}>
+        {[["/privacy-policy", "Privacy"], ["/terms", "Terms"], ["/support", "Help"]].map(([href, label]) => (
+          <Link key={href} href={href} underline="hover" sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 600, fontSize: 14 }}>{t(label)}</Link>
+        ))}
+        <Link component="button" type="button" underline="hover" aria-expanded={allLinks} aria-controls="footer-links" onClick={() => setAllLinks((open) => !open)} sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 800, fontSize: 14, fontFamily: "inherit" }}>
+          {t(allLinks ? "Fewer links" : "All links")}
+        </Link>
+      </Box>
       <Box
         component="nav"
+        id="footer-links"
         aria-label={t("Footer")}
         sx={{
           width: "100%",
@@ -164,7 +176,7 @@ const Footer: React.FC = () => {
           mx: "auto",
           px: 2,
           py: 1,
-          display: "grid",
+          display: { xs: allLinks ? "grid" : "none", sm: "grid" },
           gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))" },
           gap: { xs: 2, sm: 3 },
           textAlign: "left",

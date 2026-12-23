@@ -43,6 +43,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -172,6 +173,10 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setTextZoom(100);
+        settings.setSupportZoom(false);
+        // The keyboard and the system bars must not resize the page: the score
+        // bar in the video would get smaller and bigger with it.
+        ViewCompat.setOnApplyWindowInsetsListener(web, (view, insets) -> WindowInsetsCompat.CONSUMED);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -226,6 +231,9 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         previewBox.addView(preview, match());
         View cover = new View(this);
         cover.setBackgroundColor(Color.BLACK);
+        // Touches beside the preview stop here instead of reaching the page.
+        cover.setClickable(true);
+        cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(cover, match());
         FrameLayout.LayoutParams centred = match();
         centred.gravity = Gravity.CENTER;
@@ -613,12 +621,14 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             long start = SystemClock.uptimeMillis();
             SurfaceFilterRender target = overlay;
             Surface surface = target == null ? null : target.getSurface();
-            if (surface != null && surface.isValid() && web.getWidth() > 0) {
+            if (surface != null && surface.isValid() && web.getWidth() > 0 && web.getHeight() > 0) {
                 try {
                     Canvas canvas = surface.lockCanvas(null);
                     try {
                         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
                         if (!overlayFailed) {
+                            // Always exactly as big as the video.
+                            canvas.scale((float) canvas.getWidth() / web.getWidth(), (float) canvas.getHeight() / web.getHeight());
                             canvas.translate(-web.getScrollX(), -web.getScrollY());
                             web.draw(canvas);
                         }

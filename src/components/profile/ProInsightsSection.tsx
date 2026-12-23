@@ -1,4 +1,5 @@
 import React from "react";
+import { statCardsSx } from "../ui/statCards";
 import { Box, Stack, Typography } from "@mui/material";
 import {
   CompareArrowsRounded,
@@ -32,7 +33,7 @@ const MatchupTable: React.FC<{ rows: MatchupLine[]; who: string; outLabel: strin
     <EmptyNote>{empty}</EmptyNote>
   ) : (
     <Box sx={{ overflowX: "auto" }} data-no-swipe>
-      <Box component="table" sx={tableSx}>
+      <Box component="table" sx={[tableSx, statCardsSx(["Balls", "Runs", "Strike rate", outLabel], 3)]}>
         <thead>
           <tr>
             <th>{who}</th>
@@ -109,7 +110,7 @@ const ProInsightsSection: React.FC<{ p: ProInsights; premium?: boolean }> = ({ p
       {hasBatting && (
         <Section title="Batting by phase" icon={<SportsCricketRounded />} premium={premium}>
           <Box sx={{ overflowX: "auto" }} data-no-swipe>
-            <Box component="table" sx={tableSx}>
+            <Box component="table" sx={[tableSx, statCardsSx(["Runs", "Balls", "Strike rate", "Average", "Dots", "In 4s, 6s"], 2)]}>
               <thead>
                 <tr>
                   <th>Phase</th>
@@ -145,7 +146,7 @@ const ProInsightsSection: React.FC<{ p: ProInsights; premium?: boolean }> = ({ p
       {splits.length > 0 && (
         <Section title="Batting first vs chasing" icon={<CompareArrowsRounded />} premium={premium}>
           <Box sx={{ overflowX: "auto" }} data-no-swipe>
-            <Box component="table" sx={tableSx}>
+            <Box component="table" sx={[tableSx, statCardsSx(["Innings", "Runs", "Average", "Strike rate", "Won"], 3)]}>
               <thead>
                 <tr>
                   <th />
@@ -176,7 +177,7 @@ const ProInsightsSection: React.FC<{ p: ProInsights; premium?: boolean }> = ({ p
       {hasBowling && (
         <Section title="Bowling by phase" icon={<SportsBaseballRounded />} premium={premium}>
           <Box sx={{ overflowX: "auto" }} data-no-swipe>
-            <Box component="table" sx={tableSx}>
+            <Box component="table" sx={[tableSx, statCardsSx(["Overs", "Runs", "Wickets", "Economy", "Strike rate", "Dots"], 4)]}>
               <thead>
                 <tr>
                   <th>Phase</th>

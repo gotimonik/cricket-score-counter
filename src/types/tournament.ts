@@ -1,4 +1,6 @@
 import type { Sponsor } from "../utils/sponsors";
+import type { PlayoffSlotId, PlayoffStage } from "../utils/playoffs";
+import type { TournamentGroup } from "../utils/tournamentGroups";
 import type { MatchLengthMode, ScoreState } from "./cricket";
 
 export type TournamentBallType = "tennis" | "leather" | "custom";
@@ -100,7 +102,8 @@ export interface TournamentRecord {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
-  /** Overs for semi-finals / the final; null means the same as oversPerMatch. */
+  /** Overs for the knockouts; null means the same as oversPerMatch. */
+  quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
   format: TournamentFormat;
@@ -111,6 +114,10 @@ export interface TournamentRecord {
   playerPool: TournamentPlayer[];
   scheduleMode: TournamentScheduleMode;
   fixtures: TournamentFixture[];
+  /** Empty: one points table for every team. */
+  groups: TournamentGroup[];
+  /** Teams that go to the knockouts (0, 2, 4, 8); null on older tournaments. */
+  knockoutTeams: number | null;
   visibility: TournamentVisibility;
   manOfTheTournament?: PlayerAward | null;
   /** "scorer": invited to score its matches, nothing else. Missing = organizer. */
@@ -138,6 +145,7 @@ export interface TournamentInput {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
   format: TournamentFormat;
@@ -168,9 +176,8 @@ export interface TournamentTeamInput {
 }
 
 /** League fixture, or a playoff decided from the points table. */
-export type TournamentMatchStage = "league" | "semi_final" | "final";
-/** SF1: 1st v 4th, SF2: 2nd v 3rd, F: the final. */
-export type PlayoffSlot = "SF1" | "SF2" | "F";
+export type TournamentMatchStage = "league" | PlayoffStage;
+export type PlayoffSlot = PlayoffSlotId;
 
 export interface PlayerAward {
   name: string;
@@ -240,7 +247,7 @@ export interface TournamentMatchInput {
   tossWinnerTeamId?: string;
   tossDecision?: "bat" | "bowl";
   battingFirstTeamId?: string;
-  /** Set when starting a semi-final or the final. */
+  /** Set when starting a knockout match. */
   playoffSlot?: PlayoffSlot;
   /** Set when starting a saved fixture (custom schedule). */
   fixtureId?: string;

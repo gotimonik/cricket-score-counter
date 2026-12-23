@@ -65,7 +65,7 @@ export interface ClaimRequest {
 
 export interface AppNotification {
   id: string;
-  type: "squad_added" | "team_added" | "claim_requested" | "claim_approved" | "claim_rejected" | "player_left_squad" | "match_alert" | "scorer_joined";
+  type: "squad_added" | "team_added" | "claim_requested" | "claim_approved" | "claim_rejected" | "player_left_squad" | "match_alert" | "scorer_joined" | "looking_reply";
   title: string;
   body: string;
   link: string;

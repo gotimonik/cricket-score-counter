@@ -50,7 +50,7 @@ const TermsOfUse: React.FC = () => {
               Terms of Use
             </PageTitleWithBack>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", mb: 2 }}>
-              Last updated: November 25, 2026.
+              Last updated: December 23, 2026.
             </Typography>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
               By using Cricket Score Counter, you agree to use the website and app responsibly for cricket scoring, score viewing, match history, and related support purposes.
@@ -98,6 +98,13 @@ const TermsOfUse: React.FC = () => {
             </Typography>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
               Organizers decide who can see their tournaments and are responsible for that choice. New tournaments are Public, which lists every player's name, scores and stats on the Explore page for anyone to see. Set a tournament to Private for junior or school events, or when players have not agreed to be listed. You can change the setting at any time from the tournament page.
+            </Typography>
+
+            <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>
+              The Looking for board
+            </Typography>
+            <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
+              The board is for finding cricket players, teams, opponents, umpires and scorers. We have no tolerance for abusive, hateful, threatening or sexual content, harassment, scams, spam or advertising: such posts and replies are removed, and the accounts behind them can be banned. Post only as yourself, and do not put other people's details in a post. You can report any post or reply and block any person there. We do not check who people are, so take care: meet at a ground or another public place, do not send money to people you do not know, and involve a parent or guardian for anyone under 18.
             </Typography>
 
             <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>

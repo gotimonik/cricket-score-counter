@@ -4,6 +4,7 @@ import { Box, Button, Stack, Typography } from "@mui/material";
 import { LiveTvRounded, SportsCricketRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
+import { LIVE_STREAMING_ID } from "./HomeWhatsNew";
 import { goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -180,8 +181,9 @@ const HomeStreamShowcase: React.FC = () => {
   return (
     <Box
       component="section"
+      id={LIVE_STREAMING_ID}
       aria-label={t("Live-stream score overlay")}
-      sx={{ ...pavilionSectionSx, width: "100%", maxWidth: 1080, mx: "auto", mb: 2, textAlign: "left", boxSizing: "border-box" }}
+      sx={{ ...pavilionSectionSx, width: "100%", maxWidth: 1080, mx: "auto", mb: 2, scrollMarginTop: "84px", textAlign: "left", boxSizing: "border-box" }}
     >
       <Stack direction={{ xs: "column", md: "row" }} spacing={{ xs: 2.5, md: 4 }} useFlexGap alignItems={{ md: "center" }}>
         <Box sx={{ flex: 1.15, minWidth: 0 }}>

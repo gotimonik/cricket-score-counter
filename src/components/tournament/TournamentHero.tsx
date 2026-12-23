@@ -1,3 +1,4 @@
+import { formatText } from "../../utils/matchFormats";
 import React from "react";
 import { Avatar, Box, Button, Stack, Typography } from "@mui/material";
 import { EmojiEventsRounded, PlaceRounded, SettingsRounded } from "@mui/icons-material";
@@ -231,7 +232,7 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
               opacity: 0.9,
             }}
           >
-            {t.format === "knockout" ? "Knockout" : "League"} · {t.oversPerMatch} overs
+            {t.format === "knockout" ? "Knockout" : "League"} · {formatText(t)}
           </Typography>
           <Typography
             component="h1"

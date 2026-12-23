@@ -1,10 +1,12 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { ArrowBackRounded } from "@mui/icons-material";
-import { IconButton, Stack, Typography } from "@mui/material";
+import { Box, IconButton, Stack, Typography } from "@mui/material";
 import { SxProps, Theme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BOARD } from "../utils/brand";
+import { useHeaderSlot } from "../utils/headerSlot";
 
 interface PageTitleWithBackProps {
   children: React.ReactNode;
@@ -29,6 +31,7 @@ const PageTitleWithBack: React.FC<PageTitleWithBackProps> = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const slot = useHeaderSlot();
   const titleComponent = component || variant;
 
   const handleBackClick = () => {
@@ -42,8 +45,9 @@ const PageTitleWithBack: React.FC<PageTitleWithBackProps> = ({
     navigate(fallbackTo, { replace: true });
   };
 
-  return (
+  const bar = (
     <Stack
+      className="page-title-bar"
       direction="row"
       alignItems="center"
       spacing={1}
@@ -102,6 +106,15 @@ const PageTitleWithBack: React.FC<PageTitleWithBackProps> = ({
         {children}
       </Typography>
     </Stack>
+  );
+  // Phones: in the top bar. The empty mark tells the styles that this page has a title.
+  return slot ? (
+    <>
+      <Box component="span" className="page-title-mark" sx={{ display: "none" }} />
+      {createPortal(bar, slot)}
+    </>
+  ) : (
+    bar
   );
 };
 

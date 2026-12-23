@@ -18,6 +18,8 @@ export interface FixtureSummary {
   key: string;
   team1Name: string;
   team2Name: string;
+  /** "Quarter-final 1"; missing for league matches. */
+  round?: string;
 }
 
 interface Props {
@@ -87,9 +89,9 @@ const TournamentProgress: React.FC<Props> = ({
   } else if (teamsCount === 1) {
     next = { icon: <GroupAddRounded />, eyebrow: "Next step", title: "Add one more team", hint: "Matches can start as soon as two teams are registered.", action: "Add team", onClick: onAddTeam };
   } else if (liveFixture) {
-    next = { icon: <SportsCricketRounded />, eyebrow: "Live now", title: `${liveFixture.team1Name} vs ${liveFixture.team2Name}`, hint: "This match is in progress. Pick up scoring where you left off.", action: "Resume match", onClick: () => onStartFixture(liveFixture.key), live: true };
+    next = { icon: <SportsCricketRounded />, eyebrow: liveFixture.round ? `${liveFixture.round} · Live now` : "Live now", title: `${liveFixture.team1Name} vs ${liveFixture.team2Name}`, hint: "This match is in progress. Pick up scoring where you left off.", action: "Resume match", onClick: () => onStartFixture(liveFixture.key), live: true };
   } else if (nextFixture && !isCompleted) {
-    next = { icon: <PlayArrowRounded />, eyebrow: "Next match", title: `${nextFixture.team1Name} vs ${nextFixture.team2Name}`, hint: `${completedCount} of ${totalFixtures} matches played. Start this one, or choose another in Matches.`, action: "Start match", onClick: () => onStartFixture(nextFixture.key) };
+    next = { icon: <PlayArrowRounded />, eyebrow: nextFixture.round ? `Next: ${nextFixture.round}` : "Next match", title: `${nextFixture.team1Name} vs ${nextFixture.team2Name}`, hint: `${completedCount} of ${totalFixtures} matches played. Start this one, or choose another in Matches.`, action: "Start match", onClick: () => onStartFixture(nextFixture.key) };
   } else {
     next = {
       icon: <EmojiEventsRounded />,

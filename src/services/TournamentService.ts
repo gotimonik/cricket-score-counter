@@ -1,6 +1,7 @@
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { readSponsors, type Sponsor } from "../utils/sponsors";
+import { isPlayoffMatch, isPlayoffSlot } from "../utils/playoffs";
 import { scorerDevice } from "../utils/scorerDevice";
 import type {
   PlayerAward,
@@ -352,13 +353,11 @@ const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
     team1Lineup: Array.isArray(match.team1Lineup) ? match.team1Lineup.map(String) : [],
     team2Lineup: Array.isArray(match.team2Lineup) ? match.team2Lineup.map(String) : [],
     stage:
-      match.stage === "semi_final" || match.stage === "final"
-        ? match.stage
+      isPlayoffMatch({ stage: asString(match.stage) })
+        ? (match.stage as TournamentMatch["stage"])
         : "league",
     playoffSlot:
-      match.playoffSlot === "SF1" || match.playoffSlot === "SF2" || match.playoffSlot === "F"
-        ? match.playoffSlot
-        : "",
+      isPlayoffSlot(match.playoffSlot) ? match.playoffSlot : "",
     manOfTheMatch: normalizeAward(match.manOfTheMatch),
     scorerMatchId: asString(match.scorerMatchId ?? match.scorer_match_id),
     liveCode: asString(match.liveCode ?? match.live_code),
@@ -424,6 +423,7 @@ const normalizeTournament = (
       0,
       asNumber(tournament.ballsPerMatch ?? tournament.balls_per_match, 0),
     ),
+    quarterFinalOvers: asNumber(tournament.quarterFinalOvers, 0) || null,
     semiFinalOvers: asNumber(tournament.semiFinalOvers, 0) || null,
     finalOvers: asNumber(tournament.finalOvers, 0) || null,
     format:
@@ -456,6 +456,11 @@ const normalizeTournament = (
         return { id: asString(f.id), team1Id: asString(f.team1Id), team2Id: asString(f.team2Id) };
       })
       .filter((f) => f.id && f.team1Id && f.team2Id),
+    groups: (Array.isArray(tournament.groups) ? tournament.groups : []).map((value) => {
+      const g = asRecord(value);
+      return { id: asString(g.id), name: asString(g.name), teamIds: Array.isArray(g.teamIds) ? g.teamIds.map(String) : [] };
+    }),
+    knockoutTeams: typeof tournament.knockoutTeams === "number" ? tournament.knockoutTeams : null,
     visibility:
       tournament.visibility === "public" || tournament.visibility === "unlisted"
         ? tournament.visibility
@@ -641,6 +646,19 @@ export const TournamentService = {
     const data = await AuthService.request<TournamentResponse>(
       `/tournaments/${encodeURIComponent(id)}/fixtures`,
       { method: "PUT", body: JSON.stringify({ fixtures }) },
+    );
+    return extractTournament(data);
+  },
+
+  /** Groups and how many teams go to the knockouts. No groups: one table. */
+  updateStages: async (
+    id: string,
+    stages: { groups: Array<{ id?: string; name: string; teamIds: string[] }>; knockoutTeams: number },
+  ) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(id)}/stages`,
+      { method: "PUT", body: JSON.stringify(stages) },
     );
     return extractTournament(data);
   },

@@ -18,6 +18,8 @@ export interface LookingPost {
   id: string;
   kind: LookingKind;
   city: string;
+  /** Google Maps link to the ground, or "" (missing on older servers). */
+  mapUrl?: string;
   /** "2027-01-09", or "" when it's not about one day. */
   date: string;
   roles: string[];
@@ -52,6 +54,7 @@ export interface MyLooking {
 export interface NewLookingPost {
   kind: LookingKind;
   city: string;
+  mapUrl?: string;
   date: string;
   roles: string[];
   ball: LookingBall;

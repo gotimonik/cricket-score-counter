@@ -1,11 +1,13 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, ButtonBase, Chip, IconButton, Menu, MenuItem, Stack, Typography } from "@mui/material";
-import { CallRounded, EventRounded, MoreVertRounded, PlaceRounded } from "@mui/icons-material";
+import { CallRounded, EventRounded, MoreVertRounded, OpenInNewRounded, PlaceRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import type { LookingPerson, LookingPost } from "../../services/LookingService";
 import PlayerAvatar from "../player/PlayerAvatar";
+import { shirtBackground } from "../home/sporty";
 import { INK, SOFT, softCardSx, softChipSx } from "../tournament/softCard";
+import { isGoogleMapsUrl } from "../../utils/maps";
 import { agoText, dayText, headline, KINDS } from "./labels";
 
 export const darkButtonSx = {
@@ -52,7 +54,7 @@ export const PersonLine: React.FC<{ person: LookingPerson; detail: string }> = (
 };
 
 /** "Report" and "Block" behind the three dots. */
-export const ReportMenu: React.FC<{ name: string; onReport: () => void; onBlock: () => void }> = ({ name, onReport, onBlock }) => {
+export const ReportMenu: React.FC<{ onShirt?: boolean; name: string; onReport: () => void; onBlock: () => void }> = ({ onShirt, name, onReport, onBlock }) => {
   const { t } = useTranslation();
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
   const pick = (action: () => void) => () => {
@@ -61,7 +63,7 @@ export const ReportMenu: React.FC<{ name: string; onReport: () => void; onBlock:
   };
   return (
     <>
-      <IconButton aria-label={t("Report or block {{name}}", { name })} aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)} sx={{ color: SOFT, flex: "none" }}>
+      <IconButton aria-label={t("Report or block {{name}}", { name })} aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)} sx={{ color: onShirt ? "#fff" : SOFT, flex: "none", my: -0.5, mr: -0.75 }}>
         <MoreVertRounded />
       </IconButton>
       <Menu open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)}>
@@ -72,22 +74,28 @@ export const ReportMenu: React.FC<{ name: string; onReport: () => void; onBlock:
   );
 };
 
-/** What the post says: the same on the board and under "My posts". */
+/** What the post says, the headline on a team shirt: the same on the board and under "My posts". For a card with padding 2. */
 export const PostBody: React.FC<{ post: LookingPost; corner?: React.ReactNode }> = ({ post, corner }) => {
   const { t } = useTranslation();
   const kind = KINDS[post.kind];
-  const place = { display: "flex", alignItems: "center", gap: 0.5, fontWeight: 600, fontSize: 14, color: `${SOFT} !important`, overflowWrap: "anywhere", "& svg": { fontSize: 18, flex: "none" } } as const;
+  const place = { display: "flex", alignItems: "center", gap: 0.5, fontWeight: 700, fontSize: 14.5, color: "#fff !important", overflowWrap: "anywhere", "& svg": { fontSize: 18, flex: "none" } } as const;
   const chips = [...post.roles, ...(post.ball === "any" ? [] : [post.ball === "tennis" ? "Tennis ball" : "Leather ball"])];
   return (
     <>
-      <Stack direction="row" spacing={1.25} alignItems="flex-start">
-        <Box aria-hidden sx={{ width: 42, height: 42, flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: kind.color }}>
+      <Stack direction="row" spacing={1.25} alignItems="flex-start" sx={{ position: "relative", overflow: "hidden", mx: -2, mt: -2, mb: 0.25, p: 1.75, borderRadius: "16px 16px 0 0", background: shirtBackground(kind.shirt) }}>
+        <Box aria-hidden sx={{ width: 42, height: 42, flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", color: INK, background: "#fff" }}>
           {kind.icon}
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography component="h3" sx={{ fontWeight: 800, fontSize: 16.5, lineHeight: 1.3, overflowWrap: "anywhere", color: `${INK} !important` }}>{headline(post)}</Typography>
+          <Typography component="h3" sx={{ fontWeight: 900, fontStyle: "italic", fontSize: 18, lineHeight: 1.25, overflowWrap: "anywhere", color: "#fff !important", textShadow: "0 1px 3px rgba(0,0,0,0.35)" }}>{headline(post)}</Typography>
           <Stack direction="row" columnGap={1.5} rowGap={0.25} flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
-            <Typography sx={place}><PlaceRounded /> {post.city}</Typography>
+            {post.mapUrl && isGoogleMapsUrl(post.mapUrl) ? (
+              <Typography component="a" href={post.mapUrl} target="_blank" rel="noopener noreferrer" data-ga-click="looking_open_map" aria-label={t("{{place}}, open in Google Maps", { place: post.city })} sx={{ ...place, minHeight: 32, textDecoration: "underline", textUnderlineOffset: "3px" }}>
+                <PlaceRounded /> {post.city} <OpenInNewRounded sx={{ fontSize: "15px !important" }} />
+              </Typography>
+            ) : (
+              <Typography sx={place}><PlaceRounded /> {post.city}</Typography>
+            )}
             {post.date && <Typography sx={place}><EventRounded /> {dayText(post.date)}</Typography>}
           </Stack>
         </Box>
@@ -108,13 +116,13 @@ const PostCard: React.FC<{ post: LookingPost; onReply: () => void; onReport: () 
   const { t } = useTranslation();
   return (
     <Box component="article" aria-label={headline(post)} sx={{ ...softCardSx, p: 2, display: "flex", flexDirection: "column" }}>
-      <PostBody post={post} corner={post.mine ? <Chip label={t("Your post")} sx={{ ...softChipSx, flex: "none" }} /> : <ReportMenu name={post.by.name} onReport={onReport} onBlock={onBlock} />} />
+      <PostBody post={post} corner={post.mine ? <Chip label={t("Your post")} sx={{ ...softChipSx, flex: "none" }} /> : <ReportMenu onShirt name={post.by.name} onReport={onReport} onBlock={onBlock} />} />
       <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.25} flexWrap="wrap" useFlexGap sx={{ mt: "auto", pt: 1.75 }}>
         <PersonLine person={post.by} detail={agoText(post.createdAt)} />
         {post.mine ? null : post.replied ? (
           post.contact ? <PhoneLink number={post.contact} /> : <Typography sx={{ fontWeight: 700, fontSize: 14, color: `${SOFT} !important` }}>{t("You replied")}</Typography>
         ) : (
-          <Button data-ga-click="looking_reply" onClick={onReply} sx={darkButtonSx}>{t("Reply")}</Button>
+          <Button data-ga-click="looking_reply" onClick={onReply} sx={{ ...darkButtonSx, ml: "auto" }}>{t("Reply")}</Button>
         )}
       </Stack>
     </Box>

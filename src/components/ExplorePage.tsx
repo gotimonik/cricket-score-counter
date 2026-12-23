@@ -1,3 +1,4 @@
+import { formatText } from "../utils/matchFormats";
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -123,7 +124,7 @@ const TournamentCard: React.FC<{ t: PublicTournamentSummary; onOpen: () => void 
           </Typography>
         </Stack>
         <Typography sx={{ color: "#526274", fontWeight: 700, fontSize: 12.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
-          {t.teamsCount ?? 0} teams · {t.matchesCompleted ?? 0} played · {t.oversPerMatch} ov
+          {t.teamsCount ?? 0} teams · {t.matchesCompleted ?? 0} played · {formatText(t)}
         </Typography>
         {t.organizerName && (
           <Typography sx={{ color: muted, fontWeight: 600, fontSize: 12, whiteSpace: "normal", overflowWrap: "break-word" }}>

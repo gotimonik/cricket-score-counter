@@ -447,6 +447,8 @@
 	<string>Choose a photo for your player profile or a logo for your tournament.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save score and profile cards to your photos so you can post them.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Show the map around you when you choose the ground for a match or tournament.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for your player profile or a logo for your tournament, or film a match and stream it live to your own channel.</string>
 	<key>NSMicrophoneUsageDescription</key>

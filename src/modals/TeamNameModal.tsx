@@ -28,9 +28,13 @@ import {
   Edit,
   GroupsRounded,
   Remove,
+  SwapVertRounded,
   TrackChangesRounded,
 } from "@mui/icons-material";
+import MatchFormatPicker from "../components/match/MatchFormatPicker";
+import { BALLS_STEP, MAX_BALLS, MAX_OVERS, MIN_BALLS } from "../utils/matchFormats";
 import { BOARD } from "../utils/brand";
+import { parsePlayerNames } from "../utils/playerNames";
 import { useNavigate } from "react-router-dom";
 import {
   getStoredAppPreferences,
@@ -53,23 +57,13 @@ const SETUP = {
   tintStrong: "rgba(15,46,37,0.12)",
 } as const;
 
-const CRICKET_TIP_STORAGE_KEY = "seenCricketTip";
-
-const hasSeenCricketTip = () => {
+// The last match's length: most people play the same one every time.
+const LAST_LENGTH_KEY = "csc-last-match-length";
+const lastLength = (): { mode?: "overs" | "balls"; overs?: number; balls?: number } => {
   try {
-    if (typeof window === "undefined") return true;
-    if (navigator.userAgent === "ReactSnap") return true;
-    return window.localStorage.getItem(CRICKET_TIP_STORAGE_KEY) === "1";
+    return JSON.parse(localStorage.getItem(LAST_LENGTH_KEY) || "{}") ?? {};
   } catch {
-    return true;
-  }
-};
-
-const markCricketTipSeen = () => {
-  try {
-    window.localStorage.setItem(CRICKET_TIP_STORAGE_KEY, "1");
-  } catch {
-    // Storage can be unavailable in private modes; keep the setup flow unblocked.
+    return {};
   }
 };
 
@@ -131,9 +125,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   const LOCAL_MATCH_STATE_KEY = "cricket-match-state";
   const LOCAL_PLAYER_TOGGLE_KEY = "cricket-players-enabled";
   const MIN_PLAYERS_PER_TEAM = 5;
-  const BALLS_STEP = 5;
-  const MIN_BALLS = 5;
-  const MAX_BALLS = 300;
   const normalizePlayers = (players: string[]) =>
     Array.from(
       new Set(
@@ -196,11 +187,11 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   );
   const [newPlayerName, setNewPlayerName] = useState("");
   const [playerModalError, setPlayerModalError] = useState("");
-  const [overs, setOvers] = useState<number>(8);
+  const [overs, setOvers] = useState<number>(() => Number(lastLength().overs) || 8);
   const [matchLengthMode, setMatchLengthMode] = useState<"overs" | "balls">(
-    defaultMatchLengthMode ?? "overs"
+    () => defaultMatchLengthMode ?? (lastLength().mode === "balls" ? "balls" : "overs")
   );
-  const [balls, setBalls] = useState<number>(30);
+  const [balls, setBalls] = useState<number>(() => Number(lastLength().balls) || 30);
   const [shotTracking, setShotTracking] = useState(false);
   // Remembered between matches: most people always play the same ball.
   const [ballType, setBallType] = useState<BallType>(() => {
@@ -230,8 +221,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   // Anchors the toss dropdown to the "Go with Toss" button so it opens right
   // where the user clicked instead of appearing after all the setup fields.
   const goWithTossButtonRef = useRef<HTMLButtonElement | null>(null);
-  // Stepper state: 0 = tip, 1 = form
-  const [step, setStep] = useState(() => (hasSeenCricketTip() ? 1 : 0));
+  // 1 = the form, 0 = "How it works" (only when asked for)
+  const [step, setStep] = useState(1);
   const playersSectionRef = React.useRef<HTMLDivElement | null>(null);
   const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
   const showPredefinedPlayers = getStoredAppPreferences().predefinedPlayersEnabled;
@@ -300,7 +291,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   };
   useEffect(() => {
     if (open) {
-      setStep(hasSeenCricketTip() ? 1 : 0);
+      setStep(1);
       const savedToggle = localStorage.getItem(LOCAL_PLAYER_TOGGLE_KEY);
       const savedTeamNames = getSavedTeamNames();
       if (savedTeamNames) {
@@ -359,7 +350,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
 
   const handleNextFromTip = () => {
     setStep(1);
-    markCricketTipSeen();
   };
 
   const navigate = useNavigate();
@@ -368,6 +358,11 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     const nextTeam2Players = normalizePlayers(team2Players);
     if (!team1.trim() || !team2.trim()) {
       setError(t("Please enter both team names."));
+      return null;
+    }
+    // Players and scores are kept by team name.
+    if (team1.trim().toLowerCase() === team2.trim().toLowerCase()) {
+      setError(t("Give the two teams different names."));
       return null;
     }
     if (
@@ -394,8 +389,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         );
         return null;
       }
-    } else if (!overs || overs < 1 || overs > 50) {
-      setError(t("Please enter a valid number of overs (1-50)."));
+    } else if (!overs || overs < 1 || overs > MAX_OVERS) {
+      setError(t("Please enter a valid number of overs (1-100)."));
       return null;
     }
 
@@ -428,6 +423,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       LOCAL_LAST_TEAMS_KEY,
       JSON.stringify([team1Name, team2Name])
     );
+    localStorage.setItem(LAST_LENGTH_KEY, JSON.stringify({ mode: matchLengthMode, overs, balls }));
     if (playerRosterEnabled && AuthService.isLoggedIn()) {
       PlayerMatchService.savePlayers({
         [team1Name]: nextTeam1Players,
@@ -557,22 +553,35 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     playerModalTeam === "team1" ? setTeam1Players : setTeam2Players;
   const otherTeamPlayers = playerModalTeam === "team1" ? team2Players : team1Players;
 
-  const handleAddPlayerFromModal = () => {
-    const player = newPlayerName.trim();
-    if (!player) {
+  /** One name, or many at once (commas, or a list pasted from a chat). */
+  const addNames = (text: string) => {
+    const names = parsePlayerNames(text);
+    if (!names.length) {
       setPlayerModalError(t("Player name is required."));
       return;
     }
-    if (currentModalPlayers.some((p) => p.toLowerCase() === player.toLowerCase())) {
-      setPlayerModalError(t("Player already exists."));
-      return;
-    }
-    setCurrentModalPlayers((prev: string[]) => normalizePlayers([...prev, player]));
+    const taken = new Set([...currentModalPlayers, ...otherTeamPlayers].map((p) => p.toLowerCase()));
+    const fresh = names.filter((name) => !taken.has(name.toLowerCase()));
+    const skipped = names.filter((name) => taken.has(name.toLowerCase()));
+    if (fresh.length) setCurrentModalPlayers((prev: string[]) => normalizePlayers([...prev, ...fresh]));
     setNewPlayerName("");
-    setPlayerModalError("");
+    setPlayerModalError(skipped.length ? t("Already in a team: {{names}}", { names: skipped.join(", ") }) : "");
     window.setTimeout(() => {
       addPlayerInputRef.current?.focus();
     }, 0);
+  };
+  const handleAddPlayerFromModal = () => addNames(newPlayerName);
+
+  /** Team 1 bats first, so swapping the teams swaps who bats. */
+  const swapTeams = () => {
+    const map = getSavedPlayersMap();
+    // The lists below are looked up by team name: keep what is on screen now.
+    if (team1Players.length) map[team1] = team1Players;
+    if (team2Players.length) map[team2] = team2Players;
+    localStorage.setItem(LOCAL_PLAYERS_KEY, JSON.stringify(map));
+    skipNextAutoLoadRef.current = true;
+    setTeam1(team2);
+    setTeam2(team1);
   };
 
   const handleRemovePlayerFromModal = (player: string) => {
@@ -744,7 +753,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   ) => {
     const isFirst = teamKey === "team1";
     const inputId = isFirst ? "team1-name" : "team2-name";
-    const label = isFirst ? t("Team 1") : t("Team 2");
+    const label = isFirst ? t("Batting first") : t("Bowling first");
     return (
       <Box
         sx={{
@@ -802,7 +811,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           aria-label={isFirst ? "Team 1 Name" : "Team 2 Name"}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          autoFocus={isFirst}
           fullWidth
           size="small"
           placeholder={isFirst ? t("INDIA A") : t("INDIA B")}
@@ -832,9 +840,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
 
   const lengthValue = matchLengthMode === "balls" ? balls : overs;
   const lengthMin = matchLengthMode === "balls" ? MIN_BALLS : 1;
-  const lengthMax = matchLengthMode === "balls" ? MAX_BALLS : 50;
+  const lengthMax = matchLengthMode === "balls" ? MAX_BALLS : MAX_OVERS;
   const lengthStep = matchLengthMode === "balls" ? BALLS_STEP : 1;
-  const lengthPresets = matchLengthMode === "balls" ? [30, 60, 90, 120] : [5, 6, 8, 10, 20];
   const setLengthValue = (value: number) => {
     if (matchLengthMode === "balls") setBalls(value);
     else setOvers(value);
@@ -929,7 +936,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           }}
         >
           {step === 0
-            ? t("A quick guide before your first match")
+            ? t("How it works")
             : t("Name the teams, pick the length, and you're ready to score.")}
         </Box>
         <IconButton
@@ -987,7 +994,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               <strong>{t("How to Set Up Your Cricket Match:")}</strong>
               <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1))" }}>
                 <li>{t("Enter unique team names for both sides.")}</li>
-                <li>{t("Choose the match length — by overs (1-50) or by a fixed number of balls.")}</li>
+                <li>{t("Choose the match length — by overs (1-100) or by a fixed number of balls.")}</li>
                 <li>{t("Optionally, use the toss feature to decide who bats or bowls first.")}</li>
                 <li>{t('Click "Start Match" to begin scoring live.')}</li>
               </ul>
@@ -1013,7 +1020,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               disableElevation
               sx={{ width: "100%", height: 48, fontWeight: 900, textTransform: "none", borderRadius: 2.5, fontSize: "calc(15px * var(--app-font-scale, 1))", background: BOARD.green, color: BOARD.chalk, mt: 1, "&:hover": { background: BOARD.greenDeep } }}
             >
-              {t("Next")}
+              {t("Back to the match")}
             </Button>
           </MuiBox>
         ) : (
@@ -1029,27 +1036,32 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 }}
               >
                 {renderTeamCard("team1", team1, setTeam1, team1Players)}
-                <Box
-                  aria-hidden
+                <Button
+                  data-ga-click="swap_batting_first"
+                  onClick={swapTeams}
+                  aria-label={t("Swap who bats first")}
+                  startIcon={<SwapVertRounded sx={{ transform: { sm: "rotate(90deg)" } }} />}
                   sx={{
                     alignSelf: "center",
                     justifySelf: "center",
-                    width: 34,
-                    height: 34,
-                    borderRadius: "50%",
-                    display: "grid",
-                    placeItems: "center",
+                    minWidth: 0,
+                    minHeight: 40,
+                    px: 1.75,
+                    borderRadius: 999,
+                    textTransform: "none",
                     fontWeight: 900,
-                    fontSize: "calc(12px * var(--app-font-scale, 1))",
+                    fontSize: "calc(13px * var(--app-font-scale, 1))",
                     color: BOARD.green,
                     background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
                     boxShadow: "0 2px 6px rgba(15,46,37,0.18)",
                     my: { xs: -1.75, sm: 0 },
                     zIndex: 1,
+                    "& .MuiButton-startIcon": { mr: 0.4, ml: 0 },
+                    "&:hover": { background: BOARD.gold },
                   }}
                 >
-                  {t("vs")}
-                </Box>
+                  {t("Swap")}
+                </Button>
                 {renderTeamCard("team2", team2, setTeam2, team2Players)}
               </Box>
             </Box>
@@ -1172,36 +1184,16 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                     <Add />
                   </IconButton>
                 </Box>
-                <Box
-                  sx={{
-                    mt: 1.25,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "center",
-                    gap: 0.75,
-                  }}
-                >
-                  {lengthPresets.map((preset) => {
-                    const selected = Number(lengthValue) === preset;
-                    return (
-                      <Chip
-                        key={`${matchLengthMode}-${preset}`}
-                        data-ga-click={`match_length_preset_${matchLengthMode}_${preset}`}
-                        label={preset}
-                        onClick={() => setLengthValue(preset)}
-                        sx={{
-                          minWidth: 44,
-                          fontWeight: 800,
-                          fontSize: "calc(13px * var(--app-font-scale, 1))",
-                          color: selected ? BOARD.chalk : BOARD.green,
-                          background: selected ? BOARD.green : SETUP.field,
-                          "&:hover": {
-                            background: selected ? BOARD.green : SETUP.tintStrong,
-                          },
-                        }}
-                      />
-                    );
-                  })}
+                <Box sx={{ mt: 1.25 }}>
+                  <MatchFormatPicker
+                    hideOwn
+                    value={{ mode: matchLengthMode, overs, balls }}
+                    onChange={(next) => {
+                      setMatchLengthMode(next.mode);
+                      setOvers(next.overs);
+                      setBalls(next.balls);
+                    }}
+                  />
                 </Box>
                 {matchLengthMode === "balls" && (
                   <Box
@@ -1401,6 +1393,13 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 />
               </Box>
             )}
+            <Button
+              data-ga-click="match_setup_how_it_works"
+              onClick={() => setStep(0)}
+              sx={{ alignSelf: "center", minHeight: 44, my: -1, textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
+            >
+              {t("New here? See how it works")}
+            </Button>
             {error && (
               <Box
                 role="alert"
@@ -1752,7 +1751,15 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 if (playerModalError) setPlayerModalError("");
               }}
               placeholder={t("Player name")}
-              inputProps={{ "aria-label": t("Player name"), maxLength: 30 }}
+              // Long enough for several names with commas; each is cut to 30.
+              inputProps={{ "aria-label": t("Player name"), maxLength: 400 }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text");
+                // A one-line field would glue the lines of a pasted list together.
+                if (!/[\n\r]/.test(text.trim())) return;
+                e.preventDefault();
+                addNames(text);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -1782,6 +1789,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             >
               {t("Add")}
             </Button>
+          </Box>
+          <Box sx={{ mt: 0.75, color: SETUP.muted, fontWeight: 600, fontSize: "calc(12.5px * var(--app-font-scale, 1))" }}>
+            {t("Many at once: put commas between names, or paste a list.")}
           </Box>
           {playerModalError && (
             <Box

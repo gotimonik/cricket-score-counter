@@ -1,3 +1,4 @@
+import { formatText } from "../../utils/matchFormats";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Button, Paper, Snackbar, Stack, Typography } from "@mui/material";
@@ -120,7 +121,7 @@ const TournamentShareCard: React.FC<{
         makeImage={() =>
           tournamentStoryCard({
             name: tournament.name,
-            subtitle: [tournament.location, `${tournament.oversPerMatch} overs`].filter(Boolean).join(" · "),
+            subtitle: [tournament.location, formatText(tournament)].filter(Boolean).join(" · "),
             status: statusLabel,
             rows: [],
             url,

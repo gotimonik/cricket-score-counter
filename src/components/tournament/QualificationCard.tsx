@@ -27,7 +27,8 @@ interface Props {
   left: Pairing[];
   size: KnockoutSize;
   groups: TournamentGroup[];
-  oversPerMatch: number;
+  /** Legal balls in a full innings. */
+  matchBalls: number;
 }
 
 const CHANCE: Record<TeamChance, { label: string; color: string; background: string }> = {
@@ -123,7 +124,7 @@ const RateHelper: React.FC<{ me: QualificationRow; rows: QualificationRow[]; opp
 };
 
 /** "Who can still go through?": every team's chance, and what one team needs. */
-const QualificationCard: React.FC<Props> = ({ rows, left, size, groups, oversPerMatch }) => {
+const QualificationCard: React.FC<Props> = ({ rows, left, size, groups, matchBalls }) => {
   const [open, setOpen] = React.useState(false);
   const [picked, setPicked] = React.useState("");
   const inTables = React.useMemo(() => (groups.length ? rows.filter((r) => groups.some((g) => g.teamIds.includes(r.teamId))) : rows), [rows, groups]);
@@ -209,7 +210,7 @@ const QualificationCard: React.FC<Props> = ({ rows, left, size, groups, oversPer
                   </Box>
                 )}
                 {chances.get(teamId) === "open" && opponents.length > 0 && rivals.length > 0 && (
-                  <RateHelper key={teamId} me={me} rows={rows} opponents={opponents} rivals={rivals} balls={oversPerMatch * 6} />
+                  <RateHelper key={teamId} me={me} rows={rows} opponents={opponents} rivals={rivals} balls={matchBalls} />
                 )}
               </Box>
             )}

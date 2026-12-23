@@ -16,25 +16,7 @@ import AuthService from "../../services/AuthService";
 import PlayerAccountService, { type PublicPlayer } from "../../services/PlayerAccountService";
 import type { PickedPlayer } from "./PlayerPicker";
 import { primaryButtonSx } from "./buttonStyles";
-
-/** Splits pasted text into clean, de-duplicated names (one per line or comma separated). */
-export const parsePlayerNames = (text: string): string[] => {
-  const seen = new Set<string>();
-  return text
-    .split(/[\n,;]+/)
-    .map((line) =>
-      line
-        .replace(/^\s*(\d+[.)-]?|[-*•])\s*/, "") // "1. Name", "- Name", "• Name"
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .filter((name) => {
-      const key = name.toLowerCase();
-      if (!name || name.length > 60 || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-};
+import { parsePlayerNames } from "../../utils/playerNames";
 
 /**
  * Fast ways to fill a squad: paste a whole list of names at once, or tap
@@ -58,7 +40,7 @@ const QuickAddPlayers: React.FC<{
   const usedIds = new Set(existing.map((p) => p.playerId).filter(Boolean));
   const usedNames = new Set(existing.map((p) => p.name.trim().toLowerCase()).filter(Boolean));
   const suggestions = recent.filter((p) => !usedIds.has(p.id) && !usedNames.has(p.name.toLowerCase())).slice(0, 14);
-  const parsed = parsePlayerNames(text).filter((n) => !usedNames.has(n.toLowerCase()));
+  const parsed = parsePlayerNames(text, 60).filter((n) => !usedNames.has(n.toLowerCase()));
 
   return (
     <Box
@@ -93,7 +75,6 @@ const QuickAddPlayers: React.FC<{
             {suggestions.map((p) => (
               <Chip
                 key={p.id}
-                size="small"
                 label={p.name}
                 icon={p.registered ? <VerifiedRounded sx={{ fontSize: 15, color: "#0b7f61 !important" }} /> : undefined}
                 onClick={() => onAdd([{ name: p.name, playerId: p.id, username: p.username }])}

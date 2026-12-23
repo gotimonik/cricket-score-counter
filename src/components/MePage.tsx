@@ -19,12 +19,14 @@ import {
   Typography,
 } from "@mui/material";
 import {
-  EditRounded,
-  IosShareRounded,
-  InsightsRounded,
-  SearchRounded,
   ChevronRightRounded,
+  EditRounded,
   EmojiEventsRounded,
+  HistoryRounded,
+  InsightsRounded,
+  IosShareRounded,
+  MarkEmailUnreadRounded,
+  SearchRounded,
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import { CardSkeleton, HeroSkeleton, ListSkeleton, SkeletonGroup } from "./ui/Skeletons";
@@ -593,14 +595,17 @@ const MePage: React.FC = () => {
                 value={tab}
                 onChange={(_, v: TabKey) => setTab(v)}
                 fill
+                app
+                sticky
                 size="sm"
                 aria-label="Your squads, records and requests"
               >
-                <Tab disableRipple value="tournaments" label="Tournaments" />
-                <Tab disableRipple value="records" label="Past records" />
+                <Tab disableRipple value="tournaments" label="Tournaments" icon={<EmojiEventsRounded />} />
+                <Tab disableRipple value="records" label="Past records" icon={<HistoryRounded />} />
                 <Tab
                   disableRipple
                   value="requests"
+                  icon={<MarkEmailUnreadRounded />}
                   label={
                     <Badge color="error" badgeContent={pendingIncoming} sx={{ "& .MuiBadge-badge": { right: -12 } }}>
                       Requests

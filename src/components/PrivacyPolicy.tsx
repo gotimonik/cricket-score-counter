@@ -127,6 +127,14 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+              {t("Location and Maps")}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "When you choose a ground on the map you can tap \"My location\". Only then, and only if you allow it, the app asks your device where you are, to move the map there. We do not receive or store that position. If you save a place, we store the spot under the pin with the tournament or post, and anyone who can see it can see that place. If you search for a place, our server passes the words you typed and roughly which part of the world the map shows to a place search (Photon), without your name or IP address. The map comes from OpenFreeMap, which receives your IP address and the area of the map you look at. Your device remembers the last place you chose, to open the map there next time.",
+              )}
+            </Typography>
+            <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Shared Match Links")}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>

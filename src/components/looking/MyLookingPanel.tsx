@@ -8,8 +8,10 @@ import { agoText, STATE_TEXT } from "./labels";
 import type { About } from "./LookingDialogs";
 import { PersonLine, PhoneLink, PostBody, quietButtonSx, ReportMenu } from "./PostCard";
 
-const heading = { mb: 1.25, fontWeight: 800, fontSize: 17, color: `${INK} !important` } as const;
+const heading = { mb: 1.25, fontWeight: 900, fontStyle: "italic", fontSize: 21, color: "#fff !important" } as const;
 const note = { fontWeight: 500, fontSize: 14.5, lineHeight: 1.5, color: `${SOFT} !important` } as const;
+/** On the page itself, not in a card. */
+const onGround = { fontWeight: 500, fontSize: 15, color: "rgba(255,255,255,0.88) !important" } as const;
 const messageSx = { mt: 0.75, fontWeight: 500, fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere", color: `${INK} !important` } as const;
 
 /** My posts with the replies to them, my replies to others, and the people I blocked. */
@@ -35,7 +37,7 @@ const MyLookingPanel: React.FC<{ data: MyLooking; onChanged: (message: string) =
       {problem && <Alert severity="error">{problem}</Alert>}
       <Box component="section" aria-label={t("My posts")}>
         <Typography component="h2" sx={heading}>{t("My posts")}</Typography>
-        {data.posts.length === 0 && <Typography sx={note}>{t("You haven't posted anything yet.")}</Typography>}
+        {data.posts.length === 0 && <Typography sx={onGround}>{t("You haven't posted anything yet.")}</Typography>}
         <Stack spacing={1.5}>
           {data.posts.map((post) => (
             <Box key={post.id} component="article" sx={{ ...softCardSx, p: 2 }}>
@@ -74,7 +76,7 @@ const MyLookingPanel: React.FC<{ data: MyLooking; onChanged: (message: string) =
 
       <Box component="section" aria-label={t("My replies")}>
         <Typography component="h2" sx={heading}>{t("My replies")}</Typography>
-        {data.sent.length === 0 && <Typography sx={note}>{t("You haven't replied to anyone yet.")}</Typography>}
+        {data.sent.length === 0 && <Typography sx={onGround}>{t("You haven't replied to anyone yet.")}</Typography>}
         <Stack spacing={1.5}>
           {data.sent.map(({ post, message, createdAt }) => (
             <Box key={post.id} component="article" sx={{ ...softCardSx, p: 2 }}>

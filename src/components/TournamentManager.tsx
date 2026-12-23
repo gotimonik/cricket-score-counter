@@ -4,7 +4,6 @@ import useSWRInfinite from "swr/infinite";
 import {
   AddRounded,
   EmojiEventsRounded,
-  GroupsRounded,
   LoginRounded,
   SaveRounded,
   SearchRounded,
@@ -30,7 +29,6 @@ import AppBar from "./AppBar";
 import {
   PavilionHero,
   PavilionListRow,
-  PavilionSectionTitle,
   GlassChip,
   StatusPill,
   goldButtonSx,
@@ -38,13 +36,19 @@ import {
   pavilionPageSx,
   pavilionSectionSx,
 } from "./ui/Pavilion";
+import MatchFormatPicker from "./match/MatchFormatPicker";
+import { formatText, lengthProblem } from "../utils/matchFormats";
+import ListHeader, { flatSx } from "./ui/ListHeader";
 import { ListSkeleton } from "./ui/Skeletons";
 import { BOARD } from "../utils/brand";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
+import PlaceField from "./location/PlaceField";
 import LogoUploadField from "./tournament/LogoUploadField";
 import VisibilityPicker, { TOURNAMENT_VISIBILITY_OPTIONS } from "./privacy/VisibilityPicker";
 import AuthService from "../services/AuthService";
+import TeamLibraryService from "../services/TeamLibraryService";
+import { joinTournament } from "./team/joinTournament";
 import TournamentService, {
   type PaginationMeta,
 } from "../services/TournamentService";
@@ -59,7 +63,8 @@ import type {
 } from "../types/tournament";
 import { useAdMob } from "../hooks/useAdMob";
 
-const today = new Date().toISOString().slice(0, 10);
+// The phone's own day: toISOString() is still yesterday in the early morning in India.
+const today = new Date().toLocaleDateString("en-CA");
 
 const defaultTournamentForm: TournamentInput = {
   name: "",
@@ -106,6 +111,7 @@ const normalizeTournamentInput = (form: TournamentInput): TournamentInput => ({
   name: form.name.trim(),
   organizerName: form.organizerName.trim(),
   location: form.location.trim(),
+  mapUrl: form.mapUrl?.trim() || undefined,
   logoUrl: form.logoUrl?.trim(),
   customBallType: form.ballType === "custom" ? form.customBallType?.trim() : "",
   oversPerMatch: Math.max(1, Number(form.oversPerMatch) || 1),
@@ -150,6 +156,8 @@ const TournamentManager: React.FC = () => {
   const [createStep, setCreateStep] = React.useState(0);
   const [savingTournament, setSavingTournament] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [formError, setFormError] = React.useState("");
+  const [showMore, setShowMore] = React.useState(false);
   const [success, setSuccess] = React.useState("");
   const interstitialShown = useRef(false);
 
@@ -254,15 +262,17 @@ const TournamentManager: React.FC = () => {
   }, [location.state]);
 
   React.useEffect(() => {
-    if (!loading && isLoggedIn && tournaments.length === 0) {
-      setShowTournamentForm(true);
+    if (!loading && isLoggedIn && tournamentPages && !isFiltering && tournaments.length === 0 && !showTournamentForm) {
+      openCreateForm();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, loading, tournaments.length]);
 
   const updateTournamentField = <K extends keyof TournamentInput>(
     field: K,
     value: TournamentInput[K],
   ) => {
+    setFormError("");
     setTournamentForm((current) => ({ ...current, [field]: value }));
   };
 
@@ -271,18 +281,14 @@ const TournamentManager: React.FC = () => {
     const f = tournamentForm;
     if (step === 0) {
       if (!f.name.trim()) return "Give your tournament a name.";
+      if (!f.location.trim()) return "Add the ground or city.";
       if (!f.organizerName.trim()) return "Add the organizer's name.";
-      if (!f.location.trim()) return "Add where it's being played.";
       if (f.startDate < today) return "Start date should be today or later.";
       if (f.endDate < f.startDate) return "End date should be on or after the start date.";
     }
     if (step === 1) {
       if (f.ballType === "custom" && !f.customBallType?.trim()) return "Name the custom ball type.";
-      if ((f.matchLengthMode ?? "overs") === "balls") {
-        if (!f.ballsPerMatch || f.ballsPerMatch < 5 || f.ballsPerMatch > 300) return "Balls per match must be between 5 and 300.";
-      } else if (!f.oversPerMatch || f.oversPerMatch < 1 || f.oversPerMatch > 50) {
-        return "Overs per match must be between 1 and 50.";
-      }
+      return lengthProblem({ mode: f.matchLengthMode ?? "overs", overs: f.oversPerMatch, balls: f.ballsPerMatch ?? 0 });
     }
     return "";
   };
@@ -291,22 +297,56 @@ const TournamentManager: React.FC = () => {
     for (let step = 0; step < target; step += 1) {
       const problem = validateCreateStep(step);
       if (problem) {
-        setError(problem);
+        setFormError(problem);
         setCreateStep(step);
         return;
       }
     }
-    setError("");
+    setFormError("");
     setCreateStep(target);
   };
 
+  /** Most people run the same kind of tournament at the same ground again. */
+  const rulesOfLast = (): Partial<TournamentInput> => {
+    const last = tournaments.find((tournament) => tournament.myRole !== "scorer");
+    if (!last) return {};
+    return {
+      location: last.location ?? "",
+      mapUrl: last.mapUrl ?? "",
+      ballType: last.ballType,
+      customBallType: last.customBallType ?? "",
+      oversPerMatch: last.oversPerMatch || defaultTournamentForm.oversPerMatch,
+      matchLengthMode: last.matchLengthMode ?? "overs",
+      ballsPerMatch: last.ballsPerMatch || defaultTournamentForm.ballsPerMatch,
+    };
+  };
+  // Opened from Home or My Teams, the form is there before the list is loaded:
+  // fill it in then, unless something was typed already.
+  const hasTournaments = tournaments.length > 0;
+  useEffect(() => {
+    if (!hasTournaments || !showTournamentForm || createStep > 0) return;
+    setTournamentForm((current) => (current.location ? current : { ...current, ...rulesOfLast() }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasTournaments]);
+
   const openCreateForm = () => {
     const userName = (AuthService.getUser() as { name?: string } | null)?.name ?? "";
-    setTournamentForm({ ...defaultTournamentForm, organizerName: userName, squadMode: "with_players" });
+    setTournamentForm({
+      ...defaultTournamentForm,
+      ...rulesOfLast(),
+      organizerName: userName,
+      squadMode: "with_players",
+    });
+    setShowMore(!userName);
     setCreateStep(0);
-    setError("");
+    setFormError("");
     setShowTournamentForm(true);
   };
+
+  // Each step starts at its top, not where the last one was left.
+  useEffect(() => {
+    if (showTournamentForm) window.scrollTo({ top: 0, behavior: "auto" });
+  }, [createStep, showTournamentForm]);
 
   // "Create tournament" on Home links here with ?create=1: open the form
   // straight away (once we know the user is logged in), then drop the flag
@@ -330,29 +370,32 @@ const TournamentManager: React.FC = () => {
       return;
     }
     const payload = normalizeTournamentInput(tournamentForm);
-    if (!payload.name || !payload.organizerName || !payload.location) {
-      setError("Please add tournament name, organizer name, and location.");
-      return;
-    }
-    if (payload.startDate < today) {
-      setError("Start date should be today or a future date.");
-      return;
-    }
-    if (payload.endDate < payload.startDate) {
-      setError("End date should be after the start date.");
+    const problemStep = [0, 1].find((step) => validateCreateStep(step));
+    if (problemStep !== undefined) {
+      goToCreateStep(2);
       return;
     }
 
     setSavingTournament(true);
-    setError("");
+    setFormError("");
     setSuccess("");
     try {
       const saved = await TournamentService.createTournament(payload);
       setTournamentForm(defaultTournamentForm);
       setShowTournamentForm(false);
-      navigate(`/tournaments/${saved.id}`);
+      // "New tournament with this team" on My Teams: put the team in straight away.
+      const teamId = (location.state as { focusSavedTeamId?: string } | null)?.focusSavedTeamId;
+      if (teamId) {
+        try {
+          const team = (await TeamLibraryService.getTeams()).find((x) => x.id === teamId);
+          if (team) await joinTournament(team, saved);
+        } catch {
+          // The tournament is there; the team can be added on its page.
+        }
+      }
+      navigate(`/tournaments/${saved.id}${teamId ? "?tab=teams" : ""}`);
     } catch (err) {
-      setError(
+      setFormError(
         err instanceof Error ? err.message : "Unable to save tournament.",
       );
     } finally {
@@ -365,22 +408,6 @@ const TournamentManager: React.FC = () => {
       state: { next_redirect: `${location.pathname}${location.search}` },
     });
   };
-
-  const totalPlayersAcrossTournaments = React.useMemo(() => {
-    // Dedupe by player identity (the same saved player-team, and therefore
-    // the same players, is often reused across multiple tournaments) so a
-    // shared player is only counted once rather than once per tournament.
-    const uniquePlayerIds = new Set<string>();
-    tournaments.forEach((tournament) => {
-      (tournament.teams ?? []).forEach((team) => {
-        (team.players ?? []).forEach((player) => {
-          uniquePlayerIds.add(player.playerId || player.id);
-        });
-      });
-    });
-    return uniquePlayerIds.size;
-  }, [tournaments]);
-  const heroPlayersCount = totalPlayersAcrossTournaments;
 
   return (
     <>
@@ -409,39 +436,37 @@ const TournamentManager: React.FC = () => {
               color: BOARD.green,
             }}
           >
-            Tournament Manager
+            {showTournamentForm ? "New tournament" : "Tournaments"}
           </PageTitleWithBack>
 
+          {!isLoggedIn && !showTournamentForm && (
           <PavilionHero
             sx={{ mb: 2 }}
             eyebrow="League · Knockout"
-            title="Launch a local cricket tournament"
-            subtitle="Add the tournament details first, then register teams and keep a clean player list for each captain."
+            title="Run your own tournament"
+            subtitle="Name it, pick the overs, add the teams. It takes about a minute."
             watermark={<EmojiEventsRounded />}
             chips={
               <>
                 <GlassChip icon={<EmojiEventsRounded />}>League</GlassChip>
                 <GlassChip icon={<SportsCricketRounded />}>Knockout</GlassChip>
-                <GlassChip icon={<GroupsRounded />}>{heroPlayersCount} players</GlassChip>
               </>
             }
-            stats={
-              isLoggedIn && tournaments.length > 0
-                ? [
-                    { label: "Tournaments", value: tournamentsTotal },
-                    { label: "Live", value: tournaments.filter((x) => x.status === "active").length },
-                    { label: "Players", value: heroPlayersCount },
-                  ]
-                : undefined
-            }
-            actions={
-              isLoggedIn && !showTournamentForm ? (
-                <Button variant="contained" startIcon={<AddRounded />} onClick={openCreateForm} sx={goldButtonSx}>
-                  Create tournament
-                </Button>
-              ) : undefined
-            }
           />
+          )}
+
+          {isLoggedIn && !showTournamentForm && (
+            <ListHeader
+              summary={
+                loading
+                  ? "Your tournaments"
+                  : `${tournamentsTotal} ${tournamentsTotal === 1 ? "tournament" : "tournaments"}`
+              }
+              action="New tournament"
+              onAction={openCreateForm}
+              gaClick="create_tournament"
+            />
+          )}
 
           {!isLoggedIn && (
             <Alert
@@ -466,7 +491,7 @@ const TournamentManager: React.FC = () => {
             <Paper elevation={0} sx={sectionSx}>
               <Typography
                 variant="h6"
-                sx={{ fontWeight: 900, color: "#0c3558", mb: 0.5 }}
+                sx={{ fontWeight: 900, color: BOARD.green, mb: 0.5 }}
               >
                 Login to manage tournaments
               </Typography>
@@ -528,37 +553,26 @@ const TournamentManager: React.FC = () => {
                     onSubmit={handleSaveTournament}
                     sx={sectionSx}
                   >
-                    <Stack
-                      direction={{ xs: "column", sm: "row" }}
-                      alignItems={{ xs: "flex-start", sm: "center" }}
-                      justifyContent="space-between"
-                      spacing={1}
-                      sx={{ mb: 2 }}
-                    >
-                      <Stack direction="row" alignItems="center" spacing={1}>
-                        <EmojiEventsRounded sx={{ color: "#0b7f61" }} />
-                        <Typography
-                          variant="h6"
-                          sx={{ fontWeight: 900, color: "#0c3558" }}
-                        >
-                          Create tournament
-                        </Typography>
-                      </Stack>
+                    <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 1.5 }}>
+                      <Typography component="h2" sx={{ fontWeight: 900, color: BOARD.green, fontSize: "calc(19px * var(--app-font-scale, 1))", lineHeight: 1.25 }}>
+                        {["Name, place and dates", "How will you play?", "Teams"][createStep]}
+                      </Typography>
                       <Button
                         type="button"
                         onClick={() => {
                           setTournamentForm(defaultTournamentForm);
+                          setFormError("");
                           setShowTournamentForm(false);
                         }}
-                        sx={softButtonSx}
+                        sx={{ ...softButtonSx, flexShrink: 0 }}
                       >
-                        Close
+                        Cancel
                       </Button>
                     </Stack>
 
                     {/* Step indicator */}
                     <Stack direction="row" spacing={1} sx={{ mb: 2.25 }}>
-                      {["Basics", "Match rules", "Teams"].map((label, index) => (
+                      {["Basics", "Rules", "Teams"].map((label, index) => (
                         <Box
                           key={label}
                           component="button"
@@ -566,8 +580,8 @@ const TournamentManager: React.FC = () => {
                           onClick={() => (index < createStep ? setCreateStep(index) : goToCreateStep(index))}
                           sx={{ all: "unset", cursor: "pointer", flex: 1 }}
                         >
-                          <Box sx={{ height: 5, borderRadius: 99, background: index <= createStep ? "linear-gradient(90deg, #43cea2 0%, #185a9d 100%)" : "#e3e9ef" }} />
-                          <Typography sx={{ mt: 0.6, fontSize: 12.5, fontWeight: 900, color: index <= createStep ? "#0c3558" : "#8a96a3" }}>
+                          <Box sx={{ height: 5, borderRadius: 99, background: index <= createStep ? "linear-gradient(90deg, #1f5443 0%, #0F2E25 100%)" : "#e3e9ef" }} />
+                          <Typography sx={{ mt: 0.6, fontSize: 12.5, fontWeight: 900, color: index <= createStep ? BOARD.green : "#8a96a3" }}>
                             {index + 1}. {label}
                           </Typography>
                         </Box>
@@ -575,27 +589,25 @@ const TournamentManager: React.FC = () => {
                     </Stack>
 
                     {createStep === 0 && (
-                      <Box sx={gridSx}>
+                      <Box sx={{ ...gridSx, gridTemplateColumns: "repeat(auto-fit, minmax(min(145px, 100%), 1fr))" }}>
                         <TextField
                           label="Tournament name"
                           placeholder="e.g. Monsoon Premier League"
                           value={tournamentForm.name}
                           onChange={(event) => updateTournamentField("name", event.target.value)}
-                          autoFocus
-                          sx={{ ...fieldSx, gridColumn: { sm: "1 / -1" } }}
+                          sx={{ ...fieldSx, gridColumn: "1 / -1" }}
                         />
-                        <TextField
-                          label="Organizer"
-                          value={tournamentForm.organizerName}
-                          onChange={(event) => updateTournamentField("organizerName", event.target.value)}
-                          sx={fieldSx}
-                        />
-                        <TextField
+                        <PlaceField
+                          suggest
                           label="Ground / city"
                           placeholder="e.g. Shivaji Park, Mumbai"
-                          value={tournamentForm.location}
-                          onChange={(event) => updateTournamentField("location", event.target.value)}
-                          sx={fieldSx}
+                          value={{ name: tournamentForm.location, mapUrl: tournamentForm.mapUrl ?? "" }}
+                          onChange={({ name, mapUrl }) => {
+                            setFormError("");
+                            setTournamentForm((current) => ({ ...current, location: name, mapUrl }));
+                          }}
+                          sx={{ gridColumn: "1 / -1", minWidth: 0 }}
+                          inputSx={fieldSx}
                         />
                         <TextField
                           label="Starts"
@@ -622,7 +634,15 @@ const TournamentManager: React.FC = () => {
                           inputProps={{ min: tournamentForm.startDate || today }}
                           sx={fieldSx}
                         />
-                        <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
+                        {showMore ? (
+                          <>
+                        <TextField
+                          label="Organizer"
+                          value={tournamentForm.organizerName}
+                          onChange={(event) => updateTournamentField("organizerName", event.target.value)}
+                          sx={{ ...fieldSx, gridColumn: "1 / -1" }}
+                        />
+                        <Box sx={{ gridColumn: "1 / -1" }}>
                           <LogoUploadField
                             label="Logo (optional)"
                             name={tournamentForm.name}
@@ -636,13 +656,24 @@ const TournamentManager: React.FC = () => {
                             }
                           />
                         </Box>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            startIcon={<AddRounded />}
+                            onClick={() => setShowMore(true)}
+                            sx={{ gridColumn: "1 / -1", justifySelf: "start", minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+                          >
+                            Add a logo or change the organizer
+                          </Button>
+                        )}
                       </Box>
                     )}
 
                     {createStep === 1 && (
                       <Stack spacing={2.25}>
                         <Box>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>Ball</Typography>
+                          <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>Ball</Typography>
                           <ToggleButtonGroup
                             value={tournamentForm.ballType}
                             exclusive
@@ -665,60 +696,20 @@ const TournamentManager: React.FC = () => {
                           )}
                         </Box>
                         <Box>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>Match length</Typography>
-                          <ToggleButtonGroup
-                            value={tournamentForm.matchLengthMode ?? "overs"}
-                            exclusive
-                            size="small"
-                            onChange={(_event, value) => value && updateTournamentField("matchLengthMode", value)}
-                            sx={{ mb: 1 }}
-                          >
-                            <ToggleButton value="overs" sx={{ px: 2, fontWeight: 800, textTransform: "none" }}>By overs</ToggleButton>
-                            <ToggleButton value="balls" sx={{ px: 2, fontWeight: 800, textTransform: "none" }}>By balls</ToggleButton>
-                          </ToggleButtonGroup>
-                          {(tournamentForm.matchLengthMode ?? "overs") === "balls" ? (
-                            <TextField
-                              label="Balls per innings"
-                              type="number"
-                              size="small"
-                              value={tournamentForm.ballsPerMatch}
-                              onChange={(event) => updateTournamentField("ballsPerMatch", Number(event.target.value))}
-                              helperText="Uses 5-ball overs, in steps of 5 (e.g. 30, 50, 100)"
-                              inputProps={{ min: 5, max: 300, step: 5 }}
-                              sx={{ ...fieldSx, display: "block", maxWidth: 280 }}
-                            />
-                          ) : (
-                            <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-                              {[5, 6, 8, 10, 12, 20].map((overs) => (
-                                <Chip
-                                  key={overs}
-                                  label={`${overs} overs`}
-                                  onClick={() => updateTournamentField("oversPerMatch", overs)}
-                                  sx={{
-                                    fontWeight: 800,
-                                    ...(tournamentForm.oversPerMatch === overs
-                                      ? { color: "#fff", background: "linear-gradient(90deg, #43cea2 0%, #185a9d 100%)" }
-                                      : {}),
-                                  }}
-                                />
-                              ))}
-                              <TextField
-                                label="Other"
-                                type="number"
-                                size="small"
-                                value={tournamentForm.oversPerMatch}
-                                onChange={(event) => updateTournamentField("oversPerMatch", Number(event.target.value))}
-                                inputProps={{ min: 1, max: 50 }}
-                                sx={{ ...fieldSx, width: 96 }}
-                              />
-                            </Stack>
-                          )}
+                          <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>Match format</Typography>
+                          <MatchFormatPicker
+                            value={{ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 }}
+                            onChange={({ mode, overs, balls }) => {
+                              setFormError("");
+                              setTournamentForm((current) => ({ ...current, matchLengthMode: mode, oversPerMatch: overs, ballsPerMatch: balls }));
+                            }}
+                          />
                         </Box>
                         <Box>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>Format</Typography>
+                          <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>Type of tournament</Typography>
                           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 1 }}>
                             {([
-                              { value: "league", title: "League (round robin)", body: "Teams play each other for points. You can add groups, quarter-finals, semi-finals and a final later, under Matches." },
+                              { value: "league", title: "League (round robin)", body: "Teams play each other for points. Add groups, semi-finals and a final later if you want." },
                               { value: "knockout", title: "Knockout", body: "Lose and you're out. Quickest way to a champion." },
                             ] as const).map((option) => {
                               const selected = tournamentForm.format === option.value;
@@ -734,11 +725,11 @@ const TournamentManager: React.FC = () => {
                                     p: 1.5,
                                     borderRadius: 2,
                                     border: "2px solid",
-                                    borderColor: selected ? "#185a9d" : "rgba(12,53,88,0.14)",
-                                    background: selected ? "rgba(67,206,162,0.1)" : "#fff",
+                                    borderColor: selected ? BOARD.green : "rgba(12,53,88,0.14)",
+                                    background: selected ? "rgba(217,180,90,0.14)" : "#fff",
                                   }}
                                 >
-                                  <Typography sx={{ fontWeight: 900, color: "#0c3558" }}>{option.title}</Typography>
+                                  <Typography sx={{ fontWeight: 900, color: BOARD.green }}>{option.title}</Typography>
                                   <Typography sx={{ fontSize: 13, color: "#526274", fontWeight: 600 }}>{option.body}</Typography>
                                 </Box>
                               );
@@ -751,7 +742,7 @@ const TournamentManager: React.FC = () => {
                     {createStep === 2 && (
                       <Stack spacing={2}>
                         <Box>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>How will teams be added?</Typography>
+                          <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>How will teams be added?</Typography>
                           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(3, minmax(0, 1fr))" }, gap: 1 }}>
                             {([
                               { value: "with_players", title: "Teams with players", badge: "Recommended", body: "Add squads (or pick saved teams). Unlocks player stats, leaders and records, and players get notified." },
@@ -779,12 +770,12 @@ const TournamentManager: React.FC = () => {
                                     p: 1.5,
                                     borderRadius: 2,
                                     border: "2px solid",
-                                    borderColor: selected ? "#185a9d" : "rgba(12,53,88,0.14)",
-                                    background: selected ? "rgba(67,206,162,0.1)" : "#fff",
+                                    borderColor: selected ? BOARD.green : "rgba(12,53,88,0.14)",
+                                    background: selected ? "rgba(217,180,90,0.14)" : "#fff",
                                   }}
                                 >
                                   <Stack direction="row" spacing={0.75} alignItems="center">
-                                    <Typography sx={{ fontWeight: 900, color: "#0c3558" }}>{option.title}</Typography>
+                                    <Typography sx={{ fontWeight: 900, color: BOARD.green }}>{option.title}</Typography>
                                     <Chip size="small" label={option.badge} sx={{ height: 20, fontSize: 11, fontWeight: 900, bgcolor: "rgba(11,127,97,0.12)", color: "#0b7f61" }} />
                                   </Stack>
                                   <Typography sx={{ fontSize: 13, color: "#526274", fontWeight: 600, mt: 0.25 }}>{option.body}</Typography>
@@ -794,7 +785,7 @@ const TournamentManager: React.FC = () => {
                           </Box>
                         </Box>
                         <Box>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.75 }}>Who can see it?</Typography>
+                          <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>Who can see it?</Typography>
                           <VisibilityPicker
                             value={tournamentForm.visibility ?? "public"}
                             options={TOURNAMENT_VISIBILITY_OPTIONS}
@@ -804,38 +795,38 @@ const TournamentManager: React.FC = () => {
                             You can change this any time from the tournament page.
                           </Typography>
                         </Box>
-                        <Box sx={{ p: 1.5, borderRadius: 2, background: "#f6f9fb", border: "1px solid #e6ecf1" }}>
-                          <Typography sx={{ fontWeight: 900, color: "#0c3558", mb: 0.5 }}>Summary</Typography>
+                        <Typography sx={{ fontWeight: 700, color: BOARD.green, fontSize: "calc(14px * var(--app-font-scale, 1))", overflowWrap: "anywhere" }}>
                           {[
-                            ["Tournament", tournamentForm.name || "—"],
-                            ["Organizer", tournamentForm.organizerName || "—"],
-                            ["Where", tournamentForm.location || "—"],
-                            ["When", tournamentForm.startDate === tournamentForm.endDate ? tournamentForm.startDate : `${tournamentForm.startDate} → ${tournamentForm.endDate}`],
-                            ["Ball", tournamentForm.ballType === "custom" ? tournamentForm.customBallType || "Other" : tournamentForm.ballType === "tennis" ? "Tennis" : "Leather"],
-                            ["Length", (tournamentForm.matchLengthMode ?? "overs") === "balls" ? `${tournamentForm.ballsPerMatch} balls` : `${tournamentForm.oversPerMatch} overs`],
-                            ["Format", tournamentForm.format === "knockout" ? "Knockout" : "League (round robin)"],
-                          ].map(([label, value]) => (
-                            <Stack key={label} direction="row" spacing={1} sx={{ fontSize: 13.5, py: 0.25 }}>
-                              <Box sx={{ width: 96, color: "#6b7785", fontWeight: 700, flex: "none" }}>{label}</Box>
-                              <Box sx={{ color: "#1f2933", fontWeight: 700 }}>{value}</Box>
-                            </Stack>
-                          ))}
-                          <Typography sx={{ fontSize: 12.5, color: "#526274", mt: 0.75 }}>
-                            Next you'll add teams. You can change these details later.
-                          </Typography>
-                        </Box>
+                            tournamentForm.name.trim(),
+                            tournamentForm.location.trim(),
+                            formatText(tournamentForm),
+                            tournamentForm.format === "knockout" ? "Knockout" : "League",
+                          ].join(" · ")}
+                          <Box component="span" sx={{ display: "block", mt: 0.25, color: "#526274", fontWeight: 600, fontSize: "calc(12.5px * var(--app-font-scale, 1))" }}>
+                            Next you add the teams. Everything can be changed later.
+                          </Box>
+                        </Typography>
                       </Stack>
                     )}
 
-                    <Stack direction="row" spacing={1} justifyContent="space-between" sx={{ flexWrap: "wrap", mt: 2.5 }} useFlexGap>
-                      <Button
-                        type="button"
-                        disabled={createStep === 0}
-                        onClick={() => setCreateStep((step) => Math.max(0, step - 1))}
-                        sx={softButtonSx}
-                      >
-                        Back
-                      </Button>
+                    {formError && (
+                      <Alert severity="error" sx={{ mt: 2, fontWeight: 700, borderRadius: 2 }}>
+                        {formError}
+                      </Alert>
+                    )}
+                    <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+                      {createStep > 0 && (
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setFormError("");
+                            setCreateStep((step) => Math.max(0, step - 1));
+                          }}
+                          sx={{ ...softButtonSx, minHeight: 48, flexShrink: 0 }}
+                        >
+                          Back
+                        </Button>
+                      )}
                       <Button
                         type="submit"
                         variant="contained"
@@ -847,7 +838,7 @@ const TournamentManager: React.FC = () => {
                           ) : undefined
                         }
                         disabled={savingTournament}
-                        sx={{ ...primaryButtonSx, px: 3 }}
+                        sx={{ ...primaryButtonSx, flex: 1, minHeight: 48 }}
                       >
                         {createStep === 2 ? "Create tournament" : "Next"}
                       </Button>
@@ -855,17 +846,11 @@ const TournamentManager: React.FC = () => {
                   </Paper>
                 )}
 
-                <Paper elevation={0} sx={sectionSx}>
+                {!showTournamentForm && (
+                <Paper elevation={0} sx={{ ...sectionSx, ...flatSx }}>
                   <Stack
-                    direction={{ xs: "column", sm: "row" }}
-                    alignItems={{ xs: "flex-start", sm: "center" }}
-                    justifyContent="space-between"
-                    spacing={1.2}
-                    sx={{ mb: 1.5, "& > :first-of-type .MuiStack-root": { mb: 0 } }}
+                    sx={{ mb: showSearchTools ? 1.5 : 0 }}
                   >
-                    <PavilionSectionTitle count={tournaments.length > 0 ? tournamentsTotal : undefined}>
-                      Tournaments
-                    </PavilionSectionTitle>
                     {showSearchTools && (
                       <TextField
                         placeholder="Search by name or place"
@@ -874,7 +859,7 @@ const TournamentManager: React.FC = () => {
                         onChange={(event) =>
                           setTournamentSearchQuery(event.target.value)
                         }
-                        sx={{ ...fieldSx, width: { xs: "100%", sm: 240 } }}
+                        sx={{ ...fieldSx, width: "100%", maxWidth: { sm: 420 } }}
                         InputProps={{
                           startAdornment: (
                             <InputAdornment position="start">
@@ -938,29 +923,22 @@ const TournamentManager: React.FC = () => {
                       >
                         <EmojiEventsRounded />
                       </Avatar>
-                      <Typography sx={{ color: "#0c3558", fontWeight: 900 }}>
+                      <Typography sx={{ color: BOARD.green, fontWeight: 900 }}>
                         No tournaments yet
                       </Typography>
                       <Typography sx={{ color: "#526274", fontWeight: 600 }}>
-                        Tap Create tournament above to start registering teams and
+                        Tap New tournament above to start registering teams and
                         scheduling matches.
                       </Typography>
                     </Stack>
                   ) : (
-                    <Stack spacing={1}>
+                    <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "minmax(0, 1fr)", md: filteredTournaments.length > 1 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)" } }}>
                       {filteredTournaments.map((tournament) => {
                         return (
                           <PavilionListRow
                             key={tournament.id}
                             onClick={() =>
-                              navigate(`/tournaments/${tournament.id}`, {
-                                state: location.state?.focusSavedTeamId
-                                  ? {
-                                      focusSavedTeamId:
-                                        location.state.focusSavedTeamId,
-                                    }
-                                  : undefined,
-                              })
+                              navigate(`/tournaments/${tournament.id}`)
                             }
                             accent={
                               tournament.status === "active"
@@ -1000,7 +978,7 @@ const TournamentManager: React.FC = () => {
                           />
                         );
                       })}
-                    </Stack>
+                    </Box>
                   )}
                   {hasMoreTournaments && (
                     <Button
@@ -1013,6 +991,7 @@ const TournamentManager: React.FC = () => {
                     </Button>
                   )}
                 </Paper>
+                )}
               </Stack>
             </Box>
           )}

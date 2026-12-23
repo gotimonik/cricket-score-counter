@@ -67,10 +67,11 @@ export const isPlayoffMatch = (m: { stage?: string }) =>
 export const playoffLabel = (slot?: string) =>
   !isPlayoffSlot(slot) ? "" : slot === "F" ? "Final" : `${slot.startsWith("SF") ? "Semi-final" : "Quarter-final"} ${slot.slice(2)}`;
 
-type OversSettings = { oversPerMatch: number; quarterFinalOvers?: number | null; semiFinalOvers?: number | null; finalOvers?: number | null };
+type OversSettings = { oversPerMatch: number; matchLengthMode?: "overs" | "balls"; quarterFinalOvers?: number | null; semiFinalOvers?: number | null; finalOvers?: number | null };
 /** Overs for a match: knockouts can be longer than league matches. */
 export const oversForSlot = (t: OversSettings, slot?: string): number => {
-  if (!isPlayoffSlot(slot)) return t.oversPerMatch;
+  // By balls every match has the same length.
+  if (!isPlayoffSlot(slot) || t.matchLengthMode === "balls") return t.oversPerMatch;
   const own = { quarter_final: t.quarterFinalOvers, semi_final: t.semiFinalOvers, final: t.finalOvers }[stageOfSlot(slot)];
   return own || t.oversPerMatch;
 };

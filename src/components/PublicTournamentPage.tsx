@@ -1,3 +1,4 @@
+import { ballsInMatch, formatText } from "../utils/matchFormats";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -20,10 +21,15 @@ import {
 } from "@mui/material";
 import {
   ChevronRightRounded,
-  EmojiEventsRounded,
   CloseRounded,
-  LockRounded,
+  EmojiEventsRounded,
+  GroupsRounded,
   InsightsRounded,
+  LockRounded,
+  QueryStatsRounded,
+  SportsCricketRounded,
+  StadiumRounded,
+  TableChartRounded,
 } from "@mui/icons-material";
 import SponsorStrip from "./tournament/SponsorStrip";
 import TournamentHero from "./tournament/TournamentHero";
@@ -63,8 +69,8 @@ import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
 import SlideTabs from "./ui/SlideTabs";
 
-type TabKey = "table" | "matches" | "stats" | "squads";
-const TABS: readonly TabKey[] = ["table", "matches", "stats", "squads"];
+type TabKey = "table" | "matches" | "stats" | "squads" | "info";
+const TABS: readonly TabKey[] = ["table", "matches", "stats", "squads", "info"];
 
 const ScorecardDialog: React.FC<{
   tournamentId: string;
@@ -512,28 +518,29 @@ const PublicTournamentPage: React.FC = () => {
                 </Paper>
               )}
 
-              <VenueMapCard location={t.location} mapUrl={t.mapUrl} />
-              {t.location && <GroundInsightsCard tournamentId={tournamentId} />}
-
               <SlideTabs
                 value={tab}
                 onChange={(_, v: TabKey) => setTab(v)}
                 fill
+                app
+                sticky
               >
-                <Tab value="table" label="Table" />
+                <Tab value="table" label="Table" icon={<TableChartRounded />} />
                 <Tab
                   value="matches"
+                  icon={<SportsCricketRounded />}
                   label={
                     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
                       Matches
-                      <Box component="span" sx={{ px: 0.6, borderRadius: 99, bgcolor: "#eef2f4", color: "#0F2E25", fontSize: 11, fontWeight: 900, lineHeight: "18px" }}>
+                      <Box component="span" sx={{ display: { xs: "none", sm: "inline" }, px: 0.6, borderRadius: 99, bgcolor: "#eef2f4", color: "#0F2E25", fontSize: 11, fontWeight: 900, lineHeight: "18px" }}>
                         {data.matches.length}
                       </Box>
                     </Box>
                   }
                 />
-                <Tab value="stats" label="Stats" />
-                <Tab value="squads" label="Squads" />
+                <Tab value="stats" label="Stats" icon={<QueryStatsRounded />} />
+                <Tab value="squads" label="Squads" icon={<GroupsRounded />} />
+                <Tab value="info" label="Ground" icon={<StadiumRounded />} />
               </SlideTabs>
 
               <Box {...swipe.handlers} key={tab} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
@@ -603,7 +610,7 @@ const PublicTournamentPage: React.FC = () => {
                       />
                     </Box>
                   )}
-                  <QualificationCard rows={qualificationRows} left={matchesLeft} size={knockoutTeams} groups={groups} oversPerMatch={t.oversPerMatch} />
+                  <QualificationCard rows={qualificationRows} left={matchesLeft} size={knockoutTeams} groups={groups} matchBalls={ballsInMatch(t)} />
                   {knockoutTeams > 0 && (
                     <Paper elevation={0} sx={{ ...sectionSx, background: SOFT_SECTION_BACKGROUND }}>
                       <Typography component="h2" sx={{ fontWeight: 800, color: ink, fontSize: 17 }}>Knockouts</Typography>
@@ -614,6 +621,13 @@ const PublicTournamentPage: React.FC = () => {
                       <KnockoutBracket plan={playoffPlan} />
                     </Paper>
                   )}
+                </Stack>
+              )}
+
+              {tab === "info" && (
+                <Stack spacing={{ xs: 1.5, sm: 2 }}>
+                  <VenueMapCard location={t.location} mapUrl={t.mapUrl} />
+                  {t.location && <GroundInsightsCard tournamentId={tournamentId} />}
                 </Stack>
               )}
 
@@ -875,7 +889,7 @@ const PublicTournamentPage: React.FC = () => {
           makeImage={() =>
             tournamentStoryCard({
                   name: t.name,
-                  subtitle: [t.location, `${t.oversPerMatch} overs`].filter(Boolean).join(" · "),
+                  subtitle: [t.location, formatText(t)].filter(Boolean).join(" · "),
                   status: t.status === "active" ? "Live" : t.status === "completed" ? "Completed" : "Upcoming",
                   ...(groups.length ? { tableTitle: "GROUP LEADERS" } : {}),
                   rows: groups.length

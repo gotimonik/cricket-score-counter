@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Tabs, useMediaQuery, type SxProps, type TabsProps, type Theme } from "@mui/material";
 import { ChevronLeftRounded, ChevronRightRounded } from "@mui/icons-material";
+import { showTabStart } from "../../utils/tabScroll";
 import { BOARD, goldGlow, LIVE_BOARD } from "../../utils/brand";
 
 /*
@@ -29,6 +30,12 @@ export interface SlideTabsProps extends Omit<TabsProps, "variant" | "scrollButto
   tone?: SlideTabsTone;
   size?: "sm" | "md";
   fill?: boolean;
+  /** Phones: every tab in view, its icon above its name, like an app's own tabs. Give each Tab an icon; wider screens hide it. */
+  app?: boolean;
+  /** Phones: a quiet row of choices without its own box, for a second row under the main tabs. */
+  plain?: boolean;
+  /** Phones: stays under the top bar while the page scrolls. */
+  sticky?: boolean;
   /** Layout styles for the outer box (margins, width). */
   sx?: SxProps<Theme>;
   /** Extra styles for the inner MUI Tabs, if a screen really needs them. */
@@ -83,6 +90,7 @@ const TONES: Record<
 /** Fade width inside an arrow, at an edge with more tabs. */
 const FADE = 40;
 const PAD = 4;
+const PHONE = "@media (max-width: 599.95px)";
 
 /**
  * Sizes per screen. Phones (under 600px) always get the compact row, even
@@ -107,16 +115,26 @@ const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function SlideTabs(
-  { tone = "pavilion", size = "md", fill = false, sx, tabsSx, children, value, ...rest },
+  { tone = "pavilion", size = "md", fill = false, app = false, plain = false, sticky = false, sx, tabsSx, children, value, ...rest },
   ref,
 ) {
   const c = TONES[tone];
   const phone = useMediaQuery("(max-width:599.95px)", { noSsr: true });
   const m = phone ? METRICS.phone : METRICS[size];
+  const appTabs = app && phone;
+  // Light, so five or six of them side by side stay calm to look at.
+  const light = appTabs && tone === "pavilion";
+  const quiet = plain && phone;
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const [edges, setEdges] = React.useState({ left: false, right: false });
 
   const scroller = () => rootRef.current?.querySelector<HTMLElement>(".MuiTabs-scroller") ?? null;
+
+  const shownValue = React.useRef(value);
+  React.useEffect(() => {
+    if (sticky && shownValue.current !== value) showTabStart(rootRef.current);
+    shownValue.current = value;
+  }, [value, sticky]);
 
   // Which sides have more tabs to scroll to.
   React.useEffect(() => {
@@ -205,7 +223,7 @@ const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function Slid
   );
 
   return (
-    <Box ref={mergeRefs(rootRef, ref)} sx={[{ position: "relative", minWidth: 0, maxWidth: "100%" }, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Box ref={mergeRefs(rootRef, ref)} sx={[{ position: "relative", minWidth: 0, maxWidth: "100%" }, sticky && { [PHONE]: { position: "sticky", top: "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px) + 6px)", zIndex: 6, borderRadius: "18px", background: tone === "board" ? LIVE_BOARD.greenDeep : "#fff", boxShadow: "0 4px 14px rgba(10,31,26,0.14)" } }, ...(Array.isArray(sx) ? sx : [sx])]}>
       <Tabs
         value={value}
         variant="scrollable"
@@ -255,16 +273,50 @@ const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function Slid
                 "& .MuiTab-iconWrapper, & > .MuiSvgIcon-root": { color: tone === "pavilion" ? BOARD.goldLight : c.selected },
               },
             },
+            ...(app && !phone ? { "& .MuiTab-iconWrapper, & .MuiTab-root > .MuiSvgIcon-root": { display: "none" } } : {}),
+            ...(appTabs
+              ? {
+                  ...(light ? { background: "#fff" } : {}),
+                  borderRadius: "18px",
+                  "& .MuiTabs-scroller": { borderRadius: "18px", marginBottom: "0 !important", overflow: "hidden !important" },
+                  "& .MuiTabs-flexContainer": { p: `${PAD}px`, gap: 0 },
+                  "& .MuiTab-root": {
+                    position: "relative",
+                    zIndex: 1,
+                    flex: "1 1 0",
+                    minWidth: 0,
+                    minHeight: 56,
+                    px: "1px",
+                    py: "5px",
+                    borderRadius: "14px",
+                    flexDirection: "column",
+                    gap: "3px",
+                    textTransform: "none",
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                    lineHeight: 1.1,
+                    fontWeight: 700,
+                    fontSize: "calc(clamp(11px, 3.1vw, 13px) * var(--app-font-scale, 1))",
+                    color: c.text,
+                    opacity: 1,
+                    "& > .MuiTab-iconWrapper, & > .MuiSvgIcon-root": { m: 0, fontSize: 22, color: c.icon },
+                    "&.Mui-focusVisible": { outline: `2px solid ${BOARD.gold}`, outlineOffset: -2 },
+                    "&.Mui-selected": { fontWeight: 850, color: `${light ? BOARD.green : c.selected} !important`, "& > .MuiTab-iconWrapper, & > .MuiSvgIcon-root": { color: light ? "#1f7a5c" : c.selected } },
+                  },
+                }
+              : {}),
+            ...(quiet ? { background: "transparent", border: 0, "& .MuiTabs-flexContainer": { p: `${PAD}px 0`, gap: 0.5 } } : {}),
             // The sliding pill, with a stitched seam along its bottom.
             "& .MuiTabs-indicator": {
               top: PAD,
               bottom: "auto",
               height: `calc(100% - ${PAD * 2}px)`,
-              borderRadius: 999,
-              background: c.pill,
-              boxShadow: c.pillShadow,
+              borderRadius: appTabs ? "14px" : 999,
+              background: light ? "#e3f1ea" : c.pill,
+              boxShadow: light ? `inset 0 -3px 0 ${BOARD.gold}` : c.pillShadow,
               transition: "left 300ms cubic-bezier(.3,.7,.2,1), width 300ms cubic-bezier(.3,.7,.2,1)",
               "&::after": {
+                display: appTabs ? "none" : "block",
                 content: '""',
                 position: "absolute",
                 left: "50%",

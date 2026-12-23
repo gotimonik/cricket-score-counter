@@ -22,6 +22,7 @@ import AppUpdatePrompt from "./components/AppUpdatePrompt";
 import DeepLinkHandler from "./components/DeepLinkHandler";
 import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
+import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
 import PageBottomAd from "./components/PageBottomAd";
 import GetAppRedirect from "./components/GetAppRedirect";
@@ -429,6 +430,11 @@ const App = () => {
     void CapacitorApp.addListener("backButton", () => {
       const currentPath = window.location.pathname || "/";
 
+      // Something on top of the page that closes first (the map picker).
+      if (!window.dispatchEvent(new Event("app:back", { cancelable: true }))) {
+        return;
+      }
+
       if (currentPath === "/") {
         void CapacitorApp.exitApp();
         return;
@@ -477,6 +483,14 @@ const App = () => {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Phones: pop-ups slide up from the bottom, except while scoring (global.css).
+  const scoring = pathname.startsWith("/create-game");
+  React.useEffect(() => {
+    const root = document.documentElement;
+    if (scoring) root.removeAttribute("data-sheets");
+    else root.setAttribute("data-sheets", "on");
+  }, [scoring]);
+
   const hideFooter =
     pathname.startsWith("/create-game") || pathname.startsWith("/join-game");
 
@@ -517,8 +531,11 @@ const App = () => {
           // view. Reserve its height (published by useAdMob, 0px when no
           // banner is showing) so the end of every page, footer included,
           // can be scrolled clear of it instead of hiding underneath.
-          paddingBottom: "var(--app-ad-banner-height, 0px)",
+          // The bottom menu on phones covers the banner's room as well.
+          paddingBottom: "max(var(--app-ad-banner-height, 0px), var(--app-tabbar-space, 0px))",
           overflowX: "hidden",
+          // "hidden" makes this box scroll by itself, which stops the phone header from staying on top.
+          "@supports (overflow: clip)": { overflowX: "clip" },
           width: "100%",
         }}
       >
@@ -683,6 +700,7 @@ const App = () => {
           <PageBottomAd pathname={pathname} />
           {/* Footer for compliance */}
           {!hideFooter && <Footer />}
+          <BottomTabBar />
         </ThemeProvider>
       </Box>
     </>

@@ -12,7 +12,7 @@ import { AddRounded, RemoveRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { getBallsPerOver, type MatchLengthMode } from "../types/cricket";
 
-const MAX_OVERS = 50;
+const MAX_OVERS = 100;
 const MIN_BALLS = 5;
 const MAX_BALLS = 300;
 

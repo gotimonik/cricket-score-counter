@@ -129,3 +129,12 @@ test("my posts show each reply with its number, and can be closed", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Found it, close the post" }));
   await waitFor(() => expect(service.close).toHaveBeenCalledWith("p1"));
 });
+
+test("the place opens Google Maps when there is a link, and only a real Google Maps link", async () => {
+  const mapUrl = "https://maps.app.goo.gl/AbC123";
+  service.list.mockResolvedValue({ posts: [post({ mapUrl }), post({ id: "p2", city: "Leeds", mapUrl: "https://google.com.evil.test/maps" })], pagination: page });
+  render(<LookingPage />);
+  expect(await screen.findByRole("link", { name: "Pune, open in Google Maps" })).toHaveAttribute("href", mapUrl);
+  expect(screen.getByText("Leeds")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Leeds/ })).toBeNull();
+});

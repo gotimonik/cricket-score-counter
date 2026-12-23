@@ -34,6 +34,11 @@ jest.mock(
   }),
   { virtual: true },
 );
+// Fills in {{name}} like the real app does.
+jest.mock("react-i18next", () => {
+  const t = (text: string, values: Record<string, unknown> = {}) => text.replace(/{{(\w+)}}/g, (_, key) => String(values[key]));
+  return { useTranslation: () => ({ t }) };
+});
 jest.mock("../MetaHelmet", () => () => null);
 
 const savedMatch = {
@@ -132,4 +137,30 @@ test("a match decided by a super over shows it, split into tabs", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "Scorecard", hidden: true }));
   expect(await screen.findByRole("heading", { name: "Super Over", hidden: true })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Match", hidden: true })).toBeInTheDocument();
+});
+
+const inningsBreak = {
+  score: 104, wickets: 7, teams: ["Tigers", "Lions"], currentOver: 5, currentBallOfOver: 0,
+  targetOvers: 5, totalBalls: 30, remainingBalls: 0, isInningsBallsComplete: true, winningTeam: "", targetScore: 0,
+  recentEvents: {}, recentEventsByTeams: {},
+};
+
+test("opening a match during the innings break shows the target, with nothing in the way", async () => {
+  (global as any).fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ match: { ...savedMatch, snapshot: inningsBreak } }) });
+  renderAt("TABC234");
+  expect(await screen.findByText("Lions need 105 runs to win")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the innings ends while watching: the pop-up can be closed", async () => {
+  renderAt("TABC234");
+  await waitFor(() => expect(screen.getAllByText("42/1").length).toBeGreaterThan(0));
+  act(() => {
+    mockListeners.GAME_SCORE_UPDATED(JSON.stringify({ ...inningsBreak, gameId: "TABC234" }));
+  });
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("button", { name: "Home" })).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep watching" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByText("Lions need 105 runs to win")).toBeInTheDocument();
 });

@@ -31,6 +31,8 @@ export interface PublicTournamentSummary {
   format: "league" | "knockout";
   ballType: string;
   oversPerMatch: number;
+  matchLengthMode?: "overs" | "balls";
+  ballsPerMatch?: number;
   quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
@@ -192,6 +194,10 @@ export interface LeaderboardsResponse {
   /** Team boards (absent from older servers). */
   teamBoards?: Record<TeamBoardKind, TeamBoardRow[]>;
   minTeamMatches?: number;
+  /** The "mvp" board is a rating out of this. Missing on older servers, where it is a sum of points. */
+  ratingMax?: number;
+  /** Matches needed for a full rating in this period. */
+  fullRatingMatches?: number;
   period: string;
   city: string;
   updatedAt: string;

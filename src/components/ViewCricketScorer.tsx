@@ -2,7 +2,7 @@
 
 import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Snackbar, Tab, Typography } from "@mui/material";
+import { Box, Button, Snackbar, Tab, Typography , useMediaQuery } from "@mui/material";
 import {
   EmojiEventsRounded,
   HomeRounded,
@@ -55,6 +55,7 @@ import { firstInningsRuns, isRevisedTarget, revisedTargetText } from "../utils/r
 import { startChase } from "../utils/rainMath";
 import { readSponsors } from "../utils/sponsors";
 import SponsorStrip from "./tournament/SponsorStrip";
+import { ForumRounded, PodcastsRounded, ShowChartRounded, StarRounded, TableChartRounded, TrackChangesRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { statCardBackground } from "../utils/cardSurface";
 import {
@@ -68,6 +69,24 @@ import SuperOverSummary from "./live/SuperOverSummary";
 import SlideTabs from "./ui/SlideTabs";
 
 type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp" | "wagon";
+/** Six tabs share a phone's width: names that fit there. */
+const TabName: React.FC<{ text: string; short: string }> = ({ text, short }) =>
+  text === short ? (
+    <>{text}</>
+  ) : (
+    <>
+      <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{text}</Box>
+      <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>{short}</Box>
+    </>
+  );
+const VIEWER_TAB_ICONS: Record<ViewerTab, React.ReactElement> = {
+  live: <PodcastsRounded />,
+  commentary: <ForumRounded />,
+  scorecard: <TableChartRounded />,
+  graphs: <ShowChartRounded />,
+  mvp: <StarRounded />,
+  wagon: <TrackChangesRounded />,
+};
 
 const ScorecardHeading: React.FC<{ children: React.ReactNode; gold?: boolean }> = ({ children, gold }) => (
   <Typography
@@ -521,6 +540,9 @@ const ViewCricketScorer: React.FC = () => {
   ];
   const activeTab: ViewerTab =
     hasCommentary && viewerTabs.some((tab) => tab.key === viewTab) ? viewTab : "live";
+  /** Phones: the batters and bowler are on the Live tab; the other tabs keep the score alone on screen. */
+  const phone = useMediaQuery("(max-width:599.95px)");
+  const scoreOnly = phone && activeTab !== "live";
   // Previews also give the player sheet its profile id and photo, so keep
   // them after the result too.
   const previewOf = useSquadPreviews(teams, { enabled: hasPlayerRoster, code: gameId });
@@ -720,19 +742,21 @@ const ViewCricketScorer: React.FC = () => {
     }, 300);
   };
 
+  /** The first innings is over and the chase has not started. */
+  const inningsBreak = Boolean(isInningsBallsComplete && !remainingBalls && !targetScore && !winningTeam);
+  const sawPlayRef = useRef(false);
   useEffect(() => {
-    if (isInningsBallsComplete && !remainingBalls && !targetScore && !winningTeam) {
-      // Target balls reached
-      // Show target score modal
-      onOpenTargetScoreModal();
+    if (inningsBreak) {
+      // Only for people who were watching when the innings ended. Whoever
+      // opens the page during the break sees the target on the page itself.
+      if (sawPlayRef.current) onOpenTargetScoreModal();
     } else {
+      if (hasScoreData) sawPlayRef.current = true;
       onCloseTargetScoreModal();
     }
   }, [
-    isInningsBallsComplete,
-    remainingBalls,
-    targetScore,
-    winningTeam,
+    inningsBreak,
+    hasScoreData,
     onOpenTargetScoreModal,
     onCloseTargetScoreModal,
   ]);
@@ -842,7 +866,9 @@ const ViewCricketScorer: React.FC = () => {
           background:
             "var(--app-page-gradient, linear-gradient(135deg, #43cea2 0%, #185a9d 100%))",
           position: "relative",
+          // "clip" where the browser knows it: with "hidden" the score below could not stay on screen.
           overflowX: "hidden",
+          "@supports (overflow: clip)": { overflowX: "clip", overflowY: "visible" },
         }}
       >
         <LoadingOverlay
@@ -983,8 +1009,10 @@ const ViewCricketScorer: React.FC = () => {
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            position: { xs: "sticky", sm: "relative" },
-            top: { xs: 0, sm: "unset" },
+            // Stays on screen only while it is just the score: with the players it would cover half a phone.
+            position: { xs: scoreOnly || !currentStrikerStats ? "sticky" : "relative", sm: "relative" },
+            // Under the top bar, which stays as well.
+            top: { xs: scoreOnly || !currentStrikerStats ? "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px))" : "auto", sm: "unset" },
             zIndex: 9,
             boxSizing: "border-box",
             // Same side margin as the back button and status card above.
@@ -1008,10 +1036,10 @@ const ViewCricketScorer: React.FC = () => {
             rain={scoreState.rain}
             remainingBalls={remainingBalls}
             teamName={targetScore ? teams[1] : teams[0]}
-            currentStriker={currentStrikerStats}
-            currentNonStriker={currentNonStrikerStats}
-            currentBowler={currentBowlerStats}
-            partnership={currentPartnership}
+            currentStriker={scoreOnly ? undefined : currentStrikerStats}
+            currentNonStriker={scoreOnly ? undefined : currentNonStrikerStats}
+            currentBowler={scoreOnly ? undefined : currentBowlerStats}
+            partnership={scoreOnly ? undefined : currentPartnership}
             onPlayerClick={(name, role) => setSheetTarget({ name, team: role === "batter" ? battingTeam : bowlingTeam })}
           />
         </Box>
@@ -1104,6 +1132,16 @@ const ViewCricketScorer: React.FC = () => {
               </Box>
             </Box>
           ) : null}
+          {inningsBreak && (
+            <Box role="status" sx={{ width: "100%", maxWidth: 620, mb: sectionGap, px: 2, py: 1.25, boxSizing: "border-box", borderRadius: 3, textAlign: "center", color: LIVE_BOARD.onGold, background: `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)` }}>
+              <Typography sx={{ fontWeight: 900, fontSize: "calc(16px * var(--app-font-scale, 1))", lineHeight: 1.3, overflowWrap: "anywhere", color: "inherit" }}>
+                {t("{{team}} need {{runs}} runs to win", { team: teams[1], runs: nextChase.targetScore })}
+              </Typography>
+              <Typography sx={{ fontWeight: 600, fontSize: "calc(14px * var(--app-font-scale, 1))", color: "inherit" }}>
+                {[t("Innings break"), revisedTargetText(nextChase)].filter(Boolean).join(" · ")}
+              </Typography>
+            </Box>
+          )}
           {/* New batter / bowler card: its own row under the score (not in
               the sticky score bar, and full width on wide screens). */}
           {!winningTeam && (
@@ -1135,10 +1173,11 @@ const ViewCricketScorer: React.FC = () => {
                 onChange={(_e, v: ViewerTab) => setViewTab(v)}
                 tone="board"
                 fill
+                app
                 aria-label={t("Match sections")}
               >
                 {viewerTabs.map((tab) => (
-                  <Tab key={tab.key} value={tab.key} label={tab.label} data-ga-click={`viewer_tab_${tab.key}`} />
+                  <Tab key={tab.key} value={tab.key} aria-label={tab.label} label={<TabName text={tab.label} short={tab.key === "commentary" ? t("Ball by ball") : tab.key === "scorecard" ? t("Score card") : tab.key === "live" && winningTeam ? t("Result") : tab.label} />} icon={VIEWER_TAB_ICONS[tab.key]} data-ga-click={`viewer_tab_${tab.key}`} />
                 ))}
               </SlideTabs>
             </Box>
@@ -1337,6 +1376,8 @@ const ViewCricketScorer: React.FC = () => {
             teamName={teams[1]}
             targetScore={nextChase.targetScore}
             note={revisedTargetText(nextChase)}
+            onClose={onCloseTargetScoreModal}
+            onHome={() => navigate("/")}
           />
         )}
 

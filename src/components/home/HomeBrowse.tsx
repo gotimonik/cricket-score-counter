@@ -13,19 +13,20 @@ import {
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
+import { SHIRTS, shirtBackground, type Shirt } from "./sporty";
 
-type Place = { label: string; icon: React.ReactNode; color: string; ga: string } & ({ to: string } | { mine: true });
+type Place = { label: string; icon: React.ReactNode; shirt: Shirt; ga: string } & ({ to: string } | { mine: true });
 
 /** Short names, one icon each. Eight fill the rows on phones (2 across) and computers (4 across). */
 const PLACES: Place[] = [
-  { label: "Live matches", to: "/explore/live", icon: <PodcastsRounded />, color: "#c62828", ga: "home_browse_live" },
-  { label: "Tournaments", to: "/explore/tournaments", icon: <EmojiEventsRounded />, color: "#a86a00", ga: "home_browse_tournaments" },
-  { label: "Players", to: "/explore", icon: <SearchRounded />, color: "#185a9d", ga: "home_browse_players" },
-  { label: "Leaderboards", to: "/explore/leaderboards", icon: <LeaderboardRounded />, color: "#7b3fe4", ga: "home_browse_leaderboards" },
-  { label: "Find a player or team", to: "/looking", icon: <PersonSearchRounded />, color: "#0f766e", ga: "home_browse_looking" },
-  { label: "My player card", mine: true, icon: <BadgeRounded />, color: "#c2185b", ga: "home_benefit_profile" },
-  { label: "My matches", to: "/match-history", icon: <HistoryRounded />, color: "#37536b", ga: "recent_history" },
-  { label: "My teams", to: "/my-teams", icon: <GroupsRounded />, color: "#2e7d32", ga: "my_teams" },
+  { label: "Live matches", to: "/explore/live", icon: <PodcastsRounded />, shirt: "red", ga: "home_browse_live" },
+  { label: "Tournaments", to: "/explore/tournaments", icon: <EmojiEventsRounded />, shirt: "amber", ga: "home_browse_tournaments" },
+  { label: "Players", to: "/explore", icon: <SearchRounded />, shirt: "blue", ga: "home_browse_players" },
+  { label: "Leaderboards", to: "/explore/leaderboards", icon: <LeaderboardRounded />, shirt: "purple", ga: "home_browse_leaderboards" },
+  { label: "Find a player or team", to: "/looking", icon: <PersonSearchRounded />, shirt: "teal", ga: "home_browse_looking" },
+  { label: "My player card", mine: true, icon: <BadgeRounded />, shirt: "pink", ga: "home_benefit_profile" },
+  { label: "My matches", to: "/match-history", icon: <HistoryRounded />, shirt: "steel", ga: "recent_history" },
+  { label: "My teams", to: "/my-teams", icon: <GroupsRounded />, shirt: "green", ga: "my_teams" },
 ];
 
 /** Home: everything people can open, right under the main buttons. */
@@ -43,35 +44,39 @@ const HomeBrowse: React.FC<{ onMyCard: () => void }> = ({ onMyCard }) => {
               {...("to" in place ? { component: RouterLink, to: place.to } : { component: "button", type: "button", onClick: onMyCard })}
               data-ga-click={place.ga}
               sx={{
+                position: "relative",
+                overflow: "hidden",
                 flex: 1,
                 minWidth: 0,
-                minHeight: { xs: 90, sm: 72 },
+                minHeight: { xs: 112, sm: 118 },
                 boxSizing: "border-box",
                 display: "flex",
-                // Phones: the icon above the name, so long names fit the tile.
-                flexDirection: { xs: "column", sm: "row" },
-                alignItems: "center",
-                justifyContent: { xs: "center", sm: "flex-start" },
-                gap: { xs: 0.75, sm: 1.5 },
-                px: { xs: 0.5, sm: 1.75 },
-                py: { xs: 1.25, sm: 1 },
-                border: 0,
-                borderRadius: 3,
+                flexDirection: "column",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: 1,
+                p: { xs: 1.25, sm: 1.75 },
+                border: "1px solid rgba(255,255,255,0.22)",
+                borderRadius: 3.5,
                 cursor: "pointer",
-                textAlign: { xs: "center", sm: "left" },
+                textAlign: "left",
                 textDecoration: "none",
                 fontFamily: "inherit",
-                color: BOARD.green,
-                background: "#fff",
+                color: "#fff",
+                background: shirtBackground(place.shirt),
+                boxShadow: "0 6px 16px rgba(0,0,0,0.35)",
                 transition: "transform 150ms ease, box-shadow 150ms ease",
-                "&:hover": { transform: "translateY(-2px)", boxShadow: "0 8px 20px rgba(0,0,0,0.3)" },
+                "&:hover": { transform: "translateY(-3px)", boxShadow: "0 12px 26px rgba(0,0,0,0.45)" },
+                "&:active": { transform: "scale(0.98)" },
                 "&:focus-visible": { outline: `3px solid ${BOARD.goldLight}`, outlineOffset: 2 },
               }}
             >
-              <Box aria-hidden sx={{ flex: "none", width: { xs: 40, sm: 44 }, height: { xs: 40, sm: 44 }, borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: place.color, "& svg": { fontSize: { xs: 23, sm: 25 } } }}>
+              {/* The same icon, large and faint, running off the corner. */}
+              <Box aria-hidden sx={{ position: "absolute", right: -14, bottom: -18, lineHeight: 0, opacity: 0.16, transform: "rotate(-12deg)", "& svg": { fontSize: { xs: 92, sm: 108 } } }}>{place.icon}</Box>
+              <Box aria-hidden sx={{ position: "relative", width: 42, height: 42, borderRadius: "50%", display: "grid", placeItems: "center", color: SHIRTS[place.shirt][1], background: "#fff", boxShadow: "0 3px 8px rgba(0,0,0,0.25)", "& svg": { fontSize: 25 } }}>
                 {place.icon}
               </Box>
-              <Box component="span" sx={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere", fontWeight: 800, lineHeight: 1.2, fontSize: { xs: "calc(14.5px * var(--app-font-scale, 1))", sm: "calc(16px * var(--app-font-scale, 1))" } }}>
+              <Box component="span" sx={{ position: "relative", maxWidth: "100%", overflowWrap: "anywhere", fontWeight: 900, fontStyle: "italic", lineHeight: 1.15, textShadow: "0 1px 3px rgba(0,0,0,0.4)", fontSize: { xs: "calc(clamp(12.5px, 3.9vw, 15.5px) * var(--app-font-scale, 1))", sm: "calc(18px * var(--app-font-scale, 1))" } }}>
                 {t(place.label)}
               </Box>
             </Box>

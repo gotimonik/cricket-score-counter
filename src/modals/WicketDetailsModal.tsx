@@ -6,74 +6,25 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
+  IconButton,
+  Switch,
   Typography,
 } from "@mui/material";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
+import CloseIcon from "@mui/icons-material/Close";
+import DirectionsRunIcon from "@mui/icons-material/DirectionsRun";
 import PanToolIcon from "@mui/icons-material/PanTool";
-import PersonOffIcon from "@mui/icons-material/PersonOff";
 import SportsBaseballIcon from "@mui/icons-material/SportsBaseball";
 import SportsCricketIcon from "@mui/icons-material/SportsCricket";
 import GavelIcon from "@mui/icons-material/Gavel";
 import HealingIcon from "@mui/icons-material/Healing";
-import SwapVertIcon from "@mui/icons-material/SwapVert";
 import { useTranslation } from "react-i18next";
 import type { RunOutEnd, WicketType } from "../types/cricket";
 import { battersAfterRunOut } from "../utils/runOut";
+import { AddPlayerRow, PICK, PickButton, PickGrid, PickTitle, pickDialogSx } from "./PickKit";
 
 /** Retired hurt isn't a wicket, but it is picked from the same dialog. */
 export type WicketChoice = WicketType | "retired-hurt";
-
-const primaryButtonSx = {
-  textTransform: "none",
-  fontWeight: 700,
-  fontSize: "calc(14px * var(--app-font-scale, 1))",
-  minHeight: 40,
-  px: 2.25,
-  py: 0.9,
-  color: "#fff",
-  borderRadius: 2,
-  background:
-    "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-  boxShadow:
-    "0 2px 8px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 22%, transparent 78%)",
-  "&:hover": {
-    background:
-      "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)",
-  },
-};
-
-const selectionGridSx = {
-  display: "grid",
-  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" },
-  gap: 0.9,
-};
-
-const optionButtonSx = {
-  justifyContent: "flex-start",
-  textTransform: "none",
-  borderRadius: 2,
-  minHeight: { xs: 38, sm: 44 },
-  px: 1.2,
-  fontWeight: 800,
-  color: "var(--app-accent-text, #185a9d)",
-  background: "#fff",
-  borderColor:
-    "color-mix(in srgb, var(--app-accent-start, #43cea2) 45%, transparent 55%)",
-  "& .MuiButton-startIcon": {
-    mr: 0.8,
-  },
-};
-
-const sectionSx = {
-  p: 1.4,
-  borderRadius: 2,
-  border:
-    "1.5px solid color-mix(in srgb, var(--app-accent-start, #43cea2) 46%, transparent 54%)",
-  background:
-    "linear-gradient(135deg, color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #ffffff 90%) 0%, #f8fffc 100%)",
-};
 
 interface WicketDetailsModalProps {
   open: boolean;
@@ -85,6 +36,9 @@ interface WicketDetailsModalProps {
   /** Who made the last stumping, chosen first for the next one. */
   lastKeeper?: string;
   availableIncomingBatters: string[];
+  /** Every name in the match, so a new one can't clash. */
+  takenNames?: string[];
+  onAddBatter?: (name: string) => void;
   allowSinglePlayerMode?: boolean;
   initialWicketType?: WicketType;
   lockWicketType?: boolean;
@@ -111,6 +65,8 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   bowler = "",
   lastKeeper = "",
   availableIncomingBatters,
+  takenNames = [],
+  onAddBatter,
   allowSinglePlayerMode = false,
   initialWicketType,
   lockWicketType = false,
@@ -119,10 +75,6 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const incomingOptions = useMemo(
-    () => availableIncomingBatters,
-    [availableIncomingBatters],
-  );
   const [outBatsman, setOutBatsman] = useState(striker);
   const [incomingBatsman, setIncomingBatsman] = useState(
     availableIncomingBatters[0] ?? "",
@@ -136,25 +88,23 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   // The run-out "which end" section can be off-screen when Continue is
   // tapped; we scroll it into view and outline it when it's what's missing.
   const runOutEndRef = useRef<HTMLDivElement | null>(null);
+  const fielderRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setOutBatsman(striker);
     setIncomingBatsman(availableIncomingBatters[0] ?? "");
     setWicketType(initialWicketType ?? "bowled");
-    setDismissalBy(fieldingPlayers[0] ?? "");
+    // Never guessed: the catch or run out would go to the wrong fielder.
+    setDismissalBy("");
     setRunOutRuns(0);
     setRunOutEnd("");
     setOffWide(false);
     setError("");
-  }, [
-    open,
-    striker,
-    availableIncomingBatters,
-    fieldingPlayers,
-    initialWicketType,
-    allowSinglePlayerMode,
-  ]);
+    // Only when it opens: adding a late player changes the lists, and that
+    // must not wipe what has been chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const activeBatters = useMemo(
     () => [striker, nonStriker].filter(Boolean),
@@ -166,8 +116,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   const isRetiring = wicketType === "retired-hurt";
   const isRunOut = wicketType === "run-out";
   const isStumped = wicketType === "stumped";
-  // Only the batter on strike can be stumped or hit their own wicket.
-  const strikerOnly = isStumped || wicketType === "hit-wicket";
+  const eitherBatter = isRunOut || isRetiring;
   const needsFielder = wicketType === "caught" || isRunOut || isStumped;
   const fielderOptions = isStumped ? fieldingPlayers.filter((name) => name !== bowler) : fieldingPlayers;
   // These can also happen off a wide (a run out off a no-ball has its own key).
@@ -177,10 +126,10 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
   const pickWicketType = (next: WicketChoice) => {
     setError("");
     setWicketType(next);
-    if (next === "stumped" || next === "hit-wicket") setOutBatsman(striker);
-    // The keeper has to be chosen: guessing would credit the wrong player.
-    if (next === "stumped") setDismissalBy(fieldingPlayers.includes(lastKeeper) && lastKeeper !== bowler ? lastKeeper : "");
-    else if (isStumped) setDismissalBy(fieldingPlayers[0] ?? "");
+    // Only a run out (or retiring) can be the batter at the other end.
+    if (next !== "run-out" && next !== "retired-hurt") setOutBatsman(striker);
+    // The fielder has to be chosen: guessing would credit the wrong player.
+    setDismissalBy(next === "stumped" && fieldingPlayers.includes(lastKeeper) && lastKeeper !== bowler ? lastKeeper : "");
   };
   // Retiring with nobody to replace them only works in single-batter mode.
   const cannotRetire = isRetiring && hasPlayerDetails && noIncomingBatter && !allowSinglePlayerMode;
@@ -227,375 +176,111 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
     return { atStrikerEnd: placed.striker, atOtherEnd: placed.nonStriker, facing };
   }, [hasPlayerDetails, incomingBatsman, isRunOut, noIncomingBatter, nonStriker, outBatsman, overEndsAfterThisBall, runOutEnd, striker, wide]);
 
+  const types: { value: WicketChoice; label: string; icon: React.ReactNode }[] = [
+    { value: "bowled", label: t("Bowled"), icon: <SportsCricketIcon /> },
+    { value: "caught", label: t("Catch"), icon: <SportsBaseballIcon /> },
+    { value: "lbw", label: t("LBW"), icon: <GavelIcon /> },
+    { value: "run-out", label: t("Run Out"), icon: <DirectionsRunIcon /> },
+    { value: "stumped", label: t("Stumped"), icon: <PanToolIcon /> },
+    { value: "hit-wicket", label: t("Hit wicket"), icon: <SportsCricketIcon /> },
+    ...(hasPlayerDetails
+      ? [{ value: "retired-hurt" as const, label: t("Retired hurt"), icon: <HealingIcon /> }]
+      : []),
+  ];
+  const noteSx = { color: PICK.muted, fontWeight: 600, fontSize: "calc(13px * var(--app-font-scale, 1))", lineHeight: 1.4 };
+
   return (
-    <Dialog
-      open={open}
-      disableScrollLock
-      onClose={onClose}
-      fullWidth
-      maxWidth="xs"
-      sx={{
-        "& .MuiDialog-paper": {
-          borderRadius: 5,
-          background:
-            "linear-gradient(135deg, color-mix(in srgb, var(--app-accent-start, #43cea2) 14%, #e0eafc 86%) 0%, #f8fffc 100%)",
-          boxShadow:
-            "0 8px 32px 0 color-mix(in srgb, var(--app-accent-start, #43cea2) 35%, transparent 65%)",
-          border: "2px solid var(--app-accent-start, #43cea2)",
-          backdropFilter: "blur(8px)",
-          maxWidth: "94vw",
-          width: { xs: "94vw", md: "50vw", sm: "94vw" },
-          maxHeight: { xs: "calc(100% - 16px)", sm: "calc(100% - 32px)" }, // inside the safe-area padding of .MuiDialog-container
-          m: { xs: "8px", sm: 2 },
-          p: { xs: 1.5, sm: 2 },
-        },
-      }}
-    >
-      <DialogTitle
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 1,
-          color: "var(--app-accent-text, #185a9d)",
-          fontWeight: 800,
-          pb: 1,
-        }}
-      >
-        <PersonOffIcon />
-        {isRetiring ? t("Retired hurt") : t("Wicket Details")}
+    <Dialog open={open} disableScrollLock onClose={onClose} sx={pickDialogSx}>
+      <DialogTitle>
+        {isRetiring ? t("Retired hurt") : lockWicketType ? t("Run Out") : t("Wicket! How was it?")}
+        {hasPlayerDetails && !eitherBatter ? (
+          <Box component="span" className="modal-subtitle" sx={{ display: "block" }}>
+            {t("{{name}} is out", { name: striker })}
+          </Box>
+        ) : null}
+        {onClose ? (
+          <IconButton aria-label={t("Close")} onClick={onClose} sx={{ position: "absolute", top: 12, right: 12 }}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        ) : null}
       </DialogTitle>
-      <DialogContent
-        sx={{
-          width: "100%",
-          px: { xs: 1.5, sm: 3 },
-          overflowY: "auto",
-          scrollbarGutter: "stable",
-        }}
-      >
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.2 }}>
-          {hasPlayerDetails && (
-            <Box sx={sectionSx}>
-              <Typography
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.7,
-                  color: "var(--app-accent-text, #185a9d)",
-                  fontWeight: 900,
-                  mb: 1,
-                }}
-              >
-                <PersonOffIcon fontSize="small" />
+      <DialogContent sx={{ px: { xs: 1.75, sm: 2.5 }, pb: 2 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+          {!lockWicketType && (
+            <PickGrid label={t("Wicket type")}>
+              {types.map((option) => (
+                <PickButton
+                  key={option.value}
+                  label={option.label}
+                  icon={option.icon}
+                  selected={wicketType === option.value}
+                  onClick={() => pickWicketType(option.value)}
+                />
+              ))}
+            </PickGrid>
+          )}
+          {eitherBatter && hasPlayerDetails && (
+            <Box>
+              <PickTitle hint={isRetiring && !cannotRetire ? t("Not a wicket and no ball is bowled. The new batter takes their place at the same end, and they can come back in later.") : undefined}>
                 {isRetiring ? t("Who is retiring hurt?") : t("Which batsman is out?")}
-              </Typography>
-              <Box sx={selectionGridSx}>
-                {activeBatters.map((name) => {
-                  const selected = outBatsman === name;
-                  return (
-                    <Button
-                      key={`out-${name}`}
-                      disabled={strikerOnly && name !== striker}
-                      variant={selected ? "contained" : "outlined"}
-                      startIcon={
-                        selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />
-                      }
-                      onClick={() => {
-                        setError("");
-                        setOutBatsman(name);
-                      }}
-                      sx={{
-                        ...optionButtonSx,
-                        color: selected
-                          ? "#fff"
-                          : "var(--app-accent-text, #185a9d)",
-                        background: selected
-                          ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                          : "color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #fff 90%)",
-                      }}
-                    >
-                      <Box component="span" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.2 }}>
-                        <span>{name}</span>
-                        <Box component="span" sx={{ fontSize: "calc(11px * var(--app-font-scale, 1))", fontWeight: 700, opacity: 0.8 }}>
-                          {name === striker ? t("On strike") : t("Non-striker")}
-                        </Box>
-                      </Box>
-                    </Button>
-                  );
-                })}
-              </Box>
-            </Box>
-          )}
-          <Box sx={sectionSx}>
-          <Typography
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 0.7,
-              color: "var(--app-accent-text, #185a9d)",
-              fontWeight: 900,
-              mb: 1,
-            }}
-          >
-            <SportsCricketIcon fontSize="small" />
-            {t("Wicket type")}
-          </Typography>
-          <Box sx={selectionGridSx}>
-            {[
-              {
-                value: "bowled",
-                label: t("Bowled"),
-                icon: <SportsCricketIcon />,
-              },
-              {
-                value: "caught",
-                label: t("Catch"),
-                icon: <SportsBaseballIcon />,
-              },
-              {
-                value: "lbw",
-                label: t("LBW"),
-                icon: <GavelIcon />,
-              },
-              {
-                value: "stumped",
-                label: t("Stumped"),
-                icon: <PanToolIcon />,
-              },
-              {
-                value: "hit-wicket",
-                label: t("Hit wicket"),
-                icon: <SportsCricketIcon />,
-              },
-              {
-                value: "run-out",
-                label: t("Run Out"),
-                icon: <PersonOffIcon />,
-              },
-              ...(hasPlayerDetails
-                ? [
-                    {
-                      value: "retired-hurt",
-                      label: t("Retired hurt"),
-                      icon: <HealingIcon />,
-                    },
-                  ]
-                : []),
-            ].map((option) => {
-              const selected = wicketType === option.value;
-              return (
-                <Button
-                  key={`wicket-${option.value}`}
-                  variant={selected ? "contained" : "outlined"}
-                  disabled={lockWicketType}
-                  startIcon={option.icon}
-                  onClick={() => {
-                    if (lockWicketType) return;
-                    pickWicketType(option.value as WicketChoice);
-                  }}
-                  sx={{
-                    ...optionButtonSx,
-                    borderColor:
-                      "color-mix(in srgb, var(--app-accent-end, #185a9d) 50%, transparent 50%)",
-                    color: selected
-                      ? "#fff"
-                      : "var(--app-accent-text, #185a9d)",
-                    background: selected
-                      ? "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)"
-                      : "color-mix(in srgb, var(--app-accent-end, #185a9d) 10%, #fff 90%)",
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 1,
+              </PickTitle>
+              <PickGrid label={t("Which batsman is out?")}>
+                {activeBatters.map((name) => (
+                  <PickButton
+                    key={name}
+                    label={name}
+                    meta={name === striker ? t("On strike") : t("Non-striker")}
+                    selected={outBatsman === name}
+                    onClick={() => {
+                      setError("");
+                      setOutBatsman(name);
                     }}
-                  >
-                    <Box component="span">{option.label}</Box>
-                    {selected ? (
-                      <CheckCircleIcon fontSize="small" />
-                    ) : (
-                      <RadioButtonUncheckedIcon fontSize="small" />
-                    )}
-                  </Box>
-                </Button>
-              );
-            })}
-          </Box>
-          </Box>
-          {isRetiring && (
-            <Typography
-              sx={{
-                color: cannotRetire ? "#e53935" : "var(--app-accent-text, #185a9d)",
-                fontSize: "calc(13px * var(--app-font-scale, 1))",
-                fontWeight: 600,
-                px: 0.5,
-              }}
-            >
-              {cannotRetire
-                ? t("There's no one left to come in, so this batter can't retire. Turn on single batter mode to let the other batter carry on alone.")
-                : t("Not a wicket and no ball is bowled. The new batter takes their place at the same end, and they can come back in later.")}
-            </Typography>
-          )}
-          {canBeWide && (
-            <Box sx={sectionSx}>
-              <Button
-                role="switch"
-                aria-checked={offWide}
-                fullWidth
-                variant={offWide ? "contained" : "outlined"}
-                startIcon={offWide ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
-                onClick={() => {
-                  setError("");
-                  setOffWide((v) => !v);
-                }}
-                sx={{
-                  ...optionButtonSx,
-                  color: offWide ? "#1f2933" : "var(--app-accent-text, #185a9d)",
-                  background: offWide ? "linear-gradient(120deg, #fde047 0%, #facc15 100%)" : "#fff",
-                  "&:hover": { background: offWide ? "#facc15" : "#f6fbf9" },
-                }}
-              >
-                <Box component="span" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.2 }}>
-                  <span>{t("The ball was a wide")}</span>
-                  <Box component="span" sx={{ fontSize: "calc(11px * var(--app-font-scale, 1))", fontWeight: 700, opacity: 0.8 }}>
-                    {t("Adds 1 run and the ball is bowled again")}
-                  </Box>
+                  />
+                ))}
+              </PickGrid>
+              {cannotRetire && (
+                <Box sx={{ ...noteSx, mt: 1, color: "#9b2c22" }}>
+                  {t("There's no one left to come in, so this batter can't retire. Turn on single batter mode to let the other batter carry on alone.")}
                 </Box>
-              </Button>
+              )}
             </Box>
           )}
-          {needsFielder &&
-            hasFieldingPlayers && (
-            <Box sx={{ ...sectionSx, display: "flex", flexDirection: "column", gap: 0.8 }}>
-              <Typography
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.7,
-                  color: "var(--app-accent-text, #185a9d)",
-                  fontWeight: 900,
-                }}
-              >
-                {wicketType === "caught" ? (
-                  <SportsBaseballIcon fontSize="small" />
-                ) : isStumped ? (
-                  <PanToolIcon fontSize="small" />
-                ) : (
-                  <PersonOffIcon fontSize="small" />
-                )}
+          {needsFielder && hasFieldingPlayers && (
+            <Box ref={fielderRef} sx={{ scrollMarginTop: 8 }}>
+              <PickTitle>
                 {wicketType === "caught" ? t("Caught by") : isStumped ? t("Stumped by (wicketkeeper)") : t("Run out by")}
-              </Typography>
-              <Box sx={selectionGridSx}>
-                {fielderOptions.map((name) => {
-                  const selected = dismissalBy === name;
-                  return (
-                    <Button
-                      key={`dismissal-by-${name}`}
-                      variant={selected ? "contained" : "outlined"}
-                      startIcon={
-                        wicketType === "caught" ? (
-                          <SportsBaseballIcon />
-                        ) : isStumped ? (
-                          <PanToolIcon />
-                        ) : (
-                          <PersonOffIcon />
-                        )
-                      }
-                      onClick={() => {
-                        setError("");
-                        setDismissalBy(name);
-                      }}
-                      sx={{
-                        ...optionButtonSx,
-                        borderColor:
-                          "color-mix(in srgb, var(--app-accent-end, #185a9d) 50%, transparent 50%)",
-                        color: selected
-                          ? "#fff"
-                          : "var(--app-accent-text, #185a9d)",
-                        background: selected
-                          ? "linear-gradient(90deg, var(--app-accent-end, #185a9d) 0%, var(--app-accent-start, #43cea2) 100%)"
-                          : "color-mix(in srgb, var(--app-accent-end, #185a9d) 10%, #fff 90%)",
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          width: "100%",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 1,
-                        }}
-                      >
-                        <Box component="span">{name}</Box>
-                        {selected ? (
-                          <CheckCircleIcon fontSize="small" />
-                        ) : (
-                          <RadioButtonUncheckedIcon fontSize="small" />
-                        )}
-                      </Box>
-                    </Button>
-                  );
-                })}
-              </Box>
+              </PickTitle>
+              <PickGrid label={t("Fielder")}>
+                {fielderOptions.map((name) => (
+                  <PickButton
+                    key={name}
+                    label={name}
+                    meta={name === bowler ? t("Bowler") : undefined}
+                    selected={dismissalBy === name}
+                    onClick={() => {
+                      setError("");
+                      setDismissalBy(name);
+                    }}
+                  />
+                ))}
+              </PickGrid>
             </Box>
           )}
-          {wicketType === "run-out" && (
-            <Box sx={sectionSx}>
-              <Typography
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.7,
-                  color: "var(--app-accent-text, #185a9d)",
-                  fontWeight: 900,
-                  mb: 1,
-                }}
-              >
-                <SportsCricketIcon fontSize="small" />
-                {t("Runs completed")}
-              </Typography>
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                  gap: 0.9,
-                }}
-              >
-                {[0, 1, 2, 3].map((runs) => {
-                  const selected = runOutRuns === runs;
-                  return (
-                    <Button
-                      key={`run-out-runs-${runs}`}
-                      variant={selected ? "contained" : "outlined"}
-                      startIcon={
-                        selected ? (
-                          <CheckCircleIcon />
-                        ) : (
-                          <RadioButtonUncheckedIcon />
-                        )
-                      }
-                      onClick={() => {
-                        setError("");
-                        setRunOutRuns(runs);
-                      }}
-                      sx={{
-                        ...optionButtonSx,
-                        justifyContent: "center",
-                        color: selected
-                          ? "#fff"
-                          : "var(--app-accent-text, #185a9d)",
-                        background: selected
-                          ? "linear-gradient(90deg, #ff512f 0%, #dd2476 100%)"
-                          : "color-mix(in srgb, #dd2476 8%, #fff 92%)",
-                      }}
-                    >
-                      {runs}
-                    </Button>
-                  );
-                })}
+          {isRunOut && (
+            <Box>
+              <PickTitle>{t("Runs completed")}</PickTitle>
+              <Box role="group" aria-label={t("Runs completed")} sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1 }}>
+                {[0, 1, 2, 3].map((runs) => (
+                  <PickButton
+                    key={runs}
+                    label={String(runs)}
+                    selected={runOutRuns === runs}
+                    onClick={() => {
+                      setError("");
+                      setRunOutRuns(runs);
+                    }}
+                  />
+                ))}
               </Box>
             </Box>
           )}
@@ -603,156 +288,102 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
             <Box
               ref={runOutEndRef}
               sx={{
-                ...sectionSx,
                 scrollMarginTop: 8,
-                ...(error && !runOutEnd
-                  ? { outline: "2px solid #e53935", outlineOffset: 2 }
-                  : {}),
+                ...(error && !runOutEnd ? { outline: "2px solid #e53935", outlineOffset: 6, borderRadius: 1 } : {}),
               }}
             >
-              <Typography
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.7,
-                  color: "var(--app-accent-text, #185a9d)",
-                  fontWeight: 900,
-                  mb: 1,
-                }}
-              >
-                <SwapVertIcon fontSize="small" />
-                {t("Where was the wicket broken?")}
-              </Typography>
-              <Box sx={selectionGridSx}>
-                {([
-                  { value: "striker", label: t("Striker's end"), hint: t("the batting end") },
-                  { value: "non-striker", label: t("Non-striker's end"), hint: t("the bowler's end") },
-                ] as const).map((option) => {
-                  const selected = runOutEnd === option.value;
-                  return (
-                    <Button
-                      key={`run-out-end-${option.value}`}
-                      variant={selected ? "contained" : "outlined"}
-                      startIcon={selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
+              <PickTitle>{t("Where was the wicket broken?")}</PickTitle>
+              <PickGrid label={t("Where was the wicket broken?")}>
+                {(
+                  [
+                    { value: "striker", label: t("Striker's end"), hint: t("the batting end") },
+                    { value: "non-striker", label: t("Non-striker's end"), hint: t("the bowler's end") },
+                  ] as const
+                ).map((option) => (
+                  <PickButton
+                    key={option.value}
+                    label={option.label}
+                    meta={option.hint}
+                    selected={runOutEnd === option.value}
+                    onClick={() => {
+                      setError("");
+                      setRunOutEnd(option.value);
+                    }}
+                  />
+                ))}
+              </PickGrid>
+            </Box>
+          )}
+          {canBeWide && (
+            <FormControlLabel
+              sx={{ m: 0, gap: 1, alignItems: "center" }}
+              control={
+                <Switch
+                  checked={offWide}
+                  onChange={(_e, on) => {
+                    setError("");
+                    setOffWide(on);
+                  }}
+                  inputProps={{ role: "switch", "aria-label": t("The ball was a wide") }}
+                />
+              }
+              label={
+                <Box>
+                  <Box sx={{ color: PICK.ink, fontWeight: 800 }}>{t("The ball was a wide")}</Box>
+                  <Box sx={noteSx}>{t("Adds 1 run and the ball is bowled again")}</Box>
+                </Box>
+              }
+            />
+          )}
+          {hasPlayerDetails && (availableIncomingBatters.length > 0 || onAddBatter) && (
+            <Box>
+              <PickTitle>{isRetiring ? t("Who comes in?") : t("Who bats next?")}</PickTitle>
+              {availableIncomingBatters.length > 0 && (
+                <PickGrid label={t("Who bats next?")}>
+                  {availableIncomingBatters.map((name) => (
+                    <PickButton
+                      key={name}
+                      label={name}
+                      selected={incomingBatsman === name}
                       onClick={() => {
                         setError("");
-                        setRunOutEnd(option.value);
+                        setIncomingBatsman(name);
                       }}
-                      sx={{
-                        ...optionButtonSx,
-                        color: selected ? "#fff" : "var(--app-accent-text, #185a9d)",
-                        background: selected
-                          ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                          : "color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #fff 90%)",
-                      }}
-                    >
-                      <Box component="span" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.2 }}>
-                        <span>{option.label}</span>
-                        <Box component="span" sx={{ fontSize: "calc(11px * var(--app-font-scale, 1))", fontWeight: 700, opacity: 0.8 }}>
-                          {option.hint}
-                        </Box>
-                      </Box>
-                    </Button>
-                  );
-                })}
-              </Box>
-              {runOutPreview && (
-                <Box
-                  sx={{
-                    mt: 1.1,
-                    p: 1,
-                    borderRadius: 1.5,
-                    background: "#fff",
-                    border: "1px dashed color-mix(in srgb, var(--app-accent-end, #185a9d) 40%, transparent 60%)",
-                    fontSize: "calc(13px * var(--app-font-scale, 1))",
-                    color: "#223140",
+                    />
+                  ))}
+                </PickGrid>
+              )}
+              {onAddBatter && (
+                <AddPlayerRow
+                  taken={takenNames}
+                  onAdd={(name) => {
+                    onAddBatter(name);
+                    setIncomingBatsman(name);
                   }}
-                >
-                  <div>
-                    {t("Striker's end")}: <b>{runOutPreview.atStrikerEnd || t("nobody (single batter)")}</b>
-                  </div>
-                  <div>
-                    {t("Non-striker's end")}: <b>{runOutPreview.atOtherEnd || t("nobody (single batter)")}</b>
-                  </div>
-                  <Box sx={{ mt: 0.5, fontWeight: 800, color: "var(--app-accent-text, #185a9d)" }}>
-                    {t("Next ball")}: {runOutPreview.facing} {t("faces")}
-                    {overEndsAfterThisBall ? ` (${t("the over ends, so the batters swap ends")})` : ""}
-                  </Box>
-                </Box>
+                />
               )}
             </Box>
           )}
-          {hasPlayerDetails && (
-            <Box sx={sectionSx}>
-              <Typography
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.7,
-                  color: "var(--app-accent-text, #185a9d)",
-                  fontWeight: 900,
-                  mb: 1,
-                }}
-              >
-                <PersonAddAlt1Icon fontSize="small" />
-                {isRetiring ? t("Who comes in?") : t("Select new batsman")}
-              </Typography>
-              {incomingOptions.length > 0 ? (
-                <Box sx={selectionGridSx}>
-                  {incomingOptions.map((name) => {
-                    const selected = incomingBatsman === name;
-                    return (
-                      <Button
-                        key={`new-bat-${name}`}
-                        variant={selected ? "contained" : "outlined"}
-                        startIcon={
-                          selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />
-                        }
-                        onClick={() => {
-                          setError("");
-                          setIncomingBatsman(name);
-                        }}
-                        sx={{
-                          ...optionButtonSx,
-                          color: selected
-                            ? "#fff"
-                            : "var(--app-accent-text, #185a9d)",
-                          background: selected
-                            ? "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)"
-                            : "color-mix(in srgb, var(--app-accent-start, #43cea2) 10%, #fff 90%)",
-                        }}
-                      >
-                        {name}
-                      </Button>
-                    );
-                  })}
-                </Box>
-              ) : null}
+          {runOutPreview && (
+            <Box sx={{ p: 1.25, borderRadius: 2.5, background: "#fff", border: `1px dashed ${PICK.line}`, color: PICK.ink, fontSize: "calc(13px * var(--app-font-scale, 1))" }}>
+              <div>
+                {t("Striker's end")}: <b>{runOutPreview.atStrikerEnd || t("nobody (single batter)")}</b>
+              </div>
+              <div>
+                {t("Non-striker's end")}: <b>{runOutPreview.atOtherEnd || t("nobody (single batter)")}</b>
+              </div>
+              <Box sx={{ mt: 0.5, fontWeight: 800 }}>
+                {t("Next ball")}: {runOutPreview.facing} {t("faces")}
+                {overEndsAfterThisBall ? ` (${t("the over ends, so the batters swap ends")})` : ""}
+              </Box>
             </Box>
           )}
-          {hasPlayerDetails && !availableIncomingBatters.length && allowSinglePlayerMode && (
-            <Typography
-              sx={{
-                color: "var(--app-accent-text, #185a9d)",
-                fontSize: "calc(13px * var(--app-font-scale, 1))",
-              }}
-            >
-              {t(
-                "No next batsman available. Continue with single batter mode.",
-              )}
-            </Typography>
-          )}
-          {hasPlayerDetails && !availableIncomingBatters.length && !allowSinglePlayerMode && (
-            <Typography
-              sx={{
-                color: "#e53935",
-                fontSize: "calc(13px * var(--app-font-scale, 1))",
-              }}
-            >
-              {t(
-                "No available incoming batsman left. Innings will end after this wicket.",
-              )}
-            </Typography>
+          {hasPlayerDetails && noIncomingBatter && !isRetiring && (
+            <Box sx={{ ...noteSx, color: allowSinglePlayerMode ? PICK.muted : "#9b2c22" }}>
+              {allowSinglePlayerMode
+                ? t("No next batsman available. Continue with single batter mode.")
+                : t("No available incoming batsman left. Innings will end after this wicket.")}
+            </Box>
           )}
         </Box>
       </DialogContent>
@@ -778,16 +409,24 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
           variant="contained"
           onClick={() => {
             if (!canSubmit) {
-              const missingRunOutEnd = isRunOut && hasPlayerDetails && !runOutEnd;
+              const missingFielder = needsFielder && hasFieldingPlayers && !dismissalBy;
+              const missingRunOutEnd = !missingFielder && isRunOut && hasPlayerDetails && !runOutEnd;
               setError(
                 missingRunOutEnd
                   ? t("Choose the end where the run out happened.")
-                  : isStumped && hasFieldingPlayers && !dismissalBy
-                  ? t("Choose the wicketkeeper who made the stumping.")
+                  : missingFielder
+                  ? isStumped
+                    ? t("Choose the wicketkeeper who made the stumping.")
+                    : isRunOut
+                      ? t("Choose who made the run out.")
+                      : t("Choose who took the catch.")
                   : t(
                       "Please complete wicket details. Striker/non-striker replacement must be valid.",
                     ),
               );
+              if (missingFielder) {
+                fielderRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+              }
               if (missingRunOutEnd) {
                 runOutEndRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
               }
@@ -803,9 +442,9 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
               offWide: wide,
             });
           }}
-          sx={{ ...primaryButtonSx, alignSelf: "flex-end", ml: "0 !important" }}
+          sx={{ minHeight: 46, borderRadius: 2.5, fontWeight: 900 }}
         >
-          {t("Continue")}
+          {isRetiring ? t("Continue") : t("Save wicket")}
         </Button>
       </DialogActions>
     </Dialog>

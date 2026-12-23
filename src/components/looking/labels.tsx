@@ -1,16 +1,17 @@
 import React from "react";
 import { EditNoteRounded, GavelRounded, GroupsRounded, PersonSearchRounded, SportsCricketRounded } from "@mui/icons-material";
+import type { Shirt } from "../home/sporty";
 import type { LookingKind, LookingPost, LookingState } from "../../services/LookingService";
 
 /** What each kind of post is called: on the filter, in the form, and as a sentence on the card. */
-export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: string; says: (who: string) => string; icon: React.ReactNode; color: string }> = {
+export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: string; says: (who: string) => string; icon: React.ReactNode; shirt: Shirt }> = {
   players: {
     filter: "Players",
     choice: "Players for my team",
     hint: "e.g. We need two bowlers for Sunday. 20 overs, nets from 9 am.",
     says: (who) => `${who} needs players`,
     icon: <PersonSearchRounded />,
-    color: "#185a9d",
+    shirt: "blue",
   },
   team: {
     filter: "A team",
@@ -18,7 +19,7 @@ export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: 
     hint: "e.g. Opening batter, new in town, free at weekends.",
     says: (who) => `${who} is looking for a team`,
     icon: <GroupsRounded />,
-    color: "#0f766e",
+    shirt: "teal",
   },
   opponent: {
     filter: "An opponent",
@@ -26,7 +27,7 @@ export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: 
     hint: "e.g. Friendly 20-over match, we have the ground.",
     says: (who) => `${who} is looking for an opponent`,
     icon: <SportsCricketRounded />,
-    color: "#b45309",
+    shirt: "amber",
   },
   umpire: {
     filter: "An umpire",
@@ -34,7 +35,7 @@ export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: 
     hint: "e.g. One umpire for a 20-over match, match fee paid.",
     says: (who) => `${who} needs an umpire`,
     icon: <GavelRounded />,
-    color: "#7b3fe4",
+    shirt: "purple",
   },
   scorer: {
     filter: "A scorer",
@@ -42,7 +43,7 @@ export const KINDS: Record<LookingKind, { filter: string; choice: string; hint: 
     hint: "e.g. Someone to score our league match in this app.",
     says: (who) => `${who} needs a scorer`,
     icon: <EditNoteRounded />,
-    color: "#c2185b",
+    shirt: "pink",
   },
 };
 

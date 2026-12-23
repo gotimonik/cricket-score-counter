@@ -87,7 +87,7 @@ test("a match taken over carries on, stops when it moves on, and can come back",
 test("moved between overs: the new phone picks the next bowler", async () => {
   putHandoff("ABC123", live(6, { activePlayers: { striker: "Ben", nonStriker: "Ana", bowler: "" } }));
   render(<CricketScorer />);
-  expect(await screen.findByText(/Select Next Bowler/i)).toBeInTheDocument();
+  expect(await screen.findByText("Who bowls next?")).toBeInTheDocument();
   await waitFor(() => expect(updates().length).toBeGreaterThan(0));
   expect(updates().slice(-1)[0].activePlayers.bowler).toBe("");
 });

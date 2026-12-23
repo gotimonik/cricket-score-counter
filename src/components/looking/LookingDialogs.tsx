@@ -26,8 +26,10 @@ import LookingService, {
   type NewLookingPost,
   type ReportReason,
 } from "../../services/LookingService";
+import { SHIRTS } from "../home/sporty";
 import { INK, SOFT } from "../tournament/softCard";
 import { headline, KINDS, todayText } from "./labels";
+import PlaceField from "../location/PlaceField";
 import { darkButtonSx, PhoneLink, quietButtonSx } from "./PostCard";
 
 const paper = { sx: { borderRadius: 4 } };
@@ -163,7 +165,7 @@ export const PostDialog: React.FC<{ open: boolean; kind?: LookingKind | ""; city
                     "&.Mui-focusVisible": { outline: "3px solid #D9B45A", outlineOffset: 2 },
                   }}
                 >
-                  <Box aria-hidden sx={{ width: 42, height: 42, flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: KINDS[k].color }}>{KINDS[k].icon}</Box>
+                  <Box aria-hidden sx={{ width: 42, height: 42, flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", color: "#fff", background: SHIRTS[KINDS[k].shirt][0] }}>{KINDS[k].icon}</Box>
                   <Typography component="span" sx={{ flex: 1, fontWeight: 800, fontSize: 16.5, lineHeight: 1.3, color: `${INK} !important` }}>{t(KINDS[k].choice)}</Typography>
                   <ChevronRightRounded aria-hidden sx={{ color: SOFT, flex: "none" }} />
                 </ButtonBase>
@@ -179,7 +181,7 @@ export const PostDialog: React.FC<{ open: boolean; kind?: LookingKind | ""; city
           <DialogContent>
             <Stack spacing={2.75} sx={{ pt: 1.5 }}>
               <Question id="looking-city" label={t("Which city or area?")}>
-                <TextField {...field} id="looking-city" value={post.city} onChange={(e) => set({ city: e.target.value })} required inputProps={{ maxLength: 60 }} />
+                <PlaceField id="looking-city" required maxLength={60} value={{ name: post.city, mapUrl: post.mapUrl ?? "" }} onChange={({ name, mapUrl }) => set({ city: name, mapUrl })} inputSx={field.sx} />
               </Question>
               <Box>
                 <Choices

@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Alert, Box, Button, Chip, InputAdornment, Snackbar, Stack, Tab, TextField, Typography } from "@mui/material";
-import { AddRounded, SearchRounded } from "@mui/icons-material";
+import { Alert, Box, Button, IconButton, InputAdornment, Snackbar, Stack, TextField } from "@mui/material";
+import { AddRounded, AppsRounded, CampaignRounded, CloseRounded, SearchRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import useUrlTab from "../../hooks/useUrlTab";
 import AuthService from "../../services/AuthService";
@@ -11,22 +11,29 @@ import PlayerAccountService from "../../services/PlayerAccountService";
 import AppBar from "../AppBar";
 import ConfirmDialog from "../ConfirmDialog";
 import MetaHelmet from "../MetaHelmet";
-import PageTitleWithBack from "../PageTitleWithBack";
-import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "../tournament/softCard";
+import { goldButtonSx } from "../ui/Pavilion";
 import { ListRowSkeleton, SkeletonGroup } from "../ui/Skeletons";
-import SlideTabs from "../ui/SlideTabs";
+import { SportyHeader, SportyNotice, SportyPage } from "../ui/SportyKit";
+import { BarChips, BarSwitch, FilterBar, barButtonSx, usePhone } from "../ui/FilterBar";
+import type { Shirt } from "../home/sporty";
 import { KINDS } from "./labels";
 import { PostDialog, ReplyDialog, ReportDialog, type About } from "./LookingDialogs";
 import MyLookingPanel from "./MyLookingPanel";
-import PostCard, { darkButtonSx, quietButtonSx } from "./PostCard";
+import PostCard, { quietButtonSx } from "./PostCard";
 
 const TABS = ["board", "mine"] as const;
 const PATH = "/looking";
+const kindChoices: Array<{ value: LookingKind | ""; text: string; icon: React.ReactNode; shirt: Shirt }> = [
+  { value: "", text: "Everything", icon: <AppsRounded />, shirt: "green" },
+  ...LOOKING_KINDS.map((k) => ({ value: k, text: KINDS[k].filter, icon: KINDS[k].icon, shirt: KINDS[k].shirt })),
+];
 
 /** /looking -- teams, players, opponents, umpires and scorers finding each other. */
 const LookingPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const phone = usePhone();
+  const [searching, setSearching] = React.useState(false);
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useUrlTab<(typeof TABS)[number]>("tab", TABS, "board");
   const signedIn = AuthService.isLoggedIn();
@@ -133,32 +140,13 @@ const LookingPage: React.FC = () => {
     }
   };
 
-  const chip = (value: LookingKind | "", label: string) => (
-    <Chip
-      key={value || "all"}
-      label={t(label)}
-      aria-pressed={kind === value}
-      onClick={() => setKind(value)}
-      sx={{
-        fontWeight: 700,
-        fontSize: 14,
-        color: kind === value ? "#fff" : INK,
-        background: kind === value ? "#0F2E25" : "#fff",
-        "&:hover, &.Mui-focusVisible": { background: kind === value ? "#1a4638" : "#e6eeea" },
-      }}
-    />
-  );
   const loading = (
     <SkeletonGroup label={t("Loading")}>
-      <Stack spacing={1.5}>{[0, 1, 2].map((i) => <ListRowSkeleton key={i} />)}</Stack>
+      <Stack spacing={1.5}>{[0, 1, 2].map((i) => <ListRowSkeleton key={i} tone="dark" />)}</Stack>
     </SkeletonGroup>
   );
   const box = (title: string, body: string, action?: React.ReactNode) => (
-    <Box sx={{ ...softCardSx, p: 3, textAlign: "center" }}>
-      <Typography sx={{ fontWeight: 800, fontSize: 17, color: `${INK} !important` }}>{title}</Typography>
-      <Typography sx={{ mt: 0.5, mb: action ? 2 : 0, fontWeight: 500, fontSize: 15, color: `${SOFT} !important` }}>{body}</Typography>
-      {action}
-    </Box>
+    <SportyNotice icon={<CampaignRounded />} title={title} text={body}>{action}</SportyNotice>
   );
 
   return (
@@ -169,47 +157,58 @@ const LookingPage: React.FC = () => {
         canonical={PATH}
       />
       <AppBar showHomeMenuItem />
-      <Box sx={{ flex: "1 0 auto", bgcolor: SOFT_SECTION_BACKGROUND, pb: 6 }}>
-        <Box sx={{ maxWidth: 940, mx: "auto", px: { xs: 1.5, md: 3 }, pt: 2 }}>
-          <PageTitleWithBack titleSx={{ fontSize: { xs: "calc(24px * var(--app-font-scale, 1))", sm: "calc(32px * var(--app-font-scale, 1))" }, fontWeight: 900, color: INK }}>
-            {t("Looking for")}
-          </PageTitleWithBack>
-          <Typography sx={{ mb: 2, fontWeight: 500, fontSize: 15.5, lineHeight: 1.5, color: `${SOFT} !important` }}>
-            {t("Find players, a team, an opponent, an umpire or a scorer near you.")}
-          </Typography>
-          <Button startIcon={<AddRounded />} onClick={write} data-ga-click="looking_new" sx={{ ...darkButtonSx, mb: 2, width: { xs: "100%", sm: "auto" } }}>
-            {t("Post what you need")}
-          </Button>
-
-          <SlideTabs value={tab} onChange={(_, v) => setTab(v)} fill sx={{ mb: 2 }}>
-            <Tab value="board" label={t("Board")} />
-            <Tab value="mine" label={t("My posts and replies")} />
-          </SlideTabs>
-
-          {tab === "board" && (
-            <>
-              <TextField
-                fullWidth
-                size="small"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("Search by city, area or team")}
-                inputProps={{ "aria-label": t("Search by city, area or team"), maxLength: 60 }}
-                InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment> }}
-                sx={{ "& .MuiOutlinedInput-root": { borderRadius: 3, background: "#fff" } }}
-              />
-              <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap role="group" aria-label={t("What they are looking for")} sx={{ my: 1.5 }}>
-                {chip("", "Everything")}
-                {LOOKING_KINDS.map((k) => chip(k, KINDS[k].filter))}
-              </Stack>
-            </>
-          )}
+      <SportyPage>
+        <SportyHeader title={t("Looking for")} text={t("Find players, a team, an opponent, an umpire or a scorer near you.")} icon={<CampaignRounded />} shirt="teal" />
+          <FilterBar watch={[tab, kind, search].join("|")}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <BarSwitch label={t("Board or my posts")} ga="looking_tab" options={[{ value: "board", text: t("Board") }, { value: "mine", text: t(phone ? "My posts" : "My posts and replies") }]} value={tab} onPick={setTab} />
+              <Button startIcon={<AddRounded />} onClick={write} aria-label={t("Post what you need")} data-ga-click="looking_new" sx={{ ...goldButtonSx, flexShrink: 0, minHeight: 46, px: 2 }}>
+                {t(phone ? "Post" : "Post what you need")}
+              </Button>
+            </Box>
+            {/* Phones: one row for both, the search opens over the choices. */}
+            {tab === "board" && (!phone || searching || query) && (
+                <TextField
+                  fullWidth
+                  autoFocus={phone && searching}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t(phone ? "City, area or team" : "Search by city, area or team")}
+                  inputProps={{ "aria-label": t("Search by city, area or team"), maxLength: 60, enterKeyHint: "search" }}
+                  InputProps={{
+                    startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment>,
+                    endAdornment: (phone || query) && (
+                      <IconButton
+                        edge="end"
+                        aria-label={t("Close search")}
+                        onClick={() => {
+                          setQuery("");
+                          setSearching(false);
+                        }}
+                        sx={{ width: 44, height: 44 }}
+                      >
+                        <CloseRounded />
+                      </IconButton>
+                    ),
+                  }}
+                  sx={{ "& .MuiOutlinedInput-root": { minHeight: 48, borderRadius: 99, background: "#fff" }, "& .MuiInputBase-input": { py: 1.25 } }}
+                />
+            )}
+            {tab === "board" && (!phone || !(searching || query)) && (
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                  {phone && <Button onClick={() => setSearching(true)} aria-label={t("Search by city, area or team")} data-ga-click="looking_search" sx={{ ...barButtonSx, width: 44, minHeight: 44, px: 0 }}>
+                    <SearchRounded />
+                  </Button>}
+                  <BarChips<LookingKind | ""> label={t("What they are looking for")} ga="looking_filter" options={kindChoices} value={kind} onPick={setKind} />
+                </Box>
+            )}
+          </FilterBar>
 
           {problem ? (
             <Alert severity="error" action={<Button onClick={reload} sx={quietButtonSx}>{t("Try again")}</Button>}>{problem}</Alert>
           ) : tab === "mine" ? (
             !signedIn ? (
-              box(t("Sign in to see your posts"), t("Your posts, the replies to them and your own replies are here."), <Button onClick={() => signIn(`${PATH}?tab=mine`)} sx={darkButtonSx}>{t("Sign in")}</Button>)
+              box(t("Sign in to see your posts"), t("Your posts, the replies to them and your own replies are here."), <Button onClick={() => signIn(`${PATH}?tab=mine`)} sx={goldButtonSx}>{t("Sign in")}</Button>)
             ) : mine ? (
               <MyLookingPanel data={mine} onChanged={(message) => { setNotice(message); reload(); }} onReport={setReporting} onBlock={setBlocking} />
             ) : loading
@@ -240,8 +239,7 @@ const LookingPage: React.FC = () => {
               )}
             </>
           )}
-        </Box>
-      </Box>
+      </SportyPage>
 
       <PostDialog
         open={writing}

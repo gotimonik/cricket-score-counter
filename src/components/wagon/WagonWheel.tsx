@@ -42,6 +42,8 @@ const FILTERS: ReadonlyArray<{ key: Filter; label: string; test: (runs: number) 
   { key: "sixes", label: "6s", test: (r) => r >= 6 },
 ];
 
+const pill = { height: { xs: 38, sm: 30 }, borderRadius: 99, fontWeight: 800, fontSize: { xs: 14, sm: 13 } } as const;
+
 interface WagonWheelProps {
   shots: WagonShot[];
   /** Show the zone-by-zone breakdown under the ground. */
@@ -85,12 +87,11 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
         {FILTERS.map((f) => (
           <Chip
             key={f.key}
-            size="small"
             label={t(f.label)}
             onClick={() => setFilter(f.key)}
             data-ga-click={`wagon_filter_${f.key}`}
             sx={{
-              fontWeight: 800,
+              ...pill,
               background: filter === f.key ? LIVE_BOARD.green : "#eef2f0",
               color: filter === f.key ? "#fff" : "#26343f",
               "&:hover": { background: filter === f.key ? LIVE_BOARD.green : "#e2e9e5" },
@@ -98,20 +99,19 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
           />
         ))}
         <Chip
-          size="small"
           label={t("Zones")}
           onClick={() => setZonesOn((v) => !v)}
           variant={zonesOn ? "filled" : "outlined"}
           data-ga-click="wagon_zones_toggle"
           sx={{
-            fontWeight: 800,
+            ...pill,
             background: zonesOn ? "var(--app-accent-end, #185a9d)" : "transparent",
             color: zonesOn ? "#fff" : "#26343f",
             "&:hover": { background: zonesOn ? "var(--app-accent-end, #185a9d)" : "#e2e9e5" },
           }}
         />
       </Box>
-      <Box sx={{ maxWidth: 340, mx: "auto" }}>
+      <Box sx={{ maxWidth: { xs: 440, sm: 340 }, mx: "auto" }}>
         <Ground
           leftHanded={leftHanded}
           showSideLabels={showSides}
@@ -170,8 +170,9 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
           {zonesOn &&
             sectors.map((z, i) => {
               const mid = i * 45 + 22.5;
-              const runsAt = groundPoint(mid, oneHand ? 64 : 72);
-              const nameAt = groundPoint(mid, 79);
+              const runsAt = groundPoint(mid, oneHand ? 66 : 72);
+              // Right under its number, so the two never overlap.
+              const nameAt = { x: runsAt.x, y: runsAt.y + 8.5 };
               return (
                 <g key={`t${i}`} data-testid="wagon-zone-label">
                   {oneHand && (
@@ -179,14 +180,14 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
                       x={nameAt.x}
                       y={nameAt.y + 2.5}
                       textAnchor="middle"
-                      style={{ ...zoneTextStyle, fontSize: 6.5, fill: "rgba(255,255,255,0.85)" }}
+                      style={{ ...zoneTextStyle, fontSize: 6.5, fill: "#fff", paintOrder: "stroke", stroke: "rgba(15,46,37,0.6)", strokeWidth: 1.6 }}
                     >
                       {t(SHOT_ZONE_LABELS[sectorZone(i)])}
                     </text>
                   )}
                   <text
                     x={runsAt.x}
-                    y={runsAt.y + 3.5}
+                    y={runsAt.y + 1}
                     textAnchor="middle"
                     style={{ ...zoneTextStyle, fontSize: 10, fill: "#fff", paintOrder: "stroke", stroke: "rgba(15,46,37,0.75)", strokeWidth: 2.2 }}
                   >
@@ -209,7 +210,7 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
         <Box sx={{ mt: 1.25 }}>
           {showSides && sideTotal > 0 && (
             <Box sx={{ mb: 1 }}>
-              <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12.5px * var(--app-font-scale, 1))", fontWeight: 800, color: "#26343f" }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(13.5px * var(--app-font-scale, 1))", fontWeight: 800, color: "#26343f" }}>
                 <span>{t("Off side")} {Math.round((summary.offSideRuns / sideTotal) * 100)}%</span>
                 <span>{t("Leg side")} {Math.round((summary.legSideRuns / sideTotal) * 100)}%</span>
               </Box>
@@ -219,26 +220,26 @@ const WagonWheel: React.FC<WagonWheelProps> = ({ shots, showZones = true, mixedB
               </Box>
             </Box>
           )}
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 2, rowGap: 0.6 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: 2, rowGap: { xs: 1.25, sm: 0.6 } }}>
             {SHOT_ZONES.map((zone) => {
               const z = summary.zones[zone];
               return (
                 <Box key={zone}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12.5px * var(--app-font-scale, 1))", color: "#26343f" }}>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "calc(13.5px * var(--app-font-scale, 1))", color: "#26343f" }}>
                     <Box component="span" sx={{ fontWeight: 700 }}>{t(SHOT_ZONE_LABELS[zone])}</Box>
                     <Box component="span" sx={{ fontWeight: 800 }}>
                       {z.runs}
                       <Box component="span" sx={{ fontWeight: 600, opacity: 0.65 }}> ({z.shots})</Box>
                     </Box>
                   </Box>
-                  <Box sx={{ height: 5, borderRadius: 99, background: "#e6ecf2", mt: 0.25 }}>
+                  <Box sx={{ height: 7, borderRadius: 99, background: "#e6ecf2", mt: 0.25 }}>
                     <Box sx={{ width: `${(z.runs / maxZoneRuns) * 100}%`, height: "100%", borderRadius: 99, background: "var(--app-accent-end, #185a9d)" }} />
                   </Box>
                 </Box>
               );
             })}
           </Box>
-          <Typography sx={{ mt: 0.75, fontSize: "calc(11.5px * var(--app-font-scale, 1))", color: "#5b6976", fontWeight: 600 }}>
+          <Typography sx={{ mt: 0.75, fontSize: "calc(13px * var(--app-font-scale, 1))", color: "#5b6976", fontWeight: 600 }}>
             {t("Runs (scoring shots) by zone. Zones are from the batter's side, so left-handers are mirrored.")}
           </Typography>
         </Box>

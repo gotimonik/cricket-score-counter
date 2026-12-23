@@ -13,6 +13,7 @@ import {
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
+import { scoreboardBackground, shirtBackground, type Shirt } from "./sporty";
 
 export const WHATS_NEW_ID = "whats-new";
 export const LIVE_STREAMING_ID = "live-streaming";
@@ -23,13 +24,13 @@ export const LIVE_STREAMING_ID = "live-streaming";
  * use today. The hero line below and the pop-up
  * (FirstVisitModal, new ANNOUNCEMENT_ID) name the first one in their own words.
  */
-const NEWS: Array<{ title: string; body: string; to: string; icon: React.ReactNode; ga: string }> = [
-  { title: "Find players, a team or an umpire", body: "Post what you need. People near you reply.", to: "/looking", icon: <PersonSearchRounded />, ga: "home_new_looking" },
-  { title: "Live score on your video", body: "Put your score on a YouTube or Facebook stream.", to: `/#${LIVE_STREAMING_ID}`, icon: <LiveTvRounded />, ga: "home_new_stream" },
-  { title: "Follow matches and players", body: "Get told when they play and who won.", to: "/explore/live", icon: <NotificationsActiveRounded />, ga: "home_new_follow" },
-  { title: "Rain? Get the new target", body: "Overs cut short: the app works out the score to win.", to: "/create-game", icon: <WaterDropRounded />, ga: "home_new_rain" },
-  { title: "Groups, quarter-finals and finals", body: "Tables fill in by themselves. See who can still qualify.", to: "/tournaments", icon: <AccountTreeRounded />, ga: "home_new_groups" },
-  { title: "More scorers and your sponsors", body: "Let others score your tournament, and show sponsor logos.", to: "/tournaments", icon: <GroupAddRounded />, ga: "home_new_scorers" },
+const NEWS: Array<{ title: string; body: string; to: string; icon: React.ReactNode; shirt: Shirt; ga: string }> = [
+  { title: "Find players, a team or an umpire", body: "Post what you need. People near you reply.", to: "/looking", icon: <PersonSearchRounded />, shirt: "teal", ga: "home_new_looking" },
+  { title: "Live score on your video", body: "Put your score on a YouTube or Facebook stream.", to: `/#${LIVE_STREAMING_ID}`, icon: <LiveTvRounded />, shirt: "red", ga: "home_new_stream" },
+  { title: "Follow matches and players", body: "Get told when they play and who won.", to: "/explore/live", icon: <NotificationsActiveRounded />, shirt: "blue", ga: "home_new_follow" },
+  { title: "Rain? Get the new target", body: "Overs cut short: the app works out the score to win.", to: "/create-game", icon: <WaterDropRounded />, shirt: "steel", ga: "home_new_rain" },
+  { title: "Groups, quarter-finals and finals", body: "Tables fill in by themselves. See who can still qualify.", to: "/tournaments", icon: <AccountTreeRounded />, shirt: "amber", ga: "home_new_groups" },
+  { title: "More scorers and your sponsors", body: "Let others score your tournament, and show sponsor logos.", to: "/tournaments", icon: <GroupAddRounded />, shirt: "purple", ga: "home_new_scorers" },
 ];
 
 /** One line at the top of the hero, so the newest thing is seen without scrolling. */
@@ -110,14 +111,16 @@ const HomeWhatsNew: React.FC = () => {
         boxSizing: "border-box",
         borderRadius: { xs: 4, sm: 5 },
         textAlign: "left",
-        background: "#f7f5ee",
+        border: "1px solid rgba(217,180,90,0.45)",
+        borderTop: `4px solid ${BOARD.gold}`,
+        background: scoreboardBackground,
         // Stay clear of the bar at the top after a jump to here.
         scrollMarginTop: "84px",
       }}
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-        <CampaignRounded aria-hidden sx={{ color: "#a87a14", fontSize: 26 }} />
-        <Typography id="home-whats-new-title" component="h2" sx={{ fontWeight: 900, lineHeight: 1.2, color: `${BOARD.green} !important`, fontSize: { xs: "calc(21px * var(--app-font-scale, 1))", sm: "calc(25px * var(--app-font-scale, 1))" } }}>
+        <CampaignRounded aria-hidden sx={{ color: BOARD.goldLight, fontSize: 28, transform: "rotate(-8deg)" }} />
+        <Typography id="home-whats-new-title" component="h2" sx={{ fontWeight: 900, lineHeight: 1.2, color: `${BOARD.goldLight} !important`, fontSize: { xs: "calc(21px * var(--app-font-scale, 1))", sm: "calc(25px * var(--app-font-scale, 1))" } }}>
           {t("What's new")}
         </Typography>
       </Box>
@@ -134,21 +137,24 @@ const HomeWhatsNew: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 gap: 1.25,
-                p: 1.25,
+                pr: 1,
+                minHeight: 84,
+                overflow: "hidden",
                 borderRadius: 3,
                 textDecoration: "none",
-                background: "#fff",
-                boxShadow: "0 1px 3px rgba(15,46,37,0.12)",
-                "&:hover": { boxShadow: "0 4px 14px rgba(15,46,37,0.18)" },
+                background: "rgba(255,255,255,0.08)",
+                border: "1px solid rgba(255,255,255,0.14)",
+                transition: "background 150ms ease, transform 150ms ease",
+                "&:hover": { background: "rgba(255,255,255,0.14)", transform: "translateY(-2px)" },
                 "&:focus-visible": { outline: `3px solid ${BOARD.gold}`, outlineOffset: 2 },
               }}
             >
-              <Box aria-hidden sx={{ flex: "none", width: 42, height: 42, borderRadius: "50%", display: "grid", placeItems: "center", color: BOARD.goldLight, background: BOARD.green }}>{item.icon}</Box>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800, lineHeight: 1.25, color: `${BOARD.green} !important`, fontSize: "calc(15.5px * var(--app-font-scale, 1))" }}>{t(item.title)}</Typography>
-                <Typography sx={{ mt: 0.3, fontWeight: 500, lineHeight: 1.4, color: "#56665f !important", fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}>{t(item.body)}</Typography>
+              <Box aria-hidden sx={{ flex: "none", alignSelf: "stretch", width: 68, pr: 1, boxSizing: "border-box", display: "grid", placeItems: "center", color: "#fff", background: shirtBackground(item.shirt), clipPath: "polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%)", "& svg": { fontSize: 28 } }}>{item.icon}</Box>
+              <Box sx={{ flex: 1, minWidth: 0, py: 1.1 }}>
+                <Typography sx={{ fontWeight: 900, fontStyle: "italic", lineHeight: 1.25, color: "#fff !important", fontSize: "calc(15.5px * var(--app-font-scale, 1))" }}>{t(item.title)}</Typography>
+                <Typography sx={{ mt: 0.3, fontWeight: 500, lineHeight: 1.4, color: "rgba(255,255,255,0.85) !important", fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}>{t(item.body)}</Typography>
               </Box>
-              <ChevronRightRounded aria-hidden sx={{ flex: "none", color: "#56665f" }} />
+              <ChevronRightRounded aria-hidden sx={{ flex: "none", color: BOARD.goldLight }} />
             </Box>
           </Box>
         ))}

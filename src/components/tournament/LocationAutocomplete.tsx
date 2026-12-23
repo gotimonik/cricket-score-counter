@@ -26,6 +26,8 @@ interface Props {
   onPlaceSelected: (place: PickedPlace) => void;
   label?: string;
   required?: boolean;
+  placeholder?: string;
+  helperText?: React.ReactNode;
   sx?: SxProps<Theme>;
 }
 
@@ -51,7 +53,7 @@ const PoweredByGooglePaper = (props: React.HTMLAttributes<HTMLElement>) => (
  * else still works as plain text. Without REACT_APP_GOOGLE_MAPS_API_KEY (or
  * if Google rejects the key) it's just a normal text field.
  */
-export default function LocationAutocomplete({ value, onChange, onPlaceSelected, label = "Location", required, sx }: Props) {
+export default function LocationAutocomplete({ value, onChange, onPlaceSelected, label = "Location", required, placeholder = "Search a ground or area", helperText, sx }: Props) {
   const [options, setOptions] = React.useState<Suggestion[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [unavailable, setUnavailable] = React.useState(!hasGoogleMapsKey);
@@ -65,7 +67,7 @@ export default function LocationAutocomplete({ value, onChange, onPlaceSelected,
 
   const fetchSuggestions = (input: string) => {
     window.clearTimeout(debounceRef.current);
-    if (unavailable || input.trim().length < 2) {
+    if (unavailable || input.trim().length < 2 || /https?:/i.test(input)) {
       setOptions([]);
       return;
     }
@@ -127,7 +129,7 @@ export default function LocationAutocomplete({ value, onChange, onPlaceSelected,
   };
 
   if (unavailable) {
-    return <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} required={required} sx={sx} />;
+    return <TextField label={label} value={value} onChange={(e) => onChange(e.target.value)} required={required} placeholder={placeholder} helperText={helperText} sx={sx} />;
   }
 
   return (
@@ -176,8 +178,8 @@ export default function LocationAutocomplete({ value, onChange, onPlaceSelected,
           {...params}
           label={label}
           required={required}
-          placeholder="Search a ground or area"
-          helperText="Pick a suggestion to pin the exact ground on Google Maps"
+          placeholder={placeholder}
+          helperText={helperText ?? "Pick a suggestion to pin the exact ground on Google Maps"}
         />
       )}
       sx={sx}

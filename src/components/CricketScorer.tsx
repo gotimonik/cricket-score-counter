@@ -526,6 +526,8 @@ const ModalsSection: React.FC<{
   isOpenTargetScoreModal: boolean;
   /** The chase as it would start now. */
   nextChase: ChaseSetup;
+  /** Takes back the ball that ended the innings or the match, when there is one. */
+  onUndoLastBall?: () => void;
   onBeginChase: () => void;
   /** Rain: set the overs and target before the chase starts. */
   onRainAtBreak?: () => void;
@@ -583,6 +585,7 @@ const ModalsSection: React.FC<{
           note={revisedTargetText(props.nextChase)}
           teamName={props.teams[1]}
           onRain={props.onRainAtBreak}
+          onUndo={props.onUndoLastBall}
           handleSubmit={() => {
             props.onBeginChase();
             props.onCloseTargetScoreModal();
@@ -595,6 +598,7 @@ const ModalsSection: React.FC<{
           teamName={props.winningTeam}
           resultText={props.winningResultText}
           playerOfTheMatch={props.playerOfTheMatch}
+          onUndo={props.onUndoLastBall}
           endsHere={props.endsHere}
           handleSubmit={async () => {
             const finalizeResult = await props.onFinalizeMatch?.(
@@ -1354,20 +1358,9 @@ const CricketScorer: React.FC = () => {
   );
 
   const promptOpeningPlayers = useCallback(
-    (
-      nextTargetScore: number,
-      nextTeams: string[],
-      roster: PlayerRosterByTeam,
-    ) => {
-      const nextBattingTeam = nextTargetScore > 0 ? nextTeams[1] : nextTeams[0];
-      const nextBowlingTeam = nextTargetScore > 0 ? nextTeams[0] : nextTeams[1];
-      const nextBattingPlayers = roster[nextBattingTeam] ?? [];
-      const nextBowlingPlayers = roster[nextBowlingTeam] ?? [];
-      setOpeningPlayersSelection({
-        striker: nextBattingPlayers[0] ?? "",
-        nonStriker: nextBattingPlayers[1] ?? nextBattingPlayers[0] ?? "",
-        bowler: nextBowlingPlayers[0] ?? "",
-      });
+    () => {
+      // Nobody is filled in: a guess here ends up in the scorecard.
+      setOpeningPlayersSelection({ striker: "", nonStriker: "", bowler: "" });
       onOpenOpeningPlayersModal();
     },
     [onOpenOpeningPlayersModal],
@@ -2108,6 +2101,18 @@ const CricketScorer: React.FC = () => {
     if (effect.wickets) setWickets((prev) => Math.max(0, prev - 1));
   };
 
+  /** Undo from "Who bowls next?", "Target Ready!" or the result: close them and carry on. */
+  const canUndoLastBall =
+    eventsThisInnings > 0 && !rain?.stopped && lastCutOf(rain, targetScore > 0)?.events !== eventsThisInnings;
+  const undoFromPopup = () => {
+    undoLastEvent();
+    setPendingNextOverState(null);
+    setWinningTeam("");
+    onCloseNextBowlerModal();
+    onCloseTargetScoreModal();
+    onCloseMatchWinnerModal();
+  };
+
   const resetAllState = ({
     resetTargetOvers,
     resetMatchLengthMode,
@@ -2171,13 +2176,13 @@ const CricketScorer: React.FC = () => {
     }
     const nextTargetScore = resetTargetScore ?? targetScore;
     const nextTeams = resetTeamNames ?? teams;
-    if (hasRosteredMode) {
+    if (hasRosteredMode && !promptForOpeners) {
       initializeActivePlayers(nextTargetScore, nextTeams, playerRosterByTeam);
     } else {
       setActivePlayers({ striker: "", nonStriker: "", bowler: "" });
     }
     if (promptForOpeners && hasRosteredMode) {
-      promptOpeningPlayers(nextTargetScore, nextTeams, playerRosterByTeam);
+      promptOpeningPlayers();
     }
   };
 
@@ -2390,7 +2395,7 @@ const CricketScorer: React.FC = () => {
       const balls = Object.values(overs).flat();
       const limit = match.totalBalls || match.targetOvers * getBallsPerOver(match.matchLengthMode);
       if (!balls.length) {
-        promptOpeningPlayers(match.targetScore, match.teams, roster);
+        promptOpeningPlayers();
       } else if (
         match.currentBallOfOver === 0 &&
         !(overs[match.currentOver] ?? []).length &&
@@ -2804,7 +2809,7 @@ const CricketScorer: React.FC = () => {
             recentEventsByTeams: {},
           });
           if (hasTournamentPlayers) {
-            promptOpeningPlayers(0, teamOrder, roster);
+            promptOpeningPlayers();
           }
           setSaveNotice({
             open: true,
@@ -2947,7 +2952,7 @@ const CricketScorer: React.FC = () => {
             setRemainingBalls(0);
             setActivePlayers({ striker: "", nonStriker: "", bowler: "" });
             if (playerRosterEnabled) {
-              promptOpeningPlayers(0, [team1, team2], roster);
+              promptOpeningPlayers();
             }
             setTeamNameModalOpen(false);
           }}
@@ -3339,8 +3344,16 @@ const CricketScorer: React.FC = () => {
               striker={openingPlayersSelection.striker}
               nonStriker={openingPlayersSelection.nonStriker}
               bowler={openingPlayersSelection.bowler}
-              onChange={(selection) =>
-                setOpeningPlayersSelection(sanitizeActivePlayers(selection))
+              onChange={setOpeningPlayersSelection}
+              onAddPlayer={addPlayer}
+              onBack={
+                // Only a friendly match has a setup screen to go back to.
+                !tournamentContext && !targetScore && !isTieBreakerActive && eventsThisInnings === 0
+                  ? () => {
+                      onCloseOpeningPlayersModal();
+                      setTargetOvers(0);
+                    }
+                  : undefined
               }
               onConfirm={() => {
                 const sanitized = sanitizeActivePlayers(
@@ -3361,8 +3374,15 @@ const CricketScorer: React.FC = () => {
               }}
             />
             <NextBowlerModal
-              open={isOpenNextBowlerModal}
+              // The ball that ends an innings also ends an over: no next bowler then.
+              open={isOpenNextBowlerModal && !isInningsBallsComplete && !isAllOut && !winningTeam}
               bowlers={bowlingPlayers}
+              figures={playerScorecardByTeam[bowlingTeam]?.bowling}
+              ballsPerOver={ballsPerOver}
+              likely={(recentEvents[currentOver - 2] ?? []).find((event) => event.bowler)?.bowler}
+              taken={[...battingPlayers, ...bowlingPlayers]}
+              onAddPlayer={(name) => addPlayer(bowlingTeam, name)}
+              onUndo={canUndoLastBall ? undoFromPopup : undefined}
               currentBowler={
                 isManualBowlerChange
                   ? previousOverBowler
@@ -3442,6 +3462,8 @@ const CricketScorer: React.FC = () => {
           availableIncomingBatters={
             hasRosteredMode ? availableIncomingBatters : []
           }
+          takenNames={[...battingPlayers, ...bowlingPlayers]}
+          onAddBatter={hasRosteredMode ? (name) => addPlayer(battingTeam, name) : undefined}
           allowSinglePlayerMode={singlePlayerModeEnabled}
           initialWicketType={pendingWicketEvent?.forcedWicketType}
           lockWicketType={pendingWicketEvent?.lockWicketType}
@@ -3529,6 +3551,7 @@ const CricketScorer: React.FC = () => {
           isOpenTargetScoreModal={isOpenTargetScoreModal}
           nextChase={nextChase}
           onBeginChase={() => beginChase()}
+          onUndoLastBall={canUndoLastBall ? undoFromPopup : undefined}
           onRainAtBreak={canUseRain ? () => setRainOpen(true) : undefined}
           endsHere={winningTeam === NO_RESULT || (winningTeam === "Tied" && Boolean(rain?.stopped))}
           teams={teams}

@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { EditRounded, EmojiEventsRounded, VerifiedRounded } from "@mui/icons-material";
+import { CompareArrowsRounded, EditRounded, EmojiEventsRounded, VerifiedRounded } from "@mui/icons-material";
 import { playerAvatarSrc, type PublicPlayer } from "../../services/PlayerAccountService";
 import { visibilityIcon, visibilityLabel } from "../privacy/VisibilityPicker";
 import { formatDate } from "./ProfileUi";
@@ -55,6 +55,49 @@ const SeamRule: React.FC = () => (
   </Box>
 );
 
+/** Button styles that match the card, for pages passing their own `actions`. */
+export const boardButtonSx = {
+  gold: {
+    textTransform: "none",
+    fontWeight: 800,
+    borderRadius: 2,
+    py: 0.9,
+    whiteSpace: "nowrap",
+    color: "#2a1f05",
+    background: `linear-gradient(180deg, ${BOARD.goldLight}, ${BOARD.gold})`,
+    "&:hover": { background: BOARD.goldLight },
+    "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
+  },
+  ghost: {
+    textTransform: "none",
+    fontWeight: 800,
+    borderRadius: 2,
+    py: 0.9,
+    whiteSpace: "nowrap",
+    color: BOARD.chalk,
+    border: "1px solid rgba(237,233,220,0.3)",
+    "&:hover": { background: "rgba(237,233,220,0.08)" },
+    "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
+    "&.Mui-disabled": { color: "rgba(237,233,220,0.35)", borderColor: "rgba(237,233,220,0.15)" },
+  },
+} as const;
+
+/** Phones: the card's buttons share one height and shape, side by side. */
+const phoneButton = {
+  "@media (max-width: 599.95px)": {
+    minWidth: 0,
+    minHeight: 42,
+    px: "6px",
+    py: 0,
+    borderRadius: "99px",
+    fontSize: "calc(clamp(12.5px, 3.6vw, 14px) * var(--app-font-scale, 1))",
+    whiteSpace: "nowrap",
+    "& .MuiButton-startIcon": { ml: 0, mr: "5px" },
+  },
+  // Very small phones: room for the words.
+  "@media (max-width: 359.95px)": { "& .MuiButton-startIcon": { display: "none" } },
+} as const;
+
 export interface ProfileHeroStat {
   label: string;
   value: React.ReactNode;
@@ -71,11 +114,13 @@ const ProfileHero: React.FC<{
   onAchievements?: () => void;
   /** Follow button next to Share, for other people's profiles. */
   follow?: React.ReactNode;
+  /** Phones: a Compare button in the card (wider screens have it on the page). */
+  onCompare?: () => void;
   /** Replaces the default Share / Edit buttons. */
   actions?: React.ReactNode;
   /** Extra content under the board. */
   footer?: React.ReactNode;
-}> = ({ player, stats, achievements = 0, debut, isOwner, onShare, onEdit, onAchievements, follow, actions, footer }) => {
+}> = ({ player, stats, achievements = 0, debut, isOwner, onShare, onEdit, onAchievements, follow, onCompare, actions, footer }) => {
   const avatar = playerAvatarSrc(player.avatarUrl);
   const tags = [player.battingStyle, player.bowlingStyle].filter(Boolean);
   const meta = [player.role, player.city].filter(Boolean).join(", ");
@@ -95,9 +140,9 @@ const ProfileHero: React.FC<{
         overflow: "hidden",
         borderRadius: { xs: 3, sm: 4 },
         color: BOARD.chalk,
-        px: { xs: 2, sm: 3.5 },
-        pt: { xs: 2.25, sm: 3 },
-        pb: { xs: 2, sm: 2.75 },
+        px: { xs: 1.75, sm: 3.5 },
+        pt: { xs: 1.75, sm: 3 },
+        pb: { xs: 1.75, sm: 2.75 },
         border: `1px solid rgba(217,180,90,0.35)`,
         boxShadow: "0 18px 40px rgba(6, 26, 20, 0.28), inset 0 1px 0 rgba(241,214,138,0.18)",
         // Board panels: faint vertical planks over a lit-from-above green.
@@ -107,6 +152,7 @@ const ProfileHero: React.FC<{
         // Inner gold frame, like the moulding round an honours board.
         "&::after": {
           content: '""',
+          display: { xs: "none", sm: "block" },
           position: "absolute",
           inset: { xs: 6, sm: 8 },
           borderRadius: { xs: 2.5, sm: 3.5 },
@@ -115,12 +161,12 @@ const ProfileHero: React.FC<{
         },
       }}
     >
-      <Stack direction="row" spacing={{ xs: 1.75, sm: 2.5 }} alignItems="center" sx={{ position: "relative", zIndex: 1 }}>
+      <Stack direction="row" spacing={{ xs: 1.5, sm: 2.5 }} alignItems="center" sx={{ position: "relative", zIndex: 1 }}>
         <Box
           sx={{
             flex: "none",
-            width: { xs: 76, sm: 104 },
-            height: { xs: 76, sm: 104 },
+            width: { xs: 68, sm: 104 },
+            height: { xs: 68, sm: 104 },
             borderRadius: "50%",
             p: "3px",
             background: `conic-gradient(from 210deg, ${BOARD.goldLight}, ${BOARD.gold}, #8a6a22, ${BOARD.goldLight})`,
@@ -152,7 +198,7 @@ const ProfileHero: React.FC<{
             component="h1"
             sx={{
               fontWeight: 900,
-              fontSize: { xs: "clamp(24px, 7.4vw, 30px)", sm: 38 },
+              fontSize: { xs: "clamp(20px, 5.9vw, 24px)", sm: 38 },
               lineHeight: 1.05,
               letterSpacing: "-0.015em",
               wordBreak: "break-word",
@@ -160,14 +206,26 @@ const ProfileHero: React.FC<{
             }}
           >
             {player.name}
+            {player.registered && (
+              <VerifiedRounded titleAccess="Registered player" sx={{ display: { xs: "inline-block", sm: "none" }, ml: 0.6, fontSize: 18, verticalAlign: "-2px", color: BOARD.goldLight }} />
+            )}
           </Typography>
-          <Typography sx={{ mt: 0.5, fontSize: { xs: 13.5, sm: 15 }, fontWeight: 600, color: "rgba(237,233,220,0.78)" }}>
+          <Typography component="div" sx={{ mt: { xs: 0.35, sm: 0.5 }, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, fontSize: { xs: 13.5, sm: 15 }, fontWeight: 600, color: "rgba(237,233,220,0.85)", overflowWrap: "anywhere" }}>
             @{player.username}
+            {isOwner && player.visibility && (
+              <Box component="span" sx={{ display: { xs: "inline-flex", sm: "none" }, alignItems: "center", gap: 0.4, color: "rgba(237,233,220,0.7)" }}>
+                {visibilityIcon(player.visibility, 14)} {visibilityLabel(player.visibility)}
+              </Box>
+            )}
           </Typography>
           {meta && (
-            <Typography sx={{ fontSize: { xs: 13, sm: 14 }, fontWeight: 600, color: "rgba(237,233,220,0.6)" }}>{meta}</Typography>
+            <Typography sx={{ fontSize: { xs: 13.5, sm: 14 }, fontWeight: 600, color: { xs: "rgba(237,233,220,0.85)", sm: "rgba(237,233,220,0.6)" } }}>{meta}</Typography>
           )}
-          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+          {/* Phones: one quiet line; wider screens: chips. */}
+          {tags.length > 0 && (
+            <Typography sx={{ display: { xs: "block", sm: "none" }, fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: "rgba(237,233,220,0.7)" }}>{tags.join(" · ")}</Typography>
+          )}
+          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ display: { xs: "none", sm: "flex" }, mt: 1 }}>
             {player.registered && (
               <Stack direction="row" spacing={0.4} alignItems="center" sx={{ color: BOARD.goldLight, fontSize: 12.5, fontWeight: 700 }}>
                 <VerifiedRounded sx={{ fontSize: 15 }} />
@@ -184,10 +242,12 @@ const ProfileHero: React.FC<{
       </Stack>
 
       <Box sx={{ position: "relative", zIndex: 1 }}>
-        <SeamRule />
+        <Box sx={{ display: { xs: "none", sm: "block" } }}>
+          <SeamRule />
+        </Box>
 
         {stats.length > 0 && (
-        <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
+        <Box component="dl" sx={{ m: 0, mt: { xs: 1.5, sm: 0 }, py: { xs: 1.1, sm: 0 }, borderRadius: { xs: 2.5, sm: 0 }, background: { xs: "rgba(0,0,0,0.24)", sm: "none" }, display: "grid", gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((s, i) => (
             <Box
               key={s.label}
@@ -204,7 +264,7 @@ const ProfileHero: React.FC<{
               </Box>
               <Box
                 component="dd"
-                sx={{ m: 0, fontWeight: 900, fontSize: { xs: 26, sm: 34 }, lineHeight: 1, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", ...goldText }}
+                sx={{ m: 0, fontWeight: 900, fontSize: { xs: 22, sm: 34 }, lineHeight: 1, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", ...goldText }}
               >
                 {s.value}
               </Box>
@@ -214,7 +274,7 @@ const ProfileHero: React.FC<{
         )}
 
         {(since || achievements > 0) && (
-          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mt: 2, minHeight: 24 }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ display: { xs: "none", sm: "flex" }, mt: 2, minHeight: 24 }}>
             <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: "rgba(237,233,220,0.6)" }}>{since}</Typography>
             {achievements > 0 && (
               <Box
@@ -247,14 +307,14 @@ const ProfileHero: React.FC<{
         )}
 
         {actions ? (
-          <Stack direction="row" spacing={1} sx={{ mt: 2, "& > .MuiButton-root": { flex: { xs: 1, sm: "0 0 auto" }, px: { sm: 2.5 } } }}>
+          <Stack direction="row" spacing={1} sx={{ mt: { xs: 1.5, sm: 2 }, "& > .MuiButton-root": { flex: { xs: 1, sm: "0 0 auto" }, px: { sm: 2.5 }, ...phoneButton } }}>
             {actions}
           </Stack>
         ) : (onShare || follow || (isOwner && onEdit)) && (
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", mt: 2, "& > .MuiButton-root": { flex: { xs: "1 1 auto", sm: "0 0 auto" }, px: { sm: 2.5 } } }}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: { xs: "nowrap", sm: "wrap" }, mt: { xs: 1.5, sm: 2 }, "& > .MuiButton-root": { flex: { xs: "1 1 0", sm: "0 0 auto" }, px: { sm: 2.5 }, ...phoneButton } }}>
             {onShare && player.visibility !== "hidden" && (
               <ShareButton onClick={onShare} sx={{ py: 0.9 }}>
-                Share profile
+                Share<Box component="span" sx={{ display: { xs: "none", sm: "inline" }, whiteSpace: "pre" }}> profile</Box>
               </ShareButton>
             )}
             {follow}
@@ -273,13 +333,18 @@ const ProfileHero: React.FC<{
                   "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
                 }}
               >
-                Edit profile
+                Edit<Box component="span" sx={{ display: { xs: "none", sm: "inline" }, whiteSpace: "pre" }}> profile</Box>
+              </Button>
+            )}
+            {onCompare && (
+              <Button startIcon={<CompareArrowsRounded />} onClick={onCompare} data-ga-click="player_compare" sx={{ ...boardButtonSx.ghost, display: { sm: "none" } }}>
+                Compare
               </Button>
             )}
           </Stack>
         )}
         {isOwner && player.visibility && (
-          <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="center" sx={{ mt: 1.25, color: "rgba(237,233,220,0.6)", fontSize: 12.5, fontWeight: 600 }}>
+          <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="center" sx={{ display: { xs: "none", sm: "flex" }, mt: 1.25, color: "rgba(237,233,220,0.6)", fontSize: 12.5, fontWeight: 600 }}>
             {visibilityIcon(player.visibility, 14)}
             <span>
               {player.visibility === "public"
@@ -297,30 +362,3 @@ const ProfileHero: React.FC<{
 };
 
 export default ProfileHero;
-
-/** Button styles that match the card, for pages passing their own `actions`. */
-export const boardButtonSx = {
-  gold: {
-    textTransform: "none",
-    fontWeight: 800,
-    borderRadius: 2,
-    py: 0.9,
-    whiteSpace: "nowrap",
-    color: "#2a1f05",
-    background: `linear-gradient(180deg, ${BOARD.goldLight}, ${BOARD.gold})`,
-    "&:hover": { background: BOARD.goldLight },
-    "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
-  },
-  ghost: {
-    textTransform: "none",
-    fontWeight: 800,
-    borderRadius: 2,
-    py: 0.9,
-    whiteSpace: "nowrap",
-    color: BOARD.chalk,
-    border: "1px solid rgba(237,233,220,0.3)",
-    "&:hover": { background: "rgba(237,233,220,0.08)" },
-    "&:focus-visible": { outline: `2px solid ${BOARD.goldLight}`, outlineOffset: 2 },
-    "&.Mui-disabled": { color: "rgba(237,233,220,0.35)", borderColor: "rgba(237,233,220,0.15)" },
-  },
-} as const;

@@ -10,7 +10,7 @@ const rows = [row("a", "Tigers", 6), row("b", "Lions", 4), row("c", "Eagles", 2,
 const left = [{ team1Id: "c", team2Id: "d" }];
 
 test("shows every team's chance, what one team needs, and the win it needs on net run rate", () => {
-  render(<QualificationCard rows={rows} left={left} size={2} groups={[]} oversPerMatch={10} />);
+  render(<QualificationCard rows={rows} left={left} size={2} groups={[]} matchBalls={10 * 6} />);
   expect(screen.queryByText("Tigers")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Work it out" }));
   expect(within(screen.getByRole("list", { name: "Teams" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -30,8 +30,8 @@ test("shows every team's chance, what one team needs, and the win it needs on ne
 });
 
 test("nothing to show without knockouts or without matches left", () => {
-  const { container, rerender } = render(<QualificationCard rows={rows} left={left} size={0} groups={[]} oversPerMatch={10} />);
+  const { container, rerender } = render(<QualificationCard rows={rows} left={left} size={0} groups={[]} matchBalls={10 * 6} />);
   expect(container).toBeEmptyDOMElement();
-  rerender(<QualificationCard rows={rows} left={[]} size={2} groups={[]} oversPerMatch={10} />);
+  rerender(<QualificationCard rows={rows} left={[]} size={2} groups={[]} matchBalls={10 * 6} />);
   expect(container).toBeEmptyDOMElement();
 });

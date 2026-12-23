@@ -836,3 +836,51 @@ describe("sponsors (tournament)", () => {
     expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
   });
 });
+
+describe("the bar keeps its size on a phone's live stream", () => {
+  const realWidth = window.innerWidth;
+  const inView = (width: number) => {
+    Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+  };
+  const page = document.documentElement;
+  beforeEach(() => {
+    Object.defineProperty(page, "clientWidth", { value: 465, configurable: true });
+    Object.defineProperty(page, "clientHeight", { value: 262, configurable: true });
+    document.head.innerHTML = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">';
+  });
+  afterEach(() => {
+    delete (page as unknown as Record<string, unknown>).clientWidth;
+    delete (page as unknown as Record<string, unknown>).clientHeight;
+    Object.defineProperty(window, "innerWidth", { value: realWidth, configurable: true });
+    document.head.innerHTML = "";
+  });
+
+  test("it follows the page, not the part of it that's in view, and can't be zoomed", () => {
+    const { unmount } = render(<StreamOverlay />);
+    push(live);
+    const size = screen.getByTestId("stream-overlay").style.transform;
+    expect(size).toBe(`scale(${465 / 1600})`);
+    inView(900);
+    expect(screen.getByTestId("stream-overlay").style.transform).toBe(size);
+    inView(290);
+    expect(screen.getByTestId("stream-overlay").style.transform).toBe(size);
+    // eslint-disable-next-line testing-library/no-node-access
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
+    expect(meta.content).toContain("minimum-scale=1, maximum-scale=1");
+    unmount();
+    expect(meta.content).toContain("maximum-scale=5");
+  });
+
+  test("the main line stays the same when the scorer's internet drops", () => {
+    render(<StreamOverlay />);
+    push(live);
+    act(() => {
+      mockListeners.GAME_STATUS?.({ gameId: "ABC123", status: "scorer_offline" });
+    });
+    expect(screen.getByText("CRR 8.35")).toBeInTheDocument();
+    expect(screen.getByText("Scorer reconnecting")).toBeInTheDocument();
+  });
+});

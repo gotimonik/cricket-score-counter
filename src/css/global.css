@@ -723,12 +723,6 @@ ins.adsbygoogle.adsense-fixed-slot {
   color: #fff !important;
 }
 
-.MuiPopover-paper.match-setup-toss {
-  border: 0 !important;
-  background: #f7f5ee !important;
-  box-shadow: 0 18px 48px rgba(10, 31, 26, 0.3) !important;
-}
-
 /* Profile menu in the app bar (AppBar.tsx). */
 .MuiMenu-paper.app-profile-menu {
   border: 0 !important;

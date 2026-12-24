@@ -56,8 +56,11 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
   const { ink, sub, strip, line, accent } = colors;
   const bpo = getBallsPerOver(state.matchLengthMode);
   const perf = getPlayerPerformance(state as unknown as SnapshotLike, team, name);
-  const bat = perf?.batting;
-  const bowl = perf?.bowling;
+  const bat = perf?.batting2 ?? perf?.batting;
+  const bowl = perf?.bowling2 ?? perf?.bowling;
+  // Test match: the latest innings in full, the first one as a figure.
+  const firstBat = perf?.batting2 ? perf.batting : undefined;
+  const firstBowl = perf?.bowling2 ? perf.bowling : undefined;
   const field = perf?.fielding;
   const photo = stacked ? 190 : 250;
 
@@ -83,11 +86,13 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
     today.push(["4s / 6s", `${bat.fours} / ${bat.sixes}`]);
     if (bat.balls > 0) today.push(["Strike rate", ((bat.runs * 100) / bat.balls).toFixed(1)]);
   }
+  if (firstBat) today.push(["1st innings", `${firstBat.runs}${firstBat.out ? "" : "*"} (${firstBat.balls})`]);
   if (bowl) {
     today.push(["Wickets / runs", `${bowl.wickets}/${bowl.runs}`, true]);
     today.push(["Overs", `${Math.floor(bowl.balls / bpo)}.${bowl.balls % bpo}`]);
     if (!bat && bowl.balls > 0) today.push(["Economy", ((bowl.runs * bpo) / bowl.balls).toFixed(2)]);
   }
+  if (firstBowl) today.push(["1st innings", `${firstBowl.wickets}/${firstBowl.runs}`]);
   if (fieldingText(field)) today.push(["Fielding", fieldingText(field)]);
 
   const career: Array<[string, string]> = [];

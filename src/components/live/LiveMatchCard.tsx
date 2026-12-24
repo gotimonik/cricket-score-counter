@@ -169,7 +169,10 @@ export const LiveMatchCard: React.FC<{ m: LiveMatchSummary; onOpen: () => void }
         <ChevronRightRounded sx={{ fontSize: 20, color: GOLD, flex: "none" }} />
       </Stack>
       {rows.map((r) => {
-        const inn = m.innings.find((i) => i.team === r.name);
+        // Two innings in a Test match: the earlier one goes in front.
+        const own = m.innings.filter((i) => i.team === r.name);
+        const inn = own[own.length - 1];
+        const earlier = own.length > 1 ? own[0] : null;
         const batting = r.name === m.battingTeam;
         return (
           <Stack key={r.name} direction="row" alignItems="center" spacing={1} sx={{ py: 0.45, minWidth: 0 }}>
@@ -224,7 +227,8 @@ export const LiveMatchCard: React.FC<{ m: LiveMatchSummary; onOpen: () => void }
                     textShadow: batting ? "0 0 8px rgba(241,214,138,0.55)" : "none",
                   }}
                 >
-                  {inn.runs}-{inn.wickets}
+                  {earlier ? `${earlier.runs}${earlier.wickets < 10 ? `-${earlier.wickets}` : ""}${earlier.declared ? "d" : ""} & ` : ""}
+                  {inn.runs}-{inn.wickets}{inn.declared ? "d" : ""}
                 </Box>
                 {inn.overs && (
                   <Box component="span" sx={{ fontWeight: 600, fontSize: 11.5, color: "rgba(255,255,255,0.55)" }}>

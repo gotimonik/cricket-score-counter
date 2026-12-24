@@ -6,7 +6,7 @@ import BackToListButton from "./BackToListButton";
 import { HeroSkeleton, SkeletonGroup, StatTilesSkeleton } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
 import PlayerAccountService, { type PublicProfileResponse } from "../services/PlayerAccountService";
-import { formatOvers } from "../utils/matchStats";
+import { battingLines, bowlingLines, formatOvers } from "../utils/matchStats";
 import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import ShareSheet from "./share/ShareSheet";
@@ -102,13 +102,13 @@ const PublicPlayerPage: React.FC = () => {
                           </Box>
                           <Box sx={{ textAlign: "right", whiteSpace: "nowrap", flex: "none", lineHeight: 1.35 }}>
                             {m.batting && (
-                              <Box>
-                                <b>{m.batting.runs}{m.batting.out ? "" : "*"}</b> ({m.batting.balls})
+                              <Box sx={{ fontWeight: 700 }}>
+                                {battingLines(m).map((b) => `${b.runs}${b.out ? "" : "*"} (${b.balls})`).join(" & ")}
                               </Box>
                             )}
                             {m.bowling && (
                               <Box sx={{ color: "#526274" }}>
-                                {m.bowling.wickets}/{m.bowling.runs} ({formatOvers(m.bowling.balls)})
+                                {bowlingLines(m).map((b) => `${b.wickets}/${b.runs} (${formatOvers(b.balls)})`).join(" & ")}
                               </Box>
                             )}
                           </Box>

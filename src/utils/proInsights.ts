@@ -10,6 +10,7 @@ import {
   SHOT_ZONE_LABELS,
   SHOT_ZONES,
   batterRunsOf,
+  battingLines,
   bowlerRunsOf,
   eventTotalRuns,
   isLegalBall,
@@ -110,7 +111,8 @@ export const computePlayerBallDetail = (
   teamName: string,
   playerName: string,
 ): PlayerBallDetail | null => {
-  if (!snapshot || typeof snapshot !== "object") return null;
+  // Powerplay, death overs and chasing mean nothing in a Test match.
+  if (!snapshot || typeof snapshot !== "object" || snapshot.test) return null;
   const teamKey = normalizeName(teamName);
   const me = normalizeName(playerName);
   if (!teamKey || !me) return null;
@@ -392,7 +394,7 @@ export const computeProInsights = (
       .sort((a, b) => b.outs - a.outs || (a.strikeRate ?? 0) - (b.strikeRate ?? 0))[0] ?? null;
 
   // Form: last 5 innings against the whole career.
-  const innings = sorted.filter((r) => r.perf.batting).map((r) => r.perf.batting!);
+  const innings = sorted.flatMap((r) => battingLines(r.perf));
   const sum = (list: typeof innings) =>
     list.reduce((acc, b) => ({ runs: acc.runs + b.runs, balls: acc.balls + b.balls, outs: acc.outs + (b.out ? 1 : 0) }), {
       runs: 0,

@@ -5,7 +5,7 @@ import { CloseRounded, OpenInNewRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import PlayerAvatar from "../player/PlayerAvatar";
 import { PlayerStatsService, type PlayerCareerResponse, type PlayerPreview } from "../../services/PlayerStatsService";
-import { fieldingText, formatOvers, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
+import { battingLines, bowlingLines, fieldingText, formatOvers, getPlayerPerformance, type SnapshotLike } from "../../utils/matchStats";
 import { BOARD } from "../../utils/brand";
 import { LIVE_BOARD } from "../../utils/brand";
 
@@ -78,8 +78,10 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
   if (!target) return null;
   const s = career?.overall;
   const recent = career?.recentMatches ?? [];
-  const innings = recent.filter((m) => m.batting && (m.batting.balls > 0 || m.batting.out)).slice(0, 5);
-  const spells = recent.filter((m) => m.bowling && m.bowling.balls > 0).slice(0, 5);
+  // Newest first; a Test match gives two of each.
+  const each = recent.flatMap((m) => (m.batting2 || m.bowling2 ? [{ ...m, batting: m.batting2, bowling: m.bowling2 }, m] : [m]));
+  const innings = each.filter((m) => m.batting && (m.batting.balls > 0 || m.batting.out)).slice(0, 5);
+  const spells = each.filter((m) => m.bowling && m.bowling.balls > 0).slice(0, 5);
   const styles = [preview?.battingStyle, preview?.bowlingStyle].filter(Boolean).join(" · ");
   const bat = today?.batting;
   const bowl = today?.bowling;
@@ -106,10 +108,10 @@ const PlayerSheet: React.FC<Props> = ({ target, onClose, snapshot, ballsPerOver,
         <SubTitle>{t("This match")}</SubTitle>
         {bat || bowl || fieldingText(fielding) ? (
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 0.75 }}>
-            {bat && <Tile label={t("Batting")} value={`${bat.runs}${bat.out ? "" : "*"} (${bat.balls})`} />}
-            {bat && <Tile label={t("4s / 6s")} value={`${bat.fours} / ${bat.sixes}`} />}
-            {bowl && <Tile label={t("Bowling")} value={`${bowl.wickets}/${bowl.runs}`} />}
-            {bowl && <Tile label={t("Overs")} value={formatOvers(bowl.balls, ballsPerOver)} />}
+            {bat && <Tile label={t("Batting")} value={battingLines(today!).map((b) => `${b.runs}${b.out ? "" : "*"} (${b.balls})`).join(" & ")} />}
+            {bat && <Tile label={t("4s / 6s")} value={battingLines(today!).map((b) => `${b.fours} / ${b.sixes}`).join(" & ")} />}
+            {bowl && <Tile label={t("Bowling")} value={bowlingLines(today!).map((b) => `${b.wickets}/${b.runs}`).join(" & ")} />}
+            {bowl && <Tile label={t("Overs")} value={bowlingLines(today!).map((b) => formatOvers(b.balls, ballsPerOver)).join(" & ")} />}
             {fieldingText(fielding) && (
               <Tile label={t("Fielding")} value={fieldingText(fielding)} />
             )}

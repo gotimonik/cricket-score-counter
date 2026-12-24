@@ -27,7 +27,7 @@ import { CardSkeleton, HeroSkeleton, SkeletonGroup } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
 import PlayerStatsService, { type BallKind, type CareerFilters, type LengthKind, type PlayerCareerResponse } from "../services/PlayerStatsService";
-import { formatOvers, type CareerStats } from "../utils/matchStats";
+import { battingLines, bowlingLines, formatOvers, type CareerStats } from "../utils/matchStats";
 import { isPremiumFeatureUnlocked } from "../utils/premium";
 import { startAs } from "../utils/playerOnboarding";
 import FormBarChart, { type FormBar } from "./stats/FormBarChart";
@@ -213,9 +213,17 @@ const PlayerProfilePage: React.FC = () => {
     [data, scope],
   );
 
+  // One bar an innings, newest first: two for a Test match.
+  const scopedInnings = React.useMemo(
+    () =>
+      scopedMatches.flatMap((m) =>
+        m.batting2 || m.bowling2 ? [{ ...m, matchId: `${m.matchId}-2`, batting: m.batting2, bowling: m.bowling2 }, m] : [m],
+      ),
+    [scopedMatches],
+  );
   const battingForm: FormBar[] = React.useMemo(
     () =>
-      scopedMatches
+      scopedInnings
         .filter((m) => m.batting)
         .slice(0, 10)
         .reverse()
@@ -226,11 +234,11 @@ const PlayerProfilePage: React.FC = () => {
           emphasis: !m.batting!.out,
           tooltip: `${m.batting!.runs}${m.batting!.out ? "" : "*"} (${m.batting!.balls}) vs ${m.opponent}`,
         })),
-    [scopedMatches],
+    [scopedInnings],
   );
   const bowlingForm: FormBar[] = React.useMemo(
     () =>
-      scopedMatches
+      scopedInnings
         .filter((m) => m.bowling)
         .slice(0, 10)
         .reverse()
@@ -240,7 +248,7 @@ const PlayerProfilePage: React.FC = () => {
           label: shortName(m.opponent),
           tooltip: `${m.bowling!.wickets}/${m.bowling!.runs} (${formatOvers(m.bowling!.balls)} ov) vs ${m.opponent}`,
         })),
-    [scopedMatches],
+    [scopedInnings],
   );
 
   const chartsUnlocked = isPremiumFeatureUnlocked("playerCharts");
@@ -285,19 +293,29 @@ const PlayerProfilePage: React.FC = () => {
               <Box sx={{ textAlign: "right", fontSize: 13.5, color: "#223" }}>
                 {m.batting && (
                   <div>
-                    <b>
-                      {m.batting.runs}
-                      {m.batting.out ? "" : "*"}
-                    </b>{" "}
-                    ({m.batting.balls})
+                    {battingLines(m).map((b, i) => (
+                      <React.Fragment key={i}>
+                        {i ? " & " : ""}
+                        <b>
+                          {b.runs}
+                          {b.out ? "" : "*"}
+                        </b>{" "}
+                        ({b.balls})
+                      </React.Fragment>
+                    ))}
                   </div>
                 )}
                 {m.bowling && (
                   <div>
-                    <b>
-                      {m.bowling.wickets}/{m.bowling.runs}
-                    </b>{" "}
-                    ({formatOvers(m.bowling.balls)})
+                    {bowlingLines(m).map((b, i) => (
+                      <React.Fragment key={i}>
+                        {i ? " & " : ""}
+                        <b>
+                          {b.wickets}/{b.runs}
+                        </b>{" "}
+                        ({formatOvers(b.balls)})
+                      </React.Fragment>
+                    ))}
                   </div>
                 )}
                 {!m.batting && !m.bowling && <span style={{ color: "#8a96a3" }}>DNB</span>}

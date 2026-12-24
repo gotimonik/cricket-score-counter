@@ -1,4 +1,5 @@
 import type React from "react";
+import type { TestHeader } from "../utils/testView";
 import { Box, Typography, Paper } from "@mui/material";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
 import { useTranslation } from "react-i18next";
@@ -68,6 +69,8 @@ interface ScoreDisplayProps {
   targetScore?: number;
   /** Set when rain made the match shorter. */
   rain?: RainState;
+  /** Test match: no overs limit; lead, trail or runs needed over all innings. */
+  test?: TestHeader;
   remainingBalls?: number;
   teamName?: string;
   currentStriker?: BatterSummary;
@@ -131,6 +134,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   totalBalls = 0,
   targetScore = 0,
   rain,
+  test,
   remainingBalls = 0,
   teamName,
   currentStriker,
@@ -150,7 +154,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   const currentRunRate = ballsBowled > 0 ? score / (ballsBowled / ballsPerOver) : 0;
   const runsNeeded = Math.max(targetScore - score, 0);
   const requiredRunRate = targetScore && remainingBalls > 0 ? runsNeeded / (remainingBalls / ballsPerOver) : 0;
-  const oversText = isBallsMode ? `${ballsBowled}/${totalBalls} ${t("balls")}` : `${overs.toFixed(1)}/${
+  const oversText = test ? `${overs.toFixed(1)} ${t("ov")}` : isBallsMode ? `${ballsBowled}/${totalBalls} ${t("balls")}` : `${overs.toFixed(1)}/${
         // Rain can stop an innings during an over (47.1).
         rain && totalBalls % ballsPerOver ? `${Math.floor(totalBalls / ballsPerOver)}.${totalBalls % ballsPerOver}` : targetOvers
       } ${t("ov")}`;
@@ -248,7 +252,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
             <Box sx={{ display: "flex", gap: { xs: 1.25, sm: 2 }, flex: "none", textAlign: "right" }}>
               {[
                 { label: t("CRR"), value: currentRunRate.toFixed(2) },
-                ...(targetScore > 0 ? [{ label: t("RRR"), value: requiredRunRate > 0 ? requiredRunRate.toFixed(2) : "--" }] : []),
+                ...(targetScore > 0 && !test ? [{ label: t("RRR"), value: requiredRunRate > 0 ? requiredRunRate.toFixed(2) : "--" }] : []),
               ].map((r) => (
                 <Box key={r.label}>
                   <Typography sx={{ color: "rgba(255,255,255,0.7)", fontWeight: 800, fontSize: "calc(10.5px * var(--app-font-scale, 1))", letterSpacing: 0.5 }}>
@@ -262,7 +266,7 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
             </Box>
           </Box>
 
-          {(resultText || targetScore > 0) && (
+          {(resultText || test || targetScore > 0) && (
             <Box
               sx={{
                 mt: 1,
@@ -278,6 +282,11 @@ const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
             >
               {resultText ? (
                 resultText
+              ) : test ? (
+                <>
+                  {[test.day, test.situation].filter(Boolean).join(" · ")}
+                  {test.situation && <Box component="span" sx={{ display: "block", opacity: 0.85, fontWeight: 700, overflowWrap: "anywhere" }}>{test.scores}</Box>}
+                </>
               ) : rain?.stopped ? (
                 `${t("Par score")} ${targetScore - 1}${methodSuffix({ targetScore, rain })}`
               ) : (

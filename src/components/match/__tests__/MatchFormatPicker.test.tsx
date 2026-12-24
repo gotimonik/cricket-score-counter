@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import "../../../i18n";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import MatchFormatPicker from "../MatchFormatPicker";
@@ -50,4 +51,26 @@ test("names and lengths", () => {
   expect(formatText(hundred)).toBe("The Hundred");
   expect(ballsInMatch(hundred)).toBe(100);
   expect(ballsInMatch({ oversPerMatch: 20 })).toBe(120);
+});
+
+test("two innings each: only where it is offered, with the number of days", () => {
+  const { unmount } = render(<Form start={{ mode: "overs", overs: 20, balls: 30 }} />);
+  expect(screen.queryByRole("button", { name: /^Test match/ })).toBeNull();
+  unmount();
+  const Tournament = () => {
+    const [value, setValue] = React.useState<MatchLength>({ mode: "overs", overs: 20, balls: 30 });
+    now = value;
+    return <MatchFormatPicker allowTest value={value} onChange={setValue} />;
+  };
+  render(<Tournament />);
+  tap(/^Test match/);
+  expect(now.testDays).toBe(5);
+  expect(screen.getByText(/A lead of 200 runs or more allows the follow-on/)).toBeInTheDocument();
+  tap("2");
+  expect(now.testDays).toBe(2);
+  expect(screen.getByText(/A lead of 100 runs/)).toBeInTheDocument();
+  expect(lengthProblem(now)).toBe("");
+  expect(formatText({ oversPerMatch: 90, matchType: "test", testDays: 2 })).toBe("Test match");
+  tap(/^T20/);
+  expect(now).toMatchObject({ mode: "overs", overs: 20, testDays: undefined });
 });

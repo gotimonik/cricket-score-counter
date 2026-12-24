@@ -1,3 +1,6 @@
+import TestHalfTabs from "./match/TestHalfTabs";
+import { isTestMatch } from "../utils/testMatch";
+import { testHalves, testHeader } from "../utils/testView";
 import React, { useEffect, useState } from "react";
 import { Box, Divider, Paper, Typography } from "@mui/material";
 import { useLocation, useParams } from "react-router-dom";
@@ -26,6 +29,7 @@ import { shortDate } from "./tournament/CompletedMatchCard";
 import { statCardBackground } from "../utils/cardSurface";
 
 const ViewSavedMatch: React.FC = () => {
+  const [halfPick, setHalfPick] = React.useState(1);
   const { historyId } = useParams();
   const { t } = useTranslation();
   const location = useLocation();
@@ -80,6 +84,11 @@ const ViewSavedMatch: React.FC = () => {
   }
 
   const snapshot = match.snapshot;
+  // A Test match: the innings picked, 1st or 2nd.
+  const isTest = isTestMatch(snapshot);
+  const halves = testHalves(snapshot);
+  const halfShown = Math.min(halfPick, halves.length - 1);
+  const shown = halves[halfShown];
   const {
     score,
     wickets,
@@ -110,6 +119,7 @@ const ViewSavedMatch: React.FC = () => {
         ? `${t("Super Over")} ${inning.superOverNumber}`
         : t("Super Over");
     }
+    if (inning.teamInnings) return `${inning.teamInnings === 1 ? t("1st innings") : t("2nd innings")}${inning.declared ? ` · ${t("declared")}` : ""}`;
     return idx === 0 ? t("1st Inning") : t("2nd Inning");
   };
 
@@ -251,6 +261,7 @@ const ViewSavedMatch: React.FC = () => {
               totalBalls={totalBalls}
               targetScore={targetScore}
               rain={snapshot.rain}
+              test={testHeader(snapshot)}
               remainingBalls={remainingBalls}
               teamName={targetScore ? teams[1] : teams[0]}
               resultText={match.resultText}
@@ -348,17 +359,20 @@ const ViewSavedMatch: React.FC = () => {
               )}
             </Box>}
             <Box sx={{ mt: 1.2 }}>
+              {halves.length > 1 && <Box sx={{ mb: 1 }}><TestHalfTabs value={halfShown} onChange={setHalfPick} /></Box>}
               {hasDetailedScorecard ? (
                 <PlayerScorecardPanel
-                  teams={teams}
-                  targetScore={targetScore}
+                  key={halfShown}
+                  inningNames={isTest ? shown.teams : undefined}
+                  teams={shown.teams}
+                  targetScore={shown.targetScore}
                   targetNote={revisedTargetText(snapshot)}
                   matchLengthMode={matchLengthMode}
                   playerRosterByTeam={playerRosterByTeam}
-                  playerScorecardByTeam={playerScorecardByTeam}
-                  recentEventsByTeams={snapshot.recentEventsByTeams}
-                  striker={activePlayers.striker}
-                  bowler={activePlayers.bowler}
+                  playerScorecardByTeam={shown.playerScorecardByTeam ?? {}}
+                  recentEventsByTeams={shown.recentEventsByTeams}
+                  striker={shown === snapshot ? activePlayers.striker : undefined}
+                  bowler={shown === snapshot ? activePlayers.bowler : undefined}
                   editable={false}
                   showHeader
                 />
@@ -385,12 +399,14 @@ const ViewSavedMatch: React.FC = () => {
                   </Typography>
                 </Box>
               )}
-              {Object.keys(snapshot.recentEventsByTeams ?? {}).length > 0 ? (
+              {Object.keys(shown.recentEventsByTeams ?? {}).length > 0 ? (
                 <MatchCentre
-                  teams={teams}
-                  recentEventsByTeams={snapshot.recentEventsByTeams}
-                  targetScore={targetScore}
-                  totalBalls={totalBalls || (targetOvers ?? 0) * getBallsPerOver(matchLengthMode)}
+                  key={halfShown}
+                  wholeMatch={isTest ? snapshot : undefined}
+                  teams={shown.teams}
+                  recentEventsByTeams={shown.recentEventsByTeams}
+                  targetScore={shown.targetScore}
+                  totalBalls={isTest ? 0 : totalBalls || (targetOvers ?? 0) * getBallsPerOver(matchLengthMode)}
                   firstInningsBalls={snapshot.rain?.firstBalls}
                   ballsPerOver={getBallsPerOver(matchLengthMode)}
                   playerRosterByTeam={playerRosterByTeam}

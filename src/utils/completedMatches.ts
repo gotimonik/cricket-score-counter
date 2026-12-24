@@ -1,5 +1,6 @@
 import type { BallEvent, MatchLengthMode, ScoreState } from "../types/cricket";
 import { methodSuffix, NO_RESULT, stoppedResult } from "./rain";
+import { DRAW, isTestMatch, testInnings, testResultText } from "./testMatch";
 
 export interface MatchInningSummary {
   battingTeam: string;
@@ -13,6 +14,9 @@ export interface MatchInningSummary {
   // entry being mislabeled as another regulation innings.
   phase?: "super-over";
   superOverNumber?: number;
+  /** Test matches: the team's first or second innings. */
+  teamInnings?: 1 | 2;
+  declared?: boolean;
 }
 
 export interface CompletedMatchRecord {
@@ -20,7 +24,7 @@ export interface CompletedMatchRecord {
   savedAt: string;
   teams: string[];
   winningTeam: string;
-  winType: "runs" | "wickets" | "tie" | "super-over" | "no-result" | "unknown";
+  winType: "runs" | "wickets" | "tie" | "super-over" | "no-result" | "draw" | "unknown";
   winBy: number;
   resultText: string;
   innings: MatchInningSummary[];
@@ -91,6 +95,17 @@ const getPlural = (value: number, singular: string, plural: string) =>
 export const buildInningsSummaries = (
   snapshot: ScoreState,
 ): MatchInningSummary[] => {
+  if (isTestMatch(snapshot)) {
+    return testInnings(snapshot).map((i) => ({
+      battingTeam: i.team,
+      runs: i.runs,
+      wickets: i.wickets,
+      overs: toOvers(i.balls),
+      balls: i.balls,
+      teamInnings: i.no > 2 ? 2 : 1,
+      declared: i.declared,
+    }));
+  }
   const [team1 = "", team2 = ""] = snapshot.teams;
   const innings: MatchInningSummary[] = [
     summarizeInning(team1, snapshot.recentEventsByTeams ?? {}),
@@ -127,6 +142,14 @@ const getWinningSummary = (
 
   if (winningTeam === NO_RESULT) {
     return { winType: "no-result", winBy: 0, resultText: "No result" };
+  }
+
+  if (isTestMatch(snapshot)) {
+    return {
+      winType: winningTeam === DRAW ? "draw" : winningTeam === "Tied" ? "tie" : "unknown",
+      winBy: 0,
+      resultText: testResultText(snapshot, winningTeam),
+    };
   }
 
   // " (DLS method)" when rain changed the target, else "".
@@ -270,7 +293,16 @@ export const saveCompletedMatch = (
     snapshot,
   };
 
-  const matches = [record, ...getCompletedMatches()].slice(0, MAX_COMPLETED_MATCHES);
-  localStorage.setItem(COMPLETED_MATCHES_KEY, JSON.stringify(matches));
+  let matches = [record, ...getCompletedMatches()].slice(0, MAX_COMPLETED_MATCHES);
+  // The browser keeps about 5 MB and a Test match is big: let the oldest go
+  // when it doesn't fit, and never stop the match from being finished.
+  while (matches.length) {
+    try {
+      localStorage.setItem(COMPLETED_MATCHES_KEY, JSON.stringify(matches));
+      break;
+    } catch {
+      matches = matches.slice(0, Math.floor(matches.length / 2));
+    }
+  }
   return record;
 };

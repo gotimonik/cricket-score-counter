@@ -11,7 +11,7 @@ import {
   type InningsSeries,
   type WinPoint,
 } from "../../utils/matchCentre";
-import type { OversMap } from "../../utils/matchStats";
+import type { OversMap, SnapshotLike } from "../../utils/matchStats";
 import { rankMatchMvp } from "../../utils/mvpPoints";
 import MvpPanel from "./MvpPanel";
 import InningsWagonWheel from "../wagon/InningsWagonWheel";
@@ -50,6 +50,8 @@ interface MatchCentreProps {
   view?: MatchCentreTab | "winbar";
   /** Super overs after a tie: their innings join the commentary. */
   superOvers?: SuperOverPhase[];
+  /** Test matches: all four innings, for the MVP points (the rest shows two of them). */
+  wholeMatch?: SnapshotLike;
 }
 
 interface CommentaryInnings {
@@ -608,6 +610,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   defaultTab = "commentary",
   view,
   superOvers,
+  wholeMatch,
 }) => {
   const { t } = useTranslation();
   const [tabState, setTab] = React.useState<MatchCentreTab>(defaultTab);
@@ -803,7 +806,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   const mvpRows = React.useMemo(
     () =>
       tab === "mvp"
-        ? rankMatchMvp({
+        ? rankMatchMvp(wholeMatch ? { ...wholeMatch, winningTeam } : {
             teams: [team1, team2],
             recentEventsByTeams: { [team1]: overs1, [team2]: overs2 },
             playerRosterByTeam,
@@ -820,6 +823,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
       playerRosterByTeam,
       winningTeam,
       ballsPerOver,
+      wholeMatch,
     ],
   );
   const hasPlayers = Object.values(playerRosterByTeam ?? {}).some(

@@ -30,6 +30,8 @@ import SlideTabs from "./ui/SlideTabs";
 interface PlayerScorecardPanelProps {
   teams: string[];
   targetScore: number;
+  /** Names of the two tabs; default "1st Inning" and "2nd Inning". */
+  inningNames?: string[];
   /** Rain: "Revised target 120 from 12 overs (DLS method)". */
   targetNote?: string;
   matchLengthMode?: MatchLengthMode;
@@ -159,6 +161,7 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
   preferencesOnly = false,
   onClosePreferencesOnly,
   onPlayerClick,
+  inningNames,
 }) => {
   const { t } = useTranslation();
   const ballsPerOver = getBallsPerOver(matchLengthMode);
@@ -845,13 +848,13 @@ const PlayerScorecardPanel: React.FC<PlayerScorecardPanelProps> = ({
           >
             <Tab
               data-ga-click="select_first_inning"
-              label={t("1st Inning")}
+              label={inningNames?.[0] ?? t("1st Inning")}
               value="first"
             />
             {targetScore > 0 ? (
               <Tab
                 data-ga-click="select_second_inning"
-                label={t("2nd Inning")}
+                label={inningNames?.[1] ?? t("2nd Inning")}
                 value="second"
               />
             ) : null}

@@ -59,6 +59,8 @@ type OverlayLeader = { name: string; team: string; value: number; detail: string
 /** GET /api/v1/live/:code/tournament-stats */
 export type OverlayTournamentStats = {
   /** `group`: missing from older servers, "" without groups. */
+  /** Test matches: `netRunRate` is runs per wicket. Missing on older servers. */
+  test?: boolean;
   points: { team: string; group?: string; logoUrl: string; played: number; won: number; lost: number; tied: number; points: number; netRunRate: number }[];
   topRuns: OverlayLeader[];
   topWickets: OverlayLeader[];

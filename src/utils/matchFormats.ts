@@ -5,6 +5,8 @@ export interface MatchLength {
   mode: MatchLengthMode;
   overs: number;
   balls: number;
+  /** Test match: how many days (1 to 5). Two innings a side, no limit on overs. */
+  testDays?: number;
 }
 
 export interface MatchFormat {
@@ -69,15 +71,17 @@ export const MATCH_FORMATS: MatchFormat[] = [
   balls(120),
 ];
 
-export const formatOf = ({ mode, overs: o, balls: b }: MatchLength) =>
-  MATCH_FORMATS.find((f) => f.mode === mode && f.length === (mode === "balls" ? b : o));
+export const DEFAULT_TEST_DAYS = 5;
+
+export const formatOf = ({ mode, overs: o, balls: b, testDays }: MatchLength) =>
+  testDays ? undefined : MATCH_FORMATS.find((f) => f.mode === mode && f.length === (mode === "balls" ? b : o));
 
 export const withFormat = (value: MatchLength, format: MatchFormat): MatchLength =>
-  format.mode === "balls" ? { ...value, mode: "balls", balls: format.length } : { ...value, mode: "overs", overs: format.length };
+  format.mode === "balls" ? { ...value, testDays: undefined, mode: "balls", balls: format.length } : { ...value, testDays: undefined, mode: "overs", overs: format.length };
 
 /** What is wrong with a length, or "". */
-export const lengthProblem = ({ mode, overs: o, balls: b }: MatchLength) =>
-  mode === "balls"
+export const lengthProblem = ({ mode, overs: o, balls: b, testDays }: MatchLength) =>
+  testDays ? "" : mode === "balls"
     ? Number.isInteger(b) && b >= MIN_BALLS && b <= MAX_BALLS && b % BALLS_STEP === 0
       ? ""
       : `Balls each side must be ${MIN_BALLS} to ${MAX_BALLS}, in steps of ${BALLS_STEP}.`
@@ -85,16 +89,41 @@ export const lengthProblem = ({ mode, overs: o, balls: b }: MatchLength) =>
       ? ""
       : `Overs each side must be 1 to ${MAX_OVERS}.`;
 
-type TournamentLength = { oversPerMatch: number; matchLengthMode?: MatchLengthMode; ballsPerMatch?: number };
+type TournamentLength = {
+  oversPerMatch: number;
+  matchLengthMode?: MatchLengthMode;
+  ballsPerMatch?: number;
+  matchType?: "limited" | "test";
+  testDays?: number;
+};
+
+export const isTestTournament = (t: Pick<TournamentLength, "matchType"> | null | undefined): boolean => t?.matchType === "test";
+
+/** A tournament (or its form) and the format picker. */
+export const lengthOf = (t: TournamentLength): MatchLength => ({
+  mode: t.matchLengthMode ?? "overs",
+  overs: t.oversPerMatch,
+  balls: t.ballsPerMatch ?? 0,
+  testDays: isTestTournament(t) ? t.testDays || DEFAULT_TEST_DAYS : undefined,
+});
+export const lengthToTournament = ({ mode, overs: o, balls: b, testDays }: MatchLength) => ({
+  matchLengthMode: mode,
+  oversPerMatch: o,
+  ballsPerMatch: b,
+  matchType: testDays ? ("test" as const) : ("limited" as const),
+  testDays,
+});
 
 /** Balls in a full innings of a tournament's match. */
 export const ballsInMatch = (t: TournamentLength) =>
   t.matchLengthMode === "balls" && t.ballsPerMatch ? t.ballsPerMatch : t.oversPerMatch * 6;
 
-/** "20 overs", "100 balls". */
-export const lengthText = (t: TournamentLength) =>
-  t.matchLengthMode === "balls" && t.ballsPerMatch ? `${t.ballsPerMatch} balls` : `${t.oversPerMatch} ${t.oversPerMatch === 1 ? "over" : "overs"}`;
+const daysText = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
-/** "T20", "The Hundred", "8 overs". */
+/** "20 overs", "100 balls", "5 days". */
+export const lengthText = (t: TournamentLength) =>
+  isTestTournament(t) ? daysText(t.testDays || DEFAULT_TEST_DAYS) : t.matchLengthMode === "balls" && t.ballsPerMatch ? `${t.ballsPerMatch} balls` : `${t.oversPerMatch} ${t.oversPerMatch === 1 ? "over" : "overs"}`;
+
+/** "T20", "The Hundred", "8 overs", "Test match". */
 export const formatText = (t: TournamentLength) =>
-  formatOf({ mode: t.matchLengthMode === "balls" && t.ballsPerMatch ? "balls" : "overs", overs: t.oversPerMatch, balls: t.ballsPerMatch ?? 0 })?.name ?? lengthText(t);
+  isTestTournament(t) ? "Test match" : formatOf({ mode: t.matchLengthMode === "balls" && t.ballsPerMatch ? "balls" : "overs", overs: t.oversPerMatch, balls: t.ballsPerMatch ?? 0 })?.name ?? lengthText(t);

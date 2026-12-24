@@ -6,12 +6,14 @@ import {
   CampaignRounded,
   ChevronRightRounded,
   GroupAddRounded,
+  HandshakeRounded,
   LiveTvRounded,
   NotificationsActiveRounded,
   PersonSearchRounded,
   WaterDropRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import { hasNewAppFeatures } from "../../utils/platform";
 import { BOARD } from "../../utils/brand";
 import { scoreboardBackground, shirtBackground, type Shirt } from "./sporty";
 
@@ -30,7 +32,9 @@ const NEWS: Array<{ title: string; body: string; to: string; icon: React.ReactNo
   { title: "Follow matches and players", body: "Get told when they play and who won.", to: "/explore/live", icon: <NotificationsActiveRounded />, shirt: "blue", ga: "home_new_follow" },
   { title: "Rain? Get the new target", body: "Overs cut short: the app works out the score to win.", to: "/create-game", icon: <WaterDropRounded />, shirt: "steel", ga: "home_new_rain" },
   { title: "Groups, quarter-finals and finals", body: "Tables fill in by themselves. See who can still qualify.", to: "/tournaments", icon: <AccountTreeRounded />, shirt: "amber", ga: "home_new_groups" },
-  { title: "More scorers and your sponsors", body: "Let others score your tournament, and show sponsor logos.", to: "/tournaments", icon: <GroupAddRounded />, shirt: "purple", ga: "home_new_scorers" },
+  hasNewAppFeatures()
+    ? { title: "More scorers and your sponsors", body: "Let others score your tournament, and show sponsor logos.", to: "/tournaments", icon: <GroupAddRounded />, shirt: "purple", ga: "home_new_scorers" }
+    : { title: "Show your sponsors", body: "Their logos on your tournament page and your live video.", to: "/tournaments", icon: <HandshakeRounded />, shirt: "purple", ga: "home_new_sponsors" },
 ];
 
 /** One line at the top of the hero, so the newest thing is seen without scrolling. */

@@ -13,6 +13,18 @@ import { Capacitor } from "@capacitor/core";
 export const IS_IOS_APP = Capacitor.getPlatform() === "ios";
 
 /**
+ * Things the website hands over to a phone's app with a link: filming a match
+ * (/camera), moving the scoring to another phone (/score-here) and inviting
+ * scorers (/scorer-invite). Apps up to Android 1.1.43 / iPhone 1.1.1
+ * don't know those links and open on their home page instead.
+ * The website offers them once the new apps are in both stores:
+ * set REACT_APP_NEW_APP_RELEASED=true in Vercel and deploy again.
+ * The new apps themselves always have them.
+ */
+export const hasNewAppFeatures = (): boolean =>
+  Capacitor.isNativePlatform() || process.env.REACT_APP_NEW_APP_RELEASED === "true";
+
+/**
  * True on a desktop/laptop web browser: not the native app, not a phone or
  * tablet browser (including iPads that report themselves as a Mac), and a
  * mouse/trackpad as the main pointer. The live-stream overlay tools (overlay

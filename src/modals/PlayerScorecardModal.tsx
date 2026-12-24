@@ -42,6 +42,9 @@ interface PlayerScorecardModalProps {
   onClosePreferencesOnly?: () => void;
   /** Extra content under the scorecard (the scorer's match centre). */
   footer?: React.ReactNode;
+  /** Above the scorecard (the innings of a Test match). */
+  toolbar?: React.ReactNode;
+  inningNames?: string[];
 }
 
 const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
@@ -67,6 +70,8 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
   preferencesOnly = false,
   onClosePreferencesOnly,
   footer,
+  toolbar,
+  inningNames,
 }) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -207,7 +212,9 @@ const PlayerScorecardModal: React.FC<PlayerScorecardModalProps> = ({
           pt: { xs: 1.2, sm: 1.5 },
         }}
       >
+        {toolbar}
         <PlayerScorecardPanel
+          inningNames={inningNames}
           teams={teams}
           targetScore={targetScore}
         targetNote={targetNote}

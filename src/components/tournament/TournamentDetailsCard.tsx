@@ -1,4 +1,4 @@
-import { formatText, lengthText } from "../../utils/matchFormats";
+import { formatText, isTestTournament, lengthText } from "../../utils/matchFormats";
 import React from "react";
 import { Box, Button, ButtonBase, Paper, Stack, Typography } from "@mui/material";
 import { CheckCircleRounded, DeleteOutlineRounded, EditRounded, RadioButtonUncheckedRounded } from "@mui/icons-material";
@@ -60,7 +60,7 @@ const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCoun
   const start = shortDay(t.startDate);
   const end = shortDay(t.endDate);
   const { groups, knockout } = stages(t, teamsCount);
-  const playoffs = t.matchLengthMode === "balls" ? [] : [
+  const playoffs = t.matchLengthMode === "balls" || isTestTournament(t) ? [] : [
     t.quarterFinalOvers && t.quarterFinalOvers !== t.oversPerMatch && knockout === 8 ? `Quarter-finals: ${t.quarterFinalOvers} overs` : "",
     t.semiFinalOvers && t.semiFinalOvers !== t.oversPerMatch ? `Semi-finals: ${t.semiFinalOvers} overs` : "",
     t.finalOvers && t.finalOvers !== t.oversPerMatch ? `Final: ${t.finalOvers} overs` : "",
@@ -69,8 +69,8 @@ const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCoun
     ["Dates", start === end ? start : `${start} to ${end}`],
     [
       "Match length",
-      formatText(t) === lengthText(t) ? `${lengthText(t)} a side` : `${formatText(t)} · ${lengthText(t)} a side`,
-      playoffs.join(" · ") || undefined,
+      isTestTournament(t) ? `${formatText(t)} · ${lengthText(t)}` : formatText(t) === lengthText(t) ? `${lengthText(t)} a side` : `${formatText(t)} · ${lengthText(t)} a side`,
+      isTestTournament(t) ? "Two innings each, no limit on overs" : playoffs.join(" · ") || undefined,
     ],
     ["Format", t.format === "league" ? "League" : "Knockout", t.format === "league" ? formatNote(groups, knockout) : "Lose and you're out"],
     ["Ball", ball],

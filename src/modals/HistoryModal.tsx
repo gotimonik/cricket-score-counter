@@ -1,3 +1,4 @@
+import TestHalfTabs from "../components/match/TestHalfTabs";
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import Dialog from "@mui/material/Dialog";
@@ -393,26 +394,34 @@ const OverAccordion = ({
   );
 };
 
-export default function HistoryModal({
+/** Test matches: innings 1 and 2 behind a switch once the third has started. */
+export default function HistoryModal({ earlier, ...props }: HistoryProps & { earlier?: Pick<HistoryProps, "teams" | "recentEventsByTeams"> }) {
+  const [half, setHalf] = React.useState(1);
+  if (!earlier) return <HistoryDialog {...props} />;
+  const shown = half === 0 ? { ...props, ...earlier, onEditShot: undefined } : props;
+  return <HistoryDialog {...shown} toolbar={<Box sx={{ mt: 1, mb: 1, pr: 5 }}><TestHalfTabs value={half} onChange={setHalf} /></Box>} />;
+}
+
+interface HistoryProps {
+  open: boolean;
+  handleClose: () => void;
+  /** Scorer only: set or change a scoring shot's direction (wagon wheel). */
+  onEditShot?: (team: string, over: number, index: number, event: BallEvent) => void;
+  teams: string[];
+  recentEventsByTeams: { [team: string]: { [key: number]: BallEvent[] } };
+  resultText?: string;
+  toolbar?: React.ReactNode;
+}
+
+function HistoryDialog({
   open,
   handleClose,
   teams,
   recentEventsByTeams,
   resultText,
   onEditShot,
-}: {
-  open: boolean;
-  handleClose: () => void;
-  /** Scorer only: set or change a scoring shot's direction (wagon wheel). */
-  onEditShot?: (team: string, over: number, index: number, event: BallEvent) => void;
-  teams: string[];
-  recentEventsByTeams: {
-    [team: string]: {
-      [key: number]: BallEvent[];
-    };
-  };
-  resultText?: string;
-}) {
+  toolbar,
+}: HistoryProps) {
   const { t } = useTranslation();
 
   const [value, setValue] = React.useState(teams[1] || teams[0]);
@@ -518,6 +527,7 @@ export default function HistoryModal({
       >
         <CloseIcon />
       </IconButton>
+      {toolbar}
 
       <DialogTitle
         sx={{

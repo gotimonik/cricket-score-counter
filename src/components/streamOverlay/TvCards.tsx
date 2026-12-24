@@ -1,6 +1,6 @@
 import type React from "react";
 import { getBallsPerOver, type ScoreState } from "../../types/cricket";
-import { extractInnings, getPlayerPerformance, normalizeName, type SnapshotLike } from "../../utils/matchStats";
+import { battingLines, bowlingLines, extractInnings, getPlayerPerformance, normalizeName, type PlayerMatchPerformance, type SnapshotLike } from "../../utils/matchStats";
 import type { OverlayPlayerPreview } from "./PlayerCard";
 import type { Squad } from "./MomentView";
 import CardHeader from "./CardHeader";
@@ -54,6 +54,17 @@ const header = (title: string, right: string, colors: Colors, pad: number) => (
   <CardHeader title={title} right={right} background={colors.accent} pad={pad} />
 );
 
+/** Both innings of a Test match added up. */
+const wholeMatch = (p: PlayerMatchPerformance | null): PlayerMatchPerformance | null => {
+  if (!p) return p;
+  const { batting: b, batting2: b2, bowling: w, bowling2: w2 } = p;
+  return {
+    ...p,
+    batting: b && b2 ? { ...b, runs: b.runs + b2.runs, balls: b.balls + b2.balls, fours: b.fours + b2.fours, sixes: b.sixes + b2.sixes } : b,
+    bowling: w && w2 ? { ...w, wickets: w.wickets + w2.wickets, runs: w.runs + w2.runs, balls: w.balls + w2.balls } : w,
+  };
+};
+
 type Figures = { bat: string; bowl: string; atCrease: boolean; out: boolean; dnb: boolean };
 
 const figuresFor = (state: ScoreState, team: string, name: string): Figures => {
@@ -64,14 +75,14 @@ const figuresFor = (state: ScoreState, team: string, name: string): Figures => {
     !state.winningTeam &&
     normalizeName(batting) === normalizeName(team) &&
     [state.activePlayers?.striker, state.activePlayers?.nonStriker].some((n) => normalizeName(n) === normalizeName(name));
-  const bat = perf?.batting;
-  const bowl = perf?.bowling;
+  // Test match: out or not in the innings being played.
+  const bat = perf?.batting2 ?? perf?.batting;
   return {
-    bat: bat ? `${bat.runs}${bat.out ? "" : "*"} (${bat.balls})` : "",
-    bowl: bowl ? `${bowl.wickets}-${bowl.runs} (${Math.floor(bowl.balls / bpo)}.${bowl.balls % bpo})` : "",
+    bat: perf ? battingLines(perf).map((b) => `${b.runs}${b.out ? "" : "*"} (${b.balls})`).join(" & ") : "",
+    bowl: perf ? bowlingLines(perf).map((b) => `${b.wickets}-${b.runs} (${Math.floor(b.balls / bpo)}.${b.balls % bpo})`).join(" & ") : "",
     atCrease,
     out: Boolean(bat?.out),
-    dnb: !bat,
+    dnb: !perf?.batting,
   };
 };
 
@@ -219,8 +230,8 @@ export const CompareCard: React.FC<{
   const { ink, sub, line, strip } = colors;
   const pad = stacked ? 20 : 30;
   const bpo = getBallsPerOver(state.matchLengthMode);
-  const pa = getPlayerPerformance(state as unknown as SnapshotLike, a.team, a.name);
-  const pb = getPlayerPerformance(state as unknown as SnapshotLike, b.team, b.name);
+  const pa = wholeMatch(getPlayerPerformance(state as unknown as SnapshotLike, a.team, a.name));
+  const pb = wholeMatch(getPlayerPerformance(state as unknown as SnapshotLike, b.team, b.name));
   const ca = previewOf(a);
   const cb = previewOf(b);
   const int = (v: number | null) => (v === null ? "–" : String(v));

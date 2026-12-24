@@ -1,3 +1,5 @@
+import { testSituation } from "../../utils/testMatch";
+import { testHeader } from "../../utils/testView";
 import { methodSuffix, revisedTargetText } from "../../utils/rain";
 import type React from "react";
 import type { ScoreState } from "../../types/cricket";
@@ -67,6 +69,9 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
   const bpo = getBallsPerOver(state.matchLengthMode);
   const [team1 = "", team2 = ""] = state.teams ?? [];
   const chasing = state.targetScore > 0;
+  // In a Test match the target counts more than the innings on the chart.
+  const targetLine = chasing && !state.test;
+  const test = testHeader(state);
   const innings = (bat: string, bowl: string): InningsStats =>
     computeInnings((state.recentEventsByTeams?.[bat] ?? {}) as unknown as OversMap, bat, bowl, bpo);
   const first = innings(team1, team2);
@@ -226,7 +231,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
       return balls ? (o.cumulativeRuns * bpo) / balls : 0;
     };
     const values = both.flatMap((i) => i.overs.map((o) => point(o, i)));
-    const rawMax = Math.max(...values, kind === "worm" && chasing ? state.targetScore : 0, 6);
+    const rawMax = Math.max(...values, kind === "worm" && targetLine ? state.targetScore : 0, 6);
     const step = [2, 5, 10, 20, 25, 50, 100].find((s) => rawMax / s <= 5) ?? 200;
     const max = Math.ceil(rawMax / step) * step;
     const x = (over: number) => left + (over / count) * plotW;
@@ -253,7 +258,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
               .map((o) => (
                 <text key={o} x={kind === "manhattan" ? x(o - 0.5) : x(o)} y={H - 10} textAnchor="middle" fontSize="16" fontWeight="700" fill={sub}>{o}</text>
               ))}
-            {kind === "worm" && chasing && !state.winningTeam && (
+            {kind === "worm" && targetLine && !state.winningTeam && (
               <line x1={left} x2={W - 8} y1={y(state.targetScore)} y2={y(state.targetScore)} stroke={ink} strokeWidth="2" strokeDasharray="8 6" />
             )}
             {both.map((i, n) =>
@@ -299,7 +304,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
           </svg>
         </>
       ),
-      `Red dots: wickets${kind === "worm" && chasing && !state.winningTeam ? ` · Dashed line: target ${state.targetScore}${methodSuffix(state)}` : ""}`,
+      `Red dots: wickets${kind === "worm" && targetLine && !state.winningTeam ? ` · Dashed line: target ${state.targetScore}${methodSuffix(state)}` : ""}`,
     );
   }
 
@@ -401,6 +406,22 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
   }
 
   // --- What's needed / where this is heading -----------------------------------------
+  if (kind === "equation" && test) {
+    const where = testSituation(state);
+    const words = { need: "Runs needed", trail: "Behind by", lead: "Ahead by", level: "Scores level" };
+    return card(
+      where ? where.team : "First innings",
+      where ? (
+        <div style={{ padding: "10px 0 14px", textAlign: "center" }}>
+          <div style={{ fontSize: 60, lineHeight: 1.05, fontWeight: 900, color: HI_INK }}>{where.kind === "level" ? "=" : where.runs}</div>
+          <div style={{ ...caps, marginTop: 6, color: sub }}>{words[where.kind]}</div>
+        </div>
+      ) : (
+        empty("The first innings is being played")
+      ),
+      [test.day, test.scores].filter(Boolean).join(" · "),
+    );
+  }
   if (kind === "equation") {
     const plannedBalls = state.totalBalls || Math.round((state.targetOvers || 0) * bpo);
     const bowled = (state.currentOver ?? 0) * bpo + (state.currentBallOfOver ?? 0);
@@ -483,7 +504,7 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
         <>
           <div style={{ display: "flex", alignItems: "center", height: 30, color: sub, ...caps }}>
             <span style={{ flex: 1 }}>Team</span>
-            {["P", "W", "L", "Pts", "NRR"].map((h, i) => (
+            {["P", "W", "L", "Pts", tournament?.test ? "R/W" : "NRR"].map((h, i) => (
               <span key={h} style={{ width: widths[i], textAlign: "right" }}>{h}</span>
             ))}
           </div>

@@ -31,6 +31,7 @@ import {
   StorageRounded,
   SwapVertRounded,
   ThunderstormRounded,
+  FlagRounded,
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
@@ -208,6 +209,7 @@ export default function AppBar({
   onEndInning,
   onChangeOvers,
   onRain,
+  onTestMatch,
   onChangeBatters,
   onChangeBowler,
   shotTracking = false,
@@ -234,6 +236,8 @@ export default function AppBar({
   onChangeOvers?: () => void;
   /** Rain: shorten the match or set a revised target. */
   onRain?: () => void;
+  /** Test match: declare, breaks, end of day, draw. */
+  onTestMatch?: () => void;
   /** In-game: fix who is on strike / which batters are in. */
   onChangeBatters?: () => void;
   /** In-game: change the bowler (wrong pick, or can't finish the over). */
@@ -1102,6 +1106,17 @@ export default function AppBar({
                       <ThunderstormRounded sx={{ mr: 1 }} /> {t("Rain: overs and target")}
                     </MenuItem>
                   )}
+                  {onTestMatch && (
+                    <MenuItem
+                      data-ga-click="test_match_menu"
+                      onClick={() => {
+                        handleMenuClose();
+                        onTestMatch();
+                      }}
+                    >
+                      <FlagRounded sx={{ mr: 1 }} /> {t("Declare, breaks, draw")}
+                    </MenuItem>
+                  )}
                   {onToggleShotTracking && (
                     <MenuItem
                       data-ga-click={shotTracking ? "shot_tracking_off_menu" : "shot_tracking_on_menu"}
@@ -1461,6 +1476,18 @@ export default function AppBar({
                       onClick={onRain}
                     >
                       <ThunderstormRounded fontSize="large" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {onTestMatch && (
+                  <Tooltip title={t("Declare, breaks, draw")}>
+                    <IconButton
+                      data-ga-click="test_match"
+                      aria-label={t("Declare, breaks, draw")}
+                      sx={{ color: "white" }}
+                      onClick={onTestMatch}
+                    >
+                      <FlagRounded fontSize="large" />
                     </IconButton>
                   </Tooltip>
                 )}

@@ -11,6 +11,8 @@
 
 import {
   aggregatePerformances,
+  battingLines,
+  bowlingLines,
   type CareerStats,
   type PlayerMatchPerformance,
 } from "./matchStats";
@@ -217,6 +219,21 @@ interface FeatDef {
   test: (p: PlayerMatchPerformance) => boolean | number;
 }
 
+/** A Test match has two innings to look at one by one; any other match is itself. */
+const inningsOf = (p: PlayerMatchPerformance): PlayerMatchPerformance[] =>
+  p.batting2 || p.bowling2
+    ? [
+        { ...p, batting2: undefined, bowling2: undefined },
+        { ...p, batting: p.batting2, bowling: p.bowling2, batting2: undefined, bowling2: undefined },
+      ]
+    : [p];
+/** The better innings with the bat and with the ball. */
+const bestOf = (p: PlayerMatchPerformance): PlayerMatchPerformance => ({
+  ...p,
+  batting: battingLines(p).sort((a, b) => b.runs - a.runs)[0],
+  bowling: bowlingLines(p).sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0],
+});
+
 const FEATS: FeatDef[] = [
   { id: "first-fifty", category: "batting", tier: "silver", title: "Half-century", description: "Scored 50 or more in an innings", test: (p) => (p.batting?.runs ?? 0) >= 50 },
   { id: "century", category: "batting", tier: "platinum", title: "Century", description: "Scored 100 or more in an innings", test: (p) => (p.batting?.runs ?? 0) >= 100 },
@@ -313,8 +330,9 @@ export const computeAchievements = (
     let count = 0;
     let first: CareerMatchRow | null = null;
     rows.forEach((row) => {
-      const hit = feat.test(row.perf);
-      const times = typeof hit === "number" ? hit : hit ? 1 : 0;
+      // Once for each innings of a Test match, unless the feat is about the whole match.
+      const hits = (feat.category === "batting" || feat.category === "bowling" ? inningsOf(row.perf) : [bestOf(row.perf)]).map(feat.test);
+      const times = hits.reduce<number>((n, hit) => n + (typeof hit === "number" ? hit : hit ? 1 : 0), 0);
       if (times > 0) {
         count += times;
         if (!first) first = row;
@@ -402,8 +420,9 @@ const longestRun = (flags: boolean[]) => {
 
 export const computeHighlights = (input: CareerMatchRow[]): CareerHighlights => {
   const rows = sortChronologically(input);
+  const innings = rows.flatMap((r) => inningsOf(r.perf).map((perf) => ({ ...r, perf })));
 
-  const bestInnings: InningsHighlight[] = rows
+  const bestInnings: InningsHighlight[] = innings
     .filter((r) => r.perf.batting)
     .map((r) => {
       const b = r.perf.batting!;
@@ -412,7 +431,7 @@ export const computeHighlights = (input: CareerMatchRow[]): CareerHighlights => 
     .sort((a, b) => b.runs - a.runs || Number(b.notOut) - Number(a.notOut) || a.balls - b.balls)
     .slice(0, HIGHLIGHT_LIMIT);
 
-  const bestBowling: BowlingHighlight[] = rows
+  const bestBowling: BowlingHighlight[] = innings
     .filter((r) => r.perf.bowling && r.perf.bowling.balls > 0)
     .map((r) => {
       const w = r.perf.bowling!;
@@ -445,9 +464,9 @@ export const computeHighlights = (input: CareerMatchRow[]): CareerHighlights => 
     streaks: {
       longestWinStreak: longestRun(results),
       currentWinStreak,
-      longestDoubleFigureStreak: longestRun(rows.filter((r) => r.perf.batting).map((r) => r.perf.batting!.runs >= 10)),
+      longestDoubleFigureStreak: longestRun(innings.filter((r) => r.perf.batting).map((r) => r.perf.batting!.runs >= 10)),
       longestWicketStreak: longestRun(
-        rows.filter((r) => r.perf.bowling && r.perf.bowling.balls > 0).map((r) => r.perf.bowling!.wickets > 0),
+        innings.filter((r) => r.perf.bowling && r.perf.bowling.balls > 0).map((r) => r.perf.bowling!.wickets > 0),
       ),
     },
     seasons: Array.from(byYear.entries())
@@ -487,8 +506,8 @@ const resultSplit = (perfs: PlayerMatchPerformance[]): ResultSplit => {
 
 export const computeAnalysis = (rows: CareerMatchRow[]): CareerAnalysis => {
   const perfs = rows.map((r) => r.perf);
-  const bats = perfs.flatMap((p) => (p.batting ? [p.batting] : []));
-  const bowls = perfs.flatMap((p) => (p.bowling && p.bowling.balls + p.bowling.wides + p.bowling.noBalls > 0 ? [p.bowling] : []));
+  const bats = perfs.flatMap(battingLines);
+  const bowls = perfs.flatMap(bowlingLines).filter((w) => w.balls + w.wides + w.noBalls > 0);
 
   const dismissals: Record<string, number> = {};
   bats.filter((b) => b.out).forEach((b) => {

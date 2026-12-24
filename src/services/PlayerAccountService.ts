@@ -109,6 +109,9 @@ export interface PublicProfileResponse {
     tournamentName: string;
     batting?: BattingLine;
     bowling?: BowlingLine;
+    /** Test matches: the second innings. */
+    batting2?: BattingLine;
+    bowling2?: BowlingLine;
   }>;
 }
 

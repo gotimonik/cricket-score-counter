@@ -1,3 +1,4 @@
+import { situationText } from "../../utils/testMatch";
 import { isRevisedTarget, methodSuffix } from "../../utils/rain";
 import { getBallsPerOver, type BallEvent, type ScoreState } from "../../types/cricket";
 import { computeInnings, normalizeName, type InningsStats, type OversMap } from "../../utils/matchStats";
@@ -279,7 +280,7 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
     });
   }
   if (next.targetScore > 0 && !next.winningTeam) {
-    const total = next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
+    const total = next.test ? 0 : next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
     const need = next.targetScore - after.runs;
     if (total > bpo && need > 0 && crossed(before.legalBalls, after.legalBalls, total - bpo)) {
       const left = total - after.legalBalls;
@@ -312,10 +313,10 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
       const teamScore = `${after.runs}/${after.wickets} (${oversText(after.legalBalls, bpo)} ov)`;
       let context = "";
       if (next.targetScore > 0) {
-        const total = next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
+        const total = next.test ? 0 : next.totalBalls || Math.round((next.targetOvers || 0) * bpo);
         const need = Math.max(next.targetScore - after.runs, 0);
         const left = Math.max(total - after.legalBalls, 0);
-        context = total ? `Need ${need} from ${left} balls` : `Target ${next.targetScore}${methodSuffix(next)}`;
+        context = next.test ? situationText(next) : total ? `Need ${need} from ${left} balls` : `Target ${next.targetScore}${methodSuffix(next)}`;
       }
       moments.push({ kind: "newBatter", name, team, position, teamScore, context });
     });

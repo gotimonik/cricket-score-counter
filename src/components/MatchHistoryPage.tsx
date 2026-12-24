@@ -1,3 +1,4 @@
+import { isTestMatch, testScoreLine } from "../utils/testMatch";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import useSWRInfinite from "swr/infinite";
 import {
@@ -92,6 +93,14 @@ const summarizeLiveInnings = (teams: string[], snapshot: ScoreState) => {
   };
   return innings;
 };
+
+/** "Lions: 145/6 (20.0)", or both innings of a Test match: "Lions: 312 & 88/3". */
+const inningsLabel = (snapshot: ScoreState | undefined, inn: { battingTeam: string; runs: number; wickets: number; balls: number } | undefined) =>
+  !inn
+    ? ""
+    : snapshot && isTestMatch(snapshot)
+      ? `${inn.battingTeam}: ${testScoreLine(snapshot, inn.battingTeam) || "–"}`
+      : `${inn.battingTeam}: ${inn.runs}/${inn.wickets} (${formatInningsOvers(inn.balls, snapshot?.matchLengthMode)})`;
 
 const hasPerTeamEventData = (snapshot: ScoreState) =>
   Boolean(
@@ -486,7 +495,7 @@ const MatchHistoryPage: React.FC = () => {
                       >
                         <Chip
                           size="small"
-                          label={`${first?.battingTeam}: ${first?.runs}/${first?.wickets} (${formatInningsOvers(first?.balls ?? 0, match.snapshot?.matchLengthMode)})`}
+                          label={inningsLabel(match.snapshot, first)}
                           sx={{
                             maxWidth: "100%",
                             background: "rgba(24,90,157,0.1)",
@@ -503,7 +512,7 @@ const MatchHistoryPage: React.FC = () => {
                         />
                         <Chip
                           size="small"
-                          label={`${second?.battingTeam}: ${second?.runs}/${second?.wickets} (${formatInningsOvers(second?.balls ?? 0, match.snapshot?.matchLengthMode)})`}
+                          label={inningsLabel(match.snapshot, second)}
                           sx={{
                             maxWidth: "100%",
                             background: "rgba(67,206,162,0.15)",

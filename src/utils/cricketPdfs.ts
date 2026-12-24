@@ -1,6 +1,8 @@
 import { dismissalText } from "./dismissal";
 import { formatOvers, type InningsStats } from "./matchStats";
 import { PdfDoc } from "./pdfDoc";
+import { rateColumn, tableRules } from "./tableOrder";
+import { testInningsName } from "./testMatch";
 
 const INK = "#0F2E25";
 const RESULT = "#0b6f55";
@@ -40,7 +42,7 @@ export const scorecardPdf = async (m: ScorecardPdf): Promise<Blob> => {
     const bpo = inn.ballsPerOver || 6;
     const overs = formatOvers(inn.legalBalls, bpo);
     doc.space(16);
-    doc.heading([inn.label, inn.battingTeam].filter(Boolean).join(": "), `${inn.runs}/${inn.wickets} (${overs} ov)`);
+    doc.heading([inn.label, testInningsName(inn.battingTeam, inn.teamInnings)].filter(Boolean).join(": "), `${inn.runs}/${inn.wickets} (${overs} ov)`);
     // Matches scored without player names only have totals.
     const batting = inn.batting.filter((b) => b.name);
     const bowling = inn.bowling.filter((b) => b.name);
@@ -85,6 +87,8 @@ export interface PointsTablePdf {
   asOf: string;
   /** Who goes through, in words. */
   rules: string;
+  /** Test matches: other points, and runs per wicket in place of net run rate. */
+  test?: boolean;
   /** `through`: marked places at the top. */
   tables: Array<{ name: string; rows: PointsPdfRow[]; through: number }>;
   knockouts: Array<{ label: string; side1: string; side2: string; result: string }>;
@@ -98,13 +102,14 @@ export const pointsTablePdf = async (t: PointsTablePdf): Promise<Blob> => {
   doc.space(4);
   doc.text(`Points table on ${t.asOf}`, { size: 16, weight: 700, color: RESULT });
   const marked = t.tables.some((table) => table.through > 0);
-  doc.text(["Sorted by points, then wins, then net run rate.", t.rules, marked ? "Those places are green." : ""].filter(Boolean).join(" "));
+  doc.text([tableRules(Boolean(t.test)), t.rules, marked ? "Those places are green." : ""].filter(Boolean).join(" "));
+  const rate = rateColumn(Boolean(t.test));
   t.tables.forEach((table) => {
     doc.space(14);
     if (table.name) doc.heading(table.name);
     doc.table(
       "Team",
-      [{ label: "P", width: 46 }, { label: "W", width: 46 }, { label: "L", width: 46 }, { label: "T/NR", width: 56 }, { label: "NRR", width: 76 }, { label: "Pts", width: 52, bold: true }],
+      [{ label: "P", width: 46 }, { label: "W", width: 46 }, { label: "L", width: 46 }, { label: t.test ? "D/T" : "T/NR", width: 56 }, { label: rate.label, width: 76 }, { label: "Pts", width: 52, bold: true }],
       table.rows.map((r, i) => ({
         name: `${i + 1}. ${r.name}`,
         marked: i < table.through,
@@ -118,6 +123,6 @@ export const pointsTablePdf = async (t: PointsTablePdf): Promise<Blob> => {
     doc.table("Match", [], t.knockouts.map((k) => ({ name: `${k.label}: ${k.side1} vs ${k.side2}`, detail: k.result, cells: [] })));
   }
   doc.space(6);
-  doc.text("P played, W won, L lost, T/NR tied or no result, NRR net run rate, Pts points.", { size: 11.5 });
+  doc.text(t.test ? "P played, W won, L lost, D/T drawn or tied, R/W runs per wicket (made for each wicket lost, minus given for each wicket taken), Pts points." : "P played, W won, L lost, T/NR tied or no result, NRR net run rate, Pts points.", { size: 11.5 });
   return doc.toBlob();
 };

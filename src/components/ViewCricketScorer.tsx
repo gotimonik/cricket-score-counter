@@ -67,6 +67,9 @@ import {
 } from "../utils/superOverView";
 import SuperOverSummary from "./live/SuperOverSummary";
 import SlideTabs from "./ui/SlideTabs";
+import TestHalfTabs from "./match/TestHalfTabs";
+import { testScoreLine } from "../utils/testMatch";
+import { realTarget, testHalves, testHeader } from "../utils/testView";
 
 type ViewerTab = "live" | "commentary" | "scorecard" | "graphs" | "mvp" | "wagon";
 /** Six tabs share a phone's width: names that fit there. */
@@ -141,12 +144,14 @@ const isFreshMatchState = (s: Partial<ScoreStateWithContext>) =>
   !s.targetScore &&
   !s.winningTeam &&
   !(s.superOvers && s.superOvers.length) &&
+  // The third innings of a Test match starts at 0/0 too.
+  !s.test?.first &&
   Object.values(s.recentEventsByTeams ?? {}).every((overs) =>
     Object.values(overs ?? {}).every((balls) => !balls || balls.length === 0),
   );
 
 const hasMatchProgress = (s: Partial<ScoreState>) =>
-  Boolean(s.score || s.wickets || s.currentOver || s.currentBallOfOver || s.targetScore || s.winningTeam);
+  Boolean(s.score || s.wickets || s.currentOver || s.currentBallOfOver || s.targetScore || s.winningTeam || s.test?.first);
 const defaultScoreState: ScoreState = {
   score: 0,
   targetScore: 0,
@@ -517,9 +522,16 @@ const ViewCricketScorer: React.FC = () => {
   const bowlingTeam = targetScore ? teams[0] : teams[1];
   const hasPlayerRoster = Object.values(playerRosterByTeam ?? {}).some((list) => (list ?? []).length > 0);
   // The regulation match (the whole match unless it went to a super over).
-  const reg = phaseView.regulation ?? scoreState;
+  // A Test match: the innings picked, 1st or 2nd (the 2nd once it has a ball).
+  const halves = useMemo(() => testHalves(scoreState), [scoreState]);
+  const [halfPick, setHalfPick] = useState<number | null>(null);
+  const secondHasBall = Object.values(scoreState.recentEventsByTeams ?? {}).some((byOver) => Object.values(byOver ?? {}).some((list) => (list ?? []).length > 0));
+  const halfShown = halves.length > 1 ? halfPick ?? (secondHasBall ? 1 : 0) : 0;
+  const earlierHalf = halves.length > 1 && halfShown === 0;
+  const test = testHeader(scoreState);
+  const reg = phaseView.regulation ?? halves[halfShown];
   const regBallsPerOver = getBallsPerOver(reg.matchLengthMode);
-  const regTotalBalls = reg.totalBalls || (reg.targetOvers ?? 0) * regBallsPerOver;
+  const regTotalBalls = test ? 0 : reg.totalBalls || (reg.targetOvers ?? 0) * regBallsPerOver;
   const regRoster = reg.playerRosterByTeam ?? {};
   // Ball-by-ball commentary exists once the first innings has a ball.
   const hasCommentary = Object.values(reg.recentEventsByTeams?.[reg.teams?.[0] ?? ""] ?? {}).some(
@@ -824,6 +836,15 @@ const ViewCricketScorer: React.FC = () => {
           text="Watch the match live, ball by ball"
           fileName="live-score.png"
           makeImage={() => {
+            if (test) {
+              return matchStoryCard({
+                heading: tournamentInfo?.tournamentName || `${teams[0]} vs ${teams[1]}`,
+                live: !winningTeam,
+                teams: teams.map((name) => ({ name, score: testScoreLine(scoreState, name) || undefined, batting: !winningTeam && name === battingTeam })),
+                status: winningResultText || [test.day, test.situation].filter(Boolean).join(" · "),
+                url: `${APP_URL}/join-game/${gameId}`,
+              });
+            }
             // teams never rotate: teams[0] bats first, teams[1] chases.
             const chasing = targetScore > 0;
             const overs = `${currentOver}.${currentBallOfOver}`;
@@ -1034,6 +1055,7 @@ const ViewCricketScorer: React.FC = () => {
             totalBalls={totalBalls}
             targetScore={targetScore}
             rain={scoreState.rain}
+            test={test}
             remainingBalls={remainingBalls}
             teamName={targetScore ? teams[1] : teams[0]}
             currentStriker={scoreOnly ? undefined : currentStrikerStats}
@@ -1206,7 +1228,7 @@ const ViewCricketScorer: React.FC = () => {
                   teams={teams}
                   recentEventsByTeams={recentEventsByTeams}
                   targetScore={targetScore ?? 0}
-                  totalBalls={totalBalls || (targetOvers ?? 0) * ballsPerOver}
+                  totalBalls={test ? 0 : totalBalls || (targetOvers ?? 0) * ballsPerOver}
                   ballsPerOver={ballsPerOver}
                   playerRosterByTeam={playerRosterByTeam}
                   winningTeam={winningTeam}
@@ -1223,8 +1245,8 @@ const ViewCricketScorer: React.FC = () => {
                   battingTeam={battingTeam}
                   bowlingTeam={bowlingTeam}
                   ballsPerOver={ballsPerOver}
-                  totalBalls={totalBalls || (targetOvers ?? 0) * ballsPerOver}
-                  targetScore={targetScore ?? 0}
+                  totalBalls={test ? 0 : totalBalls || (targetOvers ?? 0) * ballsPerOver}
+                  targetScore={realTarget(scoreState)}
                   score={score}
                   ballsBowled={ballsBowledThisInnings}
                 />
@@ -1234,9 +1256,11 @@ const ViewCricketScorer: React.FC = () => {
 
           {(activeTab === "commentary" || activeTab === "graphs" || activeTab === "mvp" || activeTab === "wagon") && (
             <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5, "& > :first-of-type": { mt: 0 } }}>
+              {halves.length > 1 && activeTab !== "mvp" && <Box sx={{ mb: 1.25 }}><TestHalfTabs value={halfShown} onChange={setHalfPick} tone="board" /></Box>}
               <MatchCentre
-                key={activeTab}
+                key={`${activeTab}${halfShown}`}
                 view={activeTab}
+                wholeMatch={test ? scoreState : undefined}
                 teams={reg.teams}
                 recentEventsByTeams={reg.recentEventsByTeams}
                 targetScore={reg.targetScore ?? 0}
@@ -1252,6 +1276,7 @@ const ViewCricketScorer: React.FC = () => {
 
           {activeTab === "scorecard" && (
             <Box id="viewer-full-scorecard" sx={{ width: "100%", maxWidth: 940, pb: 1.2, display: "grid", gap: 1.5 }}>
+              {halves.length > 1 && <TestHalfTabs value={halfShown} onChange={setHalfPick} tone="board" />}
               {winningTeam && (
                 <Box>
                   <PdfButton
@@ -1264,7 +1289,7 @@ const ViewCricketScorer: React.FC = () => {
                         teams: reg.teams,
                         resultText: winningResultText,
                         note: revisedTargetText(reg),
-                        innings: pdfInnings(reg, phaseView.superOvers),
+                        innings: pdfInnings(test ? scoreState : reg, phaseView.superOvers),
                         url: `${APP_URL}/join-game/${gameId}`,
                       });
                     }}
@@ -1276,6 +1301,8 @@ const ViewCricketScorer: React.FC = () => {
               <Box>
                 {phaseView.regulation && <ScorecardHeading>{t("Match")}</ScorecardHeading>}
                 <PlayerScorecardPanel
+                  key={halfShown}
+                  inningNames={test ? reg.teams : undefined}
                   teams={reg.teams}
                   targetScore={reg.targetScore}
                   targetNote={revisedTargetText(reg)}
@@ -1283,8 +1310,8 @@ const ViewCricketScorer: React.FC = () => {
                   playerRosterByTeam={regRoster}
                   playerScorecardByTeam={reg.playerScorecardByTeam ?? {}}
                   recentEventsByTeams={reg.recentEventsByTeams}
-                  striker={phaseView.regulation ? undefined : activePlayers.striker}
-                  bowler={phaseView.regulation ? undefined : activePlayers.bowler}
+                  striker={phaseView.regulation || earlierHalf ? undefined : activePlayers.striker}
+                  bowler={phaseView.regulation || earlierHalf ? undefined : activePlayers.bowler}
                   editable={false}
                   showHeader
                   onPlayerClick={(team, name) => setSheetTarget({ team, name })}
@@ -1318,7 +1345,7 @@ const ViewCricketScorer: React.FC = () => {
         <PlayerSheet
           target={sheetTarget}
           onClose={() => setSheetTarget(null)}
-          snapshot={{
+          snapshot={test ? scoreState : {
             teams: reg.teams,
             recentEventsByTeams: reg.recentEventsByTeams,
             playerRosterByTeam: regRoster,
@@ -1356,6 +1383,7 @@ const ViewCricketScorer: React.FC = () => {
             teamName={winningTeam}
             resultText={winningResultText}
             endsHere={Boolean(scoreState.rain?.stopped)}
+            test={Boolean(test)}
             onClose={dismissWinner}
             onViewScorecard={hasPlayerRoster ? viewFullScorecard : undefined}
             onShare={
@@ -1384,6 +1412,7 @@ const ViewCricketScorer: React.FC = () => {
         {isOpenHistoryModal && (
           <HistoryModal
             open={isOpenHistoryModal}
+            earlier={halves.length > 1 ? halves[0] : undefined}
             handleClose={onCloseHistoryModal}
             teams={teams}
             recentEventsByTeams={recentEventsByTeams}

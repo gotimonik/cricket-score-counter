@@ -13,6 +13,7 @@ jest.mock("../../../services/WebSocketService", () => ({
   __esModule: true,
   default: class {
     isLoading() { return false; }
+    isConnected() { return true; }
     sendOnEveryConnect() {}
     resendOnReconnect() {}
     send(event: string, data: unknown) { mockSent.push({ event, data }); }

@@ -217,6 +217,8 @@ export interface OverSummary {
 }
 
 export interface InningsStats {
+  /** Test matches: the batting team's first or second innings. */
+  teamInnings?: 1 | 2;
   battingTeam: string;
   bowlingTeam: string;
   runs: number;
@@ -488,14 +490,34 @@ export interface SnapshotLike {
   winningTeam?: unknown;
   recentEventsByTeams?: unknown;
   playerRosterByTeam?: unknown;
+  /** Two innings a side (utils/testMatch.ts). */
+  test?: unknown;
 }
 
 const ballsPerOverOf = (snapshot: SnapshotLike) =>
   snapshot?.matchLengthMode === "balls" ? 5 : 6;
 
-/** Both regulation innings of a snapshot, in batting order. Super overs are ignored. */
+/**
+ * A Test match in two halves that each look like a one-innings match: innings
+ * 1 and 2 (kept in `test.first` once the third innings starts), then 3 and 4.
+ * Any other match is one half: itself.
+ */
+export const matchHalves = <S extends SnapshotLike>(snapshot: S): S[] => {
+  const first = (snapshot.test as { first?: { teams?: unknown; recentEventsByTeams?: unknown } } | null | undefined)?.first;
+  if (!first || typeof first !== "object") return [snapshot];
+  return [{ ...snapshot, teams: first.teams, recentEventsByTeams: first.recentEventsByTeams, test: undefined }, snapshot];
+};
+
+/** Every regulation innings of a snapshot, in batting order: two, or up to four in a Test match. Super overs are ignored. */
 export const extractInnings = (snapshot: SnapshotLike | null | undefined): InningsStats[] => {
   if (!snapshot || typeof snapshot !== "object") return [];
+  if (!snapshot.test) return inningsOfHalf(snapshot);
+  return matchHalves(snapshot).flatMap((half, i) =>
+    inningsOfHalf(half).map((inn) => ({ ...inn, teamInnings: (i + 1) as 1 | 2 })),
+  );
+};
+
+const inningsOfHalf = (snapshot: SnapshotLike): InningsStats[] => {
   const teams = Array.isArray(snapshot.teams)
     ? (snapshot.teams as unknown[]).filter((t): t is string => typeof t === "string")
     : [];
@@ -516,8 +538,18 @@ export interface PlayerMatchPerformance {
   result: MatchResult;
   batting?: BattingLine;
   bowling?: BowlingLine;
+  /** Test matches: the second time they batted or bowled. */
+  batting2?: BattingLine;
+  bowling2?: BowlingLine;
+  /** Both innings together. */
   fielding: FieldingFigures;
 }
+
+/** Every innings the player batted in, and every one they bowled in. */
+export const battingLines = (p: Pick<PlayerMatchPerformance, "batting" | "batting2">): BattingLine[] =>
+  [p.batting, p.batting2].filter((b): b is BattingLine => Boolean(b));
+export const bowlingLines = (p: Pick<PlayerMatchPerformance, "bowling" | "bowling2">): BowlingLine[] =>
+  [p.bowling, p.bowling2].filter((b): b is BowlingLine => Boolean(b));
 
 const findByName = <T extends { name: string }>(lines: T[], name: string) =>
   lines.find((l) => normalizeName(l.name) === name);
@@ -545,18 +577,21 @@ export const getPlayerPerformance = (
   if (!team) return null;
   const opponent = teams.find((t) => t !== team) ?? "";
 
-  const battingInnings = innings.find((i) => normalizeName(i.battingTeam) === teamKey);
-  const bowlingInnings = innings.find((i) => normalizeName(i.bowlingTeam) === teamKey);
-  const batting = battingInnings ? findByName(battingInnings.batting, playerKey) : undefined;
-  const bowling = bowlingInnings ? findByName(bowlingInnings.bowling, playerKey) : undefined;
-  const field = bowlingInnings ? findByName(bowlingInnings.fielding, playerKey) : undefined;
+  // One innings each, or two in a Test match.
+  const found = <T,>(lines: Array<T | undefined>) => lines.filter((line): line is T => Boolean(line));
+  const inField = innings.filter((i) => normalizeName(i.bowlingTeam) === teamKey);
+  const batted = found(
+    innings.filter((i) => normalizeName(i.battingTeam) === teamKey).map((i) => findByName(i.batting, playerKey)),
+  );
+  const bowled = found(inField.map((i) => findByName(i.bowling, playerKey)));
+  const fields = found(inField.map((i) => findByName(i.fielding, playerKey)));
 
   const roster = (snapshot.playerRosterByTeam ?? {}) as Record<string, unknown>;
   const rosterKey = Object.keys(roster).find((k) => normalizeName(k) === teamKey);
   const rosterList = rosterKey && Array.isArray(roster[rosterKey]) ? (roster[rosterKey] as unknown[]) : [];
   const inRoster = rosterList.some((p) => normalizeName(p) === playerKey);
 
-  if (!inRoster && !batting && !bowling && !field) return null;
+  if (!inRoster && !batted.length && !bowled.length && !fields.length) return null;
 
   const winner = typeof snapshot.winningTeam === "string" ? snapshot.winningTeam.trim() : "";
   let result: MatchResult = "none";
@@ -566,20 +601,25 @@ export const getPlayerPerformance = (
     else if (teams.some((t) => normalizeName(t) === normalizeName(winner))) result = "lost";
   }
 
+  const [batting, batting2] = batted.map((b) => ({ ...b, ...(b.shots ? { shots: [...b.shots] } : {}) }));
+  const [bowling, bowling2] = bowled
+    .filter((b) => b.balls + b.wides + b.noBalls > 0)
+    .map((b) => ({ ...b, wicketTypes: { ...(b.wicketTypes ?? {}) } }));
+  const total = (key: keyof FieldingFigures) => fields.reduce((n, f) => n + (f[key] ?? 0), 0);
+
   return {
     team,
     opponent,
     result,
-    batting: batting ? { ...batting, ...(batting.shots ? { shots: [...batting.shots] } : {}) } : undefined,
-    bowling:
-      bowling && bowling.balls + bowling.wides + bowling.noBalls > 0
-        ? { ...bowling, wicketTypes: { ...(bowling.wicketTypes ?? {}) } }
-        : undefined,
+    batting,
+    bowling,
+    ...(batting2 ? { batting2 } : {}),
+    ...(bowling2 ? { bowling2 } : {}),
     fielding: {
-      catches: field?.catches ?? 0,
-      runOuts: field?.runOuts ?? 0,
-      ...(field?.stumpings ? { stumpings: field.stumpings } : {}),
-      ...(field?.drops ? { drops: field.drops } : {}),
+      catches: total("catches"),
+      runOuts: total("runOuts"),
+      ...(total("stumpings") ? { stumpings: total("stumpings") } : {}),
+      ...(total("drops") ? { drops: total("drops") } : {}),
     },
   };
 };
@@ -663,8 +703,7 @@ export const aggregatePerformances = (
     s.matches += 1;
     if (p.result === "won") s.wins += 1;
     if (p.result === "lost") s.losses += 1;
-    const bat = p.batting;
-    if (bat) {
+    battingLines(p).forEach((bat) => {
       const b = s.batting;
       b.innings += 1;
       if (!bat.out) b.notOuts += 1;
@@ -682,9 +721,8 @@ export const aggregatePerformances = (
       else if (bat.runs >= 30) b.thirties += 1;
       if (bat.out && bat.runs === 0) b.ducks += 1;
       if (options.wagon && bat.shots) shots.push(...bat.shots);
-    }
-    const bowl = p.bowling;
-    if (bowl) {
+    });
+    bowlingLines(p).forEach((bowl) => {
       const w = s.bowling;
       w.innings += 1;
       w.balls += bowl.balls;
@@ -703,7 +741,7 @@ export const aggregatePerformances = (
         w.bestWickets = bowl.wickets;
         w.bestRuns = bowl.runs;
       }
-    }
+    });
     s.fielding.catches += p.fielding.catches;
     s.fielding.runOuts += p.fielding.runOuts;
     if (p.fielding.stumpings) s.fielding.stumpings = (s.fielding.stumpings ?? 0) + p.fielding.stumpings;

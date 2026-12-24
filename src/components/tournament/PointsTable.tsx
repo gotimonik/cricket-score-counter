@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
+import { rateColumn } from "../../utils/tableOrder";
 import { INK, SOFT, softCardSx } from "./softCard";
 
 export interface PointsRow {
@@ -15,19 +16,20 @@ export interface PointsRow {
   netRunRate: number;
 }
 
-const COLUMNS: Array<{ label: string; title: string; wide?: boolean; value: (row: PointsRow) => string | number }> = [
+const columnsFor = (test: boolean): Array<{ label: string; title: string; wide?: boolean; rate?: boolean; value: (row: PointsRow) => string | number }> => [
   { label: "P", title: "Matches played", value: (r) => r.played },
   { label: "W", title: "Matches won", value: (r) => r.won },
   { label: "L", title: "Matches lost", value: (r) => r.lost },
-  { label: "T", title: "Tied or no result", value: (r) => r.tied },
+  { ...(test ? { label: "D", title: "Drawn or tied" } : { label: "T", title: "Tied or no result" }), value: (r) => r.tied },
   { label: "RF", title: "Runs scored", wide: true, value: (r) => r.runsFor },
   { label: "RA", title: "Runs conceded", wide: true, value: (r) => r.runsAgainst },
-  { label: "NRR", title: "Net run rate", value: (r) => `${r.netRunRate > 0 ? "+" : ""}${r.netRunRate.toFixed(3)}` },
+  { ...rateColumn(test), rate: true, value: (r) => `${r.netRunRate > 0 ? "+" : ""}${r.netRunRate.toFixed(3)}` },
   { label: "Pts", title: "Points", value: (r) => r.points },
 ];
 
 /** One points table (all teams, or one group). `through`: how many places go to the knockouts. */
-const PointsTable: React.FC<{ name?: string; rows: PointsRow[]; through?: number }> = ({ name, rows, through: places = 0 }) => {
+const PointsTable: React.FC<{ name?: string; rows: PointsRow[]; through?: number; test?: boolean }> = ({ name, rows, through: places = 0, test = false }) => {
+  const columns = columnsFor(test);
   // When everyone goes through there is nothing to mark.
   const through = places < rows.length ? places : 0;
   return (
@@ -37,8 +39,8 @@ const PointsTable: React.FC<{ name?: string; rows: PointsRow[]; through?: number
       <thead>
         <tr>
           <Box component="th" scope="col" sx={{ textAlign: "left", fontSize: 13, fontWeight: 600, color: SOFT }}>Team</Box>
-          {COLUMNS.map((c) => (
-            <Box component="th" scope="col" key={c.label} title={c.title} sx={{ width: c.label === "NRR" ? { xs: 58, sm: 100 } : { xs: 24, sm: 68 }, display: { xs: c.wide ? "none" : "table-cell", md: "table-cell" }, textAlign: "right", fontSize: 13, fontWeight: 600, color: SOFT }}>{c.label}</Box>
+          {columns.map((c) => (
+            <Box component="th" scope="col" key={c.label} title={c.title} sx={{ width: c.rate ? { xs: 58, sm: 100 } : { xs: 24, sm: 68 }, display: { xs: c.wide ? "none" : "table-cell", md: "table-cell" }, textAlign: "right", fontSize: 13, fontWeight: 600, color: SOFT }}>{c.label}</Box>
           ))}
         </tr>
       </thead>
@@ -49,7 +51,7 @@ const PointsTable: React.FC<{ name?: string; rows: PointsRow[]; through?: number
               <Box component="span" sx={{ mr: 1, fontWeight: 500, color: SOFT }}>{i + 1}</Box>
               {row.teamName}
             </Box>
-            {COLUMNS.map((c) => (
+            {columns.map((c) => (
               <Box component="td" key={c.label} sx={{ display: { xs: c.wide ? "none" : "table-cell", md: "table-cell" }, textAlign: "right", whiteSpace: "nowrap", fontSize: { xs: 14, sm: 15 }, fontWeight: c.label === "Pts" ? 800 : 500, color: INK }}>{c.value(row)}</Box>
             ))}
           </Box>

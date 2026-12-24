@@ -1,6 +1,8 @@
 import React from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import { CacheProvider } from "@emotion/react";
 import AppWithRouter, { preloadRouteModule } from "./App";
+import { createAppStyleCache } from "./utils/phoneText";
 
 declare global {
   interface Window {
@@ -22,7 +24,16 @@ if (isAndroid && isNativeWebView) {
 
 const rootElement = document.getElementById("root") as HTMLElement;
 
-const appContent = <AppWithRouter />;
+// Stream graphics are drawn for a fixed picture size: their text stays as it is.
+if (/^\/(overlay|tv)\//.test(window.location.pathname)) {
+  document.documentElement.setAttribute("data-fixed-text", "true");
+}
+
+const appContent = (
+  <CacheProvider value={createAppStyleCache()}>
+    <AppWithRouter />
+  </CacheProvider>
+);
 
 const app =
   process.env.NODE_ENV === "development" ? (

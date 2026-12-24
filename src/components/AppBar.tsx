@@ -2,6 +2,7 @@ import {
   BadgeRounded,
   CloseRounded,
   CampaignRounded,
+  ScienceRounded,
   ContentCopy,
   // SportsCricket,
   // FiberManualRecord,
@@ -31,6 +32,7 @@ import {
   StorageRounded,
   SwapVertRounded,
   ThunderstormRounded,
+  FlagRounded,
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
@@ -208,6 +210,7 @@ export default function AppBar({
   onEndInning,
   onChangeOvers,
   onRain,
+  onTestMatch,
   onChangeBatters,
   onChangeBowler,
   shotTracking = false,
@@ -234,6 +237,8 @@ export default function AppBar({
   onChangeOvers?: () => void;
   /** Rain: shorten the match or set a revised target. */
   onRain?: () => void;
+  /** Test match: declare, breaks, end of day, draw. */
+  onTestMatch?: () => void;
   /** In-game: fix who is on strike / which batters are in. */
   onChangeBatters?: () => void;
   /** In-game: change the bowler (wrong pick, or can't finish the over). */
@@ -382,6 +387,10 @@ export default function AppBar({
   const handleAdminDataClick = () => {
     handleProfileClose();
     go("/admin/data");
+  };
+  const handleDummyMatchClick = () => {
+    handleProfileClose();
+    go("/admin/dummy-match");
   };
   const handlePromoBannerClick = () => {
     handleProfileClose();
@@ -750,6 +759,18 @@ export default function AppBar({
             {t("Home Banner")}
           </MenuItem>
         )}
+        {isAnalyticsAdmin && (
+          <MenuItem
+            className="profile-menu-right"
+            data-ga-click="open_admin_dummy_match_from_profile"
+            selected={location.pathname.startsWith("/admin/dummy-match")}
+            onClick={handleDummyMatchClick}
+            sx={profileRowSx}
+          >
+            <Box className="profile-menu-icon" sx={profileIconSx}><ScienceRounded /></Box>
+            Dummy match
+          </MenuItem>
+        )}
 
         <ListSubheader
           disableSticky
@@ -1100,6 +1121,17 @@ export default function AppBar({
                       }}
                     >
                       <ThunderstormRounded sx={{ mr: 1 }} /> {t("Rain: overs and target")}
+                    </MenuItem>
+                  )}
+                  {onTestMatch && (
+                    <MenuItem
+                      data-ga-click="test_match_menu"
+                      onClick={() => {
+                        handleMenuClose();
+                        onTestMatch();
+                      }}
+                    >
+                      <FlagRounded sx={{ mr: 1 }} /> {t("Declare, breaks, draw")}
                     </MenuItem>
                   )}
                   {onToggleShotTracking && (
@@ -1461,6 +1493,18 @@ export default function AppBar({
                       onClick={onRain}
                     >
                       <ThunderstormRounded fontSize="large" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {onTestMatch && (
+                  <Tooltip title={t("Declare, breaks, draw")}>
+                    <IconButton
+                      data-ga-click="test_match"
+                      aria-label={t("Declare, breaks, draw")}
+                      sx={{ color: "white" }}
+                      onClick={onTestMatch}
+                    >
+                      <FlagRounded fontSize="large" />
                     </IconButton>
                   </Tooltip>
                 )}

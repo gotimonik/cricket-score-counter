@@ -123,10 +123,11 @@ import {
   playoffLabel,
   type PlayoffSlotId,
 } from "../utils/playoffs";
-import { orderTable } from "../utils/tableOrder";
+import { orderTable, tableRules } from "../utils/tableOrder";
 import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
 import MatchFormatPicker from "./match/MatchFormatPicker";
-import { ballsInMatch, lengthProblem } from "../utils/matchFormats";
+import { ballsInMatch, isTestTournament, lengthOf, lengthProblem, lengthToTournament } from "../utils/matchFormats";
+import { isTestMatch, testScoreLine } from "../utils/testMatch";
 import StagesCard from "./tournament/StagesCard";
 import PointsTable from "./tournament/PointsTable";
 import PointsPdfButton from "./tournament/PointsPdfButton";
@@ -352,6 +353,7 @@ const getScoreSummary = (
   snapshot: ScoreState | null | undefined,
   teamName: string,
 ) => {
+  if (snapshot && isTestMatch(snapshot)) return testScoreLine(snapshot, teamName);
   const overs = snapshot?.recentEventsByTeams?.[teamName] ?? {};
   let runs = 0;
   let wickets = 0;
@@ -582,7 +584,7 @@ const TournamentDetail: React.FC = () => {
           played: team.statistics?.matchesPlayed ?? team.stats?.played ?? 0,
           won: team.statistics?.wins ?? team.stats?.won ?? 0,
           lost: team.statistics?.losses ?? team.stats?.lost ?? 0,
-          tied: (team.statistics?.ties ?? 0) + (team.statistics?.noResults ?? 0),
+          tied: (team.statistics?.ties ?? 0) + (team.statistics?.noResults ?? 0) + (team.statistics?.draws ?? 0),
           points: team.statistics?.points ?? team.stats?.points ?? 0,
           runsFor: team.statistics?.runsFor ?? 0,
           runsAgainst: team.statistics?.runsAgainst ?? 0,
@@ -1097,7 +1099,7 @@ const TournamentDetail: React.FC = () => {
 
   const handleSaveTournament = async (event: React.FormEvent) => {
     event.preventDefault();
-    const wrongLength = lengthProblem({ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 });
+    const wrongLength = lengthProblem(lengthOf(tournamentForm));
     if (wrongLength) {
       setError(wrongLength);
       return;
@@ -1162,6 +1164,8 @@ const TournamentDetail: React.FC = () => {
       oversPerMatch: tournament.oversPerMatch,
       matchLengthMode: tournament.matchLengthMode ?? "overs",
       ballsPerMatch: tournament.ballsPerMatch || 100,
+      matchType: tournament.matchType,
+      testDays: tournament.testDays,
       quarterFinalOvers: tournament.quarterFinalOvers ?? null,
       semiFinalOvers: tournament.semiFinalOvers ?? null,
       finalOvers: tournament.finalOvers ?? null,
@@ -1420,6 +1424,8 @@ const TournamentDetail: React.FC = () => {
           oversPerMatch: oversForSlot(selectedTournament, fixture.playoffSlot),
           matchLengthMode: selectedTournament.matchLengthMode,
           ballsPerMatch: selectedTournament.ballsPerMatch,
+          matchType: selectedTournament.matchType,
+          testDays: selectedTournament.testDays,
           battingFirstTeamId: fixture.team1.id,
           battingFirstTeamName: fixture.team1.name,
           team1: {
@@ -1543,6 +1549,8 @@ const TournamentDetail: React.FC = () => {
         oversPerMatch: oversForSlot(selectedTournament, fixtureToStart.playoffSlot),
         matchLengthMode: selectedTournament.matchLengthMode,
         ballsPerMatch: selectedTournament.ballsPerMatch,
+        matchType: selectedTournament.matchType,
+        testDays: selectedTournament.testDays,
         battingFirstTeamId: battingFirst.id,
         battingFirstTeamName: battingFirst.name,
         team1: {
@@ -1585,6 +1593,7 @@ const TournamentDetail: React.FC = () => {
     return uniquePlayerIds.size;
   }, [selectedTeams]);
 
+  const isTest = isTestTournament(selectedTournament);
   // The points table body: the first tab of the stats panel ("Point Table"),
   // or its own section when the tournament has no player stats.
   const throughOf = (table: number) => (table < Math.max(1, groups.length) ? directPlaces(knockoutTeams, groups.length) : 0);
@@ -1594,13 +1603,14 @@ const TournamentDetail: React.FC = () => {
     ) : (
       <Stack spacing={2}>
         <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: "#56665f" }}>
-          Sorted by points, then wins, then net run rate. {knockoutText}
+          {tableRules(isTest)} {knockoutText}
           {tablesByGroup(pointsTable, groups).some((t, i) => t.rows.length > throughOf(i) && throughOf(i) > 0) ? " Those places are green." : ""}
         </Typography>
         {tablesByGroup(pointsTable, groups).map((table, i) => (
           <PointsTable
             key={table.name || i}
             name={table.name}
+            test={isTest}
             rows={table.rows}
             through={throughOf(i)}
           />
@@ -1609,6 +1619,7 @@ const TournamentDetail: React.FC = () => {
           <Box>
             <PointsPdfButton
               tournament={selectedTournament}
+              test={isTest}
               tables={tablesByGroup(pointsTable, groups).map((table, i) => ({
                 name: table.name,
                 rows: table.rows.map((row) => ({ ...row, name: row.teamName })),
@@ -1619,7 +1630,7 @@ const TournamentDetail: React.FC = () => {
             />
           </Box>
         )}
-        {selectedTournament && (
+        {selectedTournament && !isTest && (
           <QualificationCard rows={pointsTable} left={matchesLeft} size={knockoutTeams} groups={groups} matchBalls={ballsInMatch(selectedTournament)} />
         )}
         {playoffPlan.length > 0 && (
@@ -1936,12 +1947,14 @@ const TournamentDetail: React.FC = () => {
                       <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
                         <Typography sx={{ fontWeight: 900, color: "#0F2E25", mb: 0.75 }}>Match format</Typography>
                         <MatchFormatPicker
-                          value={{ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 }}
-                          onChange={({ mode, overs, balls }) => setTournamentForm((current) => ({ ...current, matchLengthMode: mode, oversPerMatch: overs, ballsPerMatch: balls }))}
+                          allowTest
+                          value={lengthOf(tournamentForm)}
+                          onChange={(length) => setTournamentForm((current) => ({ ...current, ...lengthToTournament(length) }))}
                         />
                       </Box>
                       {tournamentForm.format === "league" &&
-                        tournamentForm.matchLengthMode !== "balls" && (
+                        tournamentForm.matchLengthMode !== "balls" &&
+                        !isTestTournament(tournamentForm) && (
                           <>
                             {([...(selectedTournament?.knockoutTeams === 8 ? ["quarterFinalOvers" as const] : []), "semiFinalOvers", "finalOvers"] as const).map((field) => (
                               <TextField
@@ -2165,6 +2178,8 @@ const TournamentDetail: React.FC = () => {
                           oversPerMatch: selectedTournament.oversPerMatch,
                           matchLengthMode: selectedTournament.matchLengthMode,
                           ballsPerMatch: selectedTournament.ballsPerMatch,
+                          matchType: selectedTournament.matchType,
+                          testDays: selectedTournament.testDays,
                           visibility: selectedTournament.visibility,
                           isOrganizer,
                         }}
@@ -2998,7 +3013,7 @@ const TournamentDetail: React.FC = () => {
                 teams={selectedTeams}
                 leagueComplete={leagueComplete}
                 description={knockoutText}
-                oversOf={(slot) => (selectedTournament.matchLengthMode === "balls" ? 0 : oversForSlot(selectedTournament, slot))}
+                oversOf={(slot) => (selectedTournament.matchLengthMode === "balls" || isTest ? 0 : oversForSlot(selectedTournament, slot))}
                 busySlot={startingMatchId.startsWith("playoff-") ? startingMatchId.slice(8) : ""}
                 disabled={Boolean(startingMatchId)}
                 onStart={startPlayoff}
@@ -3399,6 +3414,7 @@ const TournamentDetail: React.FC = () => {
                             key={team.id}
                             team={team}
                             showPlayers={selectedTournamentUsesPlayers}
+                            test={isTest}
                             onDelete={
                               isOrganizer
                                 ? () => setDeletingTarget({ type: "team", id: team.id, name: team.name })

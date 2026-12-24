@@ -1,13 +1,14 @@
 // A match shortened by rain: what every screen needs to show the revised
 // target. The sums are in utils/rainMath.ts. Old matches have no `rain`, and
 // everything here then gives the same answer as before.
+import { DRAW } from "./testMatch";
 import { getBallsPerOver, type MatchLengthMode, type RainState, type ScoreState, type TargetMethod } from "../types/cricket";
 
 /** Stored as `winningTeam` when rain ends a match without a result. */
 export const NO_RESULT = "No result";
-/** A team won: not a tie, not "No result", not still being played. */
+/** A team won: not a tie, not "No result", not a drawn Test match, not still being played. */
 export const hasWinner = (winningTeam: string | undefined): boolean =>
-  Boolean(winningTeam) && winningTeam !== "Tied" && winningTeam !== NO_RESULT;
+  Boolean(winningTeam) && winningTeam !== "Tied" && winningTeam !== NO_RESULT && winningTeam !== DRAW;
 
 type WithRain = Pick<ScoreState, "targetScore"> & { rain?: RainState };
 

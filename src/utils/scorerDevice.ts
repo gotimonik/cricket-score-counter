@@ -33,7 +33,7 @@ export const scorerDevice = (): string => {
 /** A live match as it was on the phone that scored it (POST /live/:code/claim). */
 export interface MatchHandoff {
   /** null: the match isn't live right now. */
-  state: (ScoreStateWirePayload & Pick<ScoreStateWithContext, "superOverContext">) | null;
+  state: (ScoreStateWirePayload & Pick<ScoreStateWithContext, "superOverContext"> & { dummy?: boolean }) | null;
   setup: TournamentScorerSetup | null;
   clientMatchId: string;
 }

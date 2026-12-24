@@ -25,6 +25,9 @@ export interface CareerRecentMatch {
   result: MatchResult;
   batting?: BattingLine;
   bowling?: BowlingLine;
+  /** Test matches: the second innings. */
+  batting2?: BattingLine;
+  bowling2?: BowlingLine;
   fielding: { catches: number; runOuts: number };
 }
 

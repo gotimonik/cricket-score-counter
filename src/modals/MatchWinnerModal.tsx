@@ -11,6 +11,7 @@ import { CloseRounded, HomeRounded, IosShareRounded, TableChartRounded } from "@
 import { goldButtonSx, ghostButtonSx } from "../components/ui/Pavilion";
 import { useTranslation } from "react-i18next";
 import { NO_RESULT } from "../utils/rain";
+import { DRAW } from "../utils/testMatch";
 import ModalInfoButton from "../components/ModalInfoButton";
 
 export default function MatchWinnerModal({
@@ -19,6 +20,7 @@ export default function MatchWinnerModal({
   resultText,
   playerOfTheMatch,
   endsHere = false,
+  test = false,
   handleSubmit,
   onClose,
   onUndo,
@@ -33,6 +35,8 @@ export default function MatchWinnerModal({
   playerOfTheMatch?: { name: string; team: string; summary: string; points: number } | null;
   /** Level or without a result because of rain: no super over follows. */
   endsHere?: boolean;
+  /** Test match: a draw, or a tie without a super over. */
+  test?: boolean;
   handleSubmit?: () => void | Promise<void>;
   /** Viewers (not the scorer) can dismiss the result and move on. */
   onClose?: () => void;
@@ -55,7 +59,7 @@ export default function MatchWinnerModal({
     }
   };
   // Nobody won, and nothing follows.
-  const plainEnd = teamName === NO_RESULT || (endsHere && teamName === "Tied");
+  const plainEnd = teamName === NO_RESULT || teamName === DRAW || ((endsHere || test) && teamName === "Tied");
   const superOverNext = teamName === "Tied" && !plainEnd;
   return (
     <Dialog
@@ -121,8 +125,8 @@ export default function MatchWinnerModal({
         />
         {plainEnd ? (
           <>
-            <span role="img" aria-label="rain" style={{ fontSize: "calc(32px * var(--app-font-scale, 1))" }}>
-              🌧️
+            <span role="img" aria-label={test ? "handshake" : "rain"} style={{ fontSize: "calc(32px * var(--app-font-scale, 1))" }}>
+              {test ? "🤝" : "🌧️"}
             </span>
             {resultText || teamName}
           </>
@@ -239,7 +243,11 @@ export default function MatchWinnerModal({
           }}
         >
           {plainEnd
-            ? teamName === NO_RESULT
+            ? test
+              ? teamName === DRAW
+                ? t("Time ran out before either team could win. The scores are kept.")
+                : t("Both teams made exactly the same number of runs.")
+              : teamName === NO_RESULT
               ? t("Rain ended the match. The scores are kept.")
               : t("Rain ended the match with the scores level.")
             : !superOverNext
@@ -292,7 +300,7 @@ export default function MatchWinnerModal({
         <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", pb: 2 }}>
           {onUndo && (
             <Button data-ga-click="winner_undo_last_ball" onClick={onUndo} disabled={isSubmitting} sx={{ fontWeight: 800, minHeight: 44, textTransform: "none", color: "#0F2E25" }}>
-              {t("Undo last ball")}
+              {teamName === DRAW ? t("Not a draw, go back") : t("Undo last ball")}
             </Button>
           )}
           <Button

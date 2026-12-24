@@ -1,4 +1,6 @@
-import { ballsInMatch, formatText } from "../utils/matchFormats";
+import { ballsInMatch, formatText, isTestTournament } from "../utils/matchFormats";
+import { rateColumn, tableRules } from "../utils/tableOrder";
+import { testInningsName } from "../utils/testMatch";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -155,7 +157,7 @@ const ScorecardDialog: React.FC<{
                     label={
                       <Box component="span" sx={{ display: "block", textAlign: "center", minWidth: 0, maxWidth: "100%" }}>
                         <Box component="span" sx={{ display: "block", fontSize: 13.5, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                          {inn.battingTeam}
+                          {testInningsName(inn.battingTeam, inn.teamInnings)}
                         </Box>
                         <Box component="span" sx={{ display: "block", fontSize: 12.5, fontWeight: 700, opacity: 0.85 }}>
                           {inn.runs}-{inn.wickets} ({inn.oversText})
@@ -200,7 +202,7 @@ const ScorecardDialog: React.FC<{
                   sx={{ px: { xs: 1.5, sm: 2 }, py: 1, bgcolor: "#dfe8ee", borderRadius: { xs: 0, sm: "12px 12px 0 0" } }}
                 >
                   <Typography sx={{ fontWeight: 900, color: ink, fontSize: 15, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                    {inn.battingTeam}
+                    {testInningsName(inn.battingTeam, inn.teamInnings)}
                   </Typography>
                   <Typography sx={{ fontWeight: 900, color: ink, fontSize: 16, whiteSpace: "nowrap" }}>
                     {inn.runs}-{inn.wickets} <Box component="span" sx={{ color: muted, fontWeight: 700, fontSize: 13.5 }}>({inn.oversText} Ov)</Box>
@@ -467,7 +469,7 @@ const PublicTournamentPage: React.FC = () => {
                           battingTeam,
                           innings: m.innings,
                           target: 0,
-                          statusText: m.innings.length > 1 ? `${battingTeam} chasing ${m.innings[0].runs + 1}` : "",
+                          statusText: isTestTournament(t) ? m.statusText ?? "" : m.innings.length > 1 ? `${battingTeam} chasing ${m.innings[0].runs + 1}` : "",
                           scorerOnline: true,
                           tournament: { id: t.id, name: t.name, location: t.location, logoUrl: t.logoUrl },
                           updatedAt: null,
@@ -563,9 +565,9 @@ const PublicTournamentPage: React.FC = () => {
                           <th>P</th>
                           <th>W</th>
                           <th>L</th>
-                          <th title="Tied / No result">NR</th>
+                          {isTestTournament(t) ? <th title="Drawn or tied">D</th> : <th title="Tied / No result">NR</th>}
                           <th className="strong">Pts</th>
-                          <th>NRR</th>
+                          <th title={rateColumn(isTestTournament(t)).title}>{rateColumn(isTestTournament(t)).label}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -600,6 +602,7 @@ const PublicTournamentPage: React.FC = () => {
                     <Box>
                       <PointsPdfButton
                         tournament={t}
+                        test={isTestTournament(t)}
                         tables={tablesByGroup(data.pointsTable, groups).map((table, i) => ({
                           name: table.name,
                           rows: table.rows.map((row) => ({ ...row, tied: row.tied + row.noResult })),
@@ -610,7 +613,12 @@ const PublicTournamentPage: React.FC = () => {
                       />
                     </Box>
                   )}
-                  <QualificationCard rows={qualificationRows} left={matchesLeft} size={knockoutTeams} groups={groups} matchBalls={ballsInMatch(t)} />
+                  {isTestTournament(t) && (
+                    <Typography sx={{ px: 0.5, color: "#56665f", fontSize: 14, lineHeight: 1.5 }}>
+                      {tableRules(true)} R/W is runs per wicket: made for each wicket lost, minus given for each wicket taken.
+                    </Typography>
+                  )}
+                  {!isTestTournament(t) && <QualificationCard rows={qualificationRows} left={matchesLeft} size={knockoutTeams} groups={groups} matchBalls={ballsInMatch(t)} />}
                   {knockoutTeams > 0 && (
                     <Paper elevation={0} sx={{ ...sectionSx, background: SOFT_SECTION_BACKGROUND }}>
                       <Typography component="h2" sx={{ fontWeight: 800, color: ink, fontSize: 17 }}>Knockouts</Typography>
@@ -771,7 +779,8 @@ const PublicTournamentPage: React.FC = () => {
                             ) : null}
                           </Stack>
                           {[m.team1Name, m.team2Name].map((name) => {
-                            const inn = m.innings.find((i) => i.team === name);
+                            const own = m.innings.filter((i) => i.team === name);
+                            const inn = own[own.length - 1];
                             const won = winnerName === name;
                             const lost = Boolean(winnerName) && !won;
                             return (
@@ -780,7 +789,9 @@ const PublicTournamentPage: React.FC = () => {
                                   {name}
                                 </Typography>
                                 <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "nowrap", flex: "none", fontVariantNumeric: "tabular-nums" }}>
-                                  {inn ? (
+                                  {own.length > 1 || inn?.teamInnings ? (
+                                    own.map((i) => `${i.runs}${i.wickets < 10 ? `-${i.wickets}` : ""}${i.declared ? "d" : ""}`).join(" & ")
+                                  ) : inn ? (
                                     <>
                                       {inn.runs}-{inn.wickets}{" "}
                                       <Box component="span" sx={{ fontWeight: 600, color: muted, fontSize: "0.88em" }}>({inn.overs})</Box>

@@ -22,10 +22,21 @@ import DroppedCatchModal from "../modals/DroppedCatchModal";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
 import { decodeScoreStateWire, encodeScoreStateForWire } from "../utils/scoreStateWire";
+import { splitInnings } from "../utils/keptInnings";
+import { dummyKindOf, dummyMatch } from "../utils/dummyMatch";
+import { createPaceGuard, type PaceStep } from "../utils/scoringPace";
+import ScoringPaceNotice from "./scorer/ScoringPaceNotice";
+import DummyMatchBar, { type DummyMeter } from "./scorer/DummyMatchBar";
 import { clearHandoff, scorerDevice, takeHandoff, type MatchHandoff } from "../utils/scorerDevice";
 import MoveScoringDialog from "./scorer/MoveScoringDialog";
 import ScoringMovedDialog, { type MovedReason } from "./scorer/ScoringMovedDialog";
 import ScorerService from "../services/ScorerService";
+import { DRAW, nextTargetScore, testInnings, testOutcome, testScoreLine, type TestBreak, type TestState } from "../utils/testMatch";
+import { freezeHalf, testHalves, testHeader, type TestHeader } from "../utils/testView";
+import TestBreakModal from "../modals/TestBreakModal";
+import TestMatchModal from "../modals/TestMatchModal";
+import TestHalfTabs from "./match/TestHalfTabs";
+import { hasNewAppFeatures } from "../utils/platform";
 import { decodeSuperOverContext, encodeSuperOverContext, type SuperOverContext } from "../utils/superOverView";
 import { battersAfterRunOut } from "../utils/runOut";
 import { battersInEvents, relabelBatters, relabelBowlerInOver } from "../utils/relabelBatters";
@@ -110,9 +121,18 @@ const setupMatchLengthMode = (
   setup: TournamentScorerSetup,
 ): MatchLengthMode => (setup.matchLengthMode === "balls" ? "balls" : "overs");
 const setupTotalBalls = (setup: TournamentScorerSetup): number =>
-  setup.matchLengthMode === "balls" && setup.ballsPerMatch
-    ? setup.ballsPerMatch
-    : setup.oversPerMatch * 6;
+  setup.matchType === "test"
+    ? 0 // no limit
+    : setup.matchLengthMode === "balls" && setup.ballsPerMatch
+      ? setup.ballsPerMatch
+      : setup.oversPerMatch * 6;
+/** A Test match at the start of day 1, or undefined for any other match. */
+const setupTest = (setup: TournamentScorerSetup): TestState | undefined =>
+  setup.matchType === "test" ? { days: setup.testDays || 5, day: 1 } : undefined;
+
+/** A Test match is saved whenever this changes: a new innings, all out, a break, a new day. */
+const testSaveKey = (test: TestState | undefined, targetScore: number, allOut: boolean): string =>
+  test ? JSON.stringify([test.day, test.pause ?? "", Boolean(test.first), targetScore > 0, allOut]) : "";
 
 const LOCAL_PLAYERS_KEY = "cricket-team-players";
 const LOCAL_MATCH_STATE_KEY = "cricket-match-state";
@@ -196,6 +216,7 @@ const AppBarSection: React.FC<{
   onEndInning: (() => void) | undefined;
   onChangeOvers?: () => void;
   onRain?: () => void;
+  onTestMatch?: () => void;
   onChangeBatters?: () => void;
   onChangeBowler?: () => void;
   shotTracking?: boolean;
@@ -222,6 +243,7 @@ const AppBarSection: React.FC<{
   onEndInning,
   onChangeOvers,
   onRain,
+  onTestMatch,
   onChangeBatters,
   onChangeBowler,
   shotTracking,
@@ -247,6 +269,7 @@ const AppBarSection: React.FC<{
       onEndInning={onEndInning}
       onChangeOvers={onChangeOvers}
       onRain={onRain}
+      onTestMatch={onTestMatch}
       onChangeBatters={onChangeBatters}
       onChangeBowler={onChangeBowler}
       shotTracking={shotTracking}
@@ -278,6 +301,7 @@ const MainScoreSection: React.FC<{
   totalBalls: number;
   targetScore: number;
   rain?: RainState;
+  test?: TestHeader;
   remainingBalls: number;
   teams: string[];
   eventsToShow: BallEvent[];
@@ -331,6 +355,7 @@ const MainScoreSection: React.FC<{
   totalBalls,
   targetScore,
   rain,
+  test,
   remainingBalls,
   teams,
   eventsToShow,
@@ -425,6 +450,7 @@ const MainScoreSection: React.FC<{
           totalBalls={totalBalls}
           targetScore={targetScore}
           rain={rain}
+          test={test}
           remainingBalls={remainingBalls}
           teamName={targetScore ? teams[1] : teams[0]}
           currentStriker={currentStriker}
@@ -533,6 +559,9 @@ const ModalsSection: React.FC<{
   onRainAtBreak?: () => void;
   /** No super over: rain ended the match level, or without a result. */
   endsHere: boolean;
+  /** Test match: the innings before the third, and no super over. */
+  test: boolean;
+  earlierInnings?: Pick<ScoreState, "teams" | "recentEventsByTeams">;
   teams: string[];
   onCloseTargetScoreModal: () => void;
   isOpenMatchWinnerModal: boolean;
@@ -600,6 +629,7 @@ const ModalsSection: React.FC<{
           playerOfTheMatch={props.playerOfTheMatch}
           onUndo={props.onUndoLastBall}
           endsHere={props.endsHere}
+          test={props.test}
           handleSubmit={async () => {
             const finalizeResult = await props.onFinalizeMatch?.(
               props.winningTeam,
@@ -653,6 +683,7 @@ const ModalsSection: React.FC<{
       {props.isOpenHistoryModal && (
         <HistoryModal
           open={props.isOpenHistoryModal}
+          earlier={props.earlierInnings}
           handleClose={props.onCloseHistoryModal}
           teams={props.teams}
           recentEventsByTeams={props.recentEventsByTeams}
@@ -700,6 +731,26 @@ const CricketScorer: React.FC = () => {
   // Set once rain makes the match shorter (utils/rainMath.ts).
   const [rain, setRain] = useState<RainState | undefined>(undefined);
   const [isRainOpen, setRainOpen] = useState(false);
+  /** Set in a Test match only (utils/testMatch.ts). */
+  const [test, setTest] = useState<TestState | undefined>(undefined);
+  const [testMenuOpen, setTestMenuOpen] = useState(false);
+  /** The scorer is about to declare. */
+  const [declaring, setDeclaring] = useState(false);
+  // An admin's dummy match (utils/dummyMatch.ts): never saved, listed or announced.
+  const [dummy, setDummyState] = useState(false);
+  const dummyRef = useRef(false);
+  const setDummy = useCallback((on: boolean) => {
+    dummyRef.current = on;
+    setDummyState(on);
+  }, []);
+  const [dummyPlaying, setDummyPlaying] = useState(false);
+  // Balls scored faster than they can be bowled.
+  const [paceGuard] = useState(createPaceGuard);
+  const [paceStep, setPaceStep] = useState<PaceStep | "mistake" | null>(null);
+  const dummyMeterRef = useRef<DummyMeter>({ live: 0, liveLast: 0, saves: 0, saveLast: 0 });
+  const [restartOpen, setRestartOpen] = useState(false);
+  /** Scorecard: the first innings of both teams (0) or the second (1). */
+  const [cardHalf, setCardHalf] = useState(1);
   const [teams, setTeams] = useState<string[]>(defaultState.teams);
   const [playerRosterByTeam, setPlayerRosterByTeam] =
     useState<PlayerRosterByTeam>({});
@@ -846,6 +897,7 @@ const CricketScorer: React.FC = () => {
       ...(shotTracking ? { shotTracking: true } : {}),
       ...(ballType ? { ballType } : {}),
       ...(rain ? { rain } : {}),
+      ...(test ? { test } : {}),
     }),
     [
       score,
@@ -869,7 +921,13 @@ const CricketScorer: React.FC = () => {
       shotTracking,
       ballType,
       rain,
+      test,
     ],
+  );
+  /** What a Test match is worked out from. */
+  const testNow = useMemo(
+    () => (test ? { teams, targetScore, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, test } : null),
+    [test, teams, targetScore, mergedEventsByTeam, playerRosterByTeam, winningTeam],
   );
 
   // Tie -> Super Over bookkeeping: when the regulation match ends tied we
@@ -900,8 +958,8 @@ const CricketScorer: React.FC = () => {
   // once innings 2 starts), the game isn't decided, and we're not in a
   // fixed-length super over.
   const canChangeOvers =
-    targetOvers > 0 && !targetScore && !winningTeam && !isTieBreakerActive && !rain;
-  const canUseRain = targetOvers > 0 && !winningTeam && !isTieBreakerActive;
+    targetOvers > 0 && !targetScore && !winningTeam && !isTieBreakerActive && !rain && !test;
+  const canUseRain = targetOvers > 0 && !winningTeam && !isTieBreakerActive && !test;
 
   const toSuperOverPhase = useCallback(
     (snapshot: ScoreState, winner: string): SuperOverPhase => ({
@@ -1005,6 +1063,8 @@ const CricketScorer: React.FC = () => {
   const tournamentSetupId = searchParams.get("tournamentSetup");
   // A live match this phone took over (/score-here), under its own code.
   const handoffCode = searchParams.get("handoff");
+  // An admin's dummy match: made here, so it also survives a page reload (it starts again).
+  const dummyKind = dummyKindOf(searchParams.get("dummy"));
   // Tournament matches broadcast under their permanent watch code (so a link
   // the organizer shared keeps working whenever the match is scored or
   // resumed); casual matches get a fresh random code as before.
@@ -1040,6 +1100,7 @@ const CricketScorer: React.FC = () => {
   const [gameId, setGameId] = useState(initialGameId);
   const savedMatchClientIdRef = useRef(initialGameId);
   const lastRainSavedRef = useRef("null");
+  const lastTestSavedRef = useRef("");
   const lastAutoSavedOverRef = useRef("");
   const hasSentGameEndRef = useRef(false);
 
@@ -1436,6 +1497,7 @@ const CricketScorer: React.FC = () => {
       const current = prev[team] ?? [];
       if (current.includes(trimmed)) return prev;
       const next = { ...prev, [team]: [...current, trimmed] };
+      if (dummyRef.current) return next;
       const map = getSavedPlayersMap();
       map[team] = next[team];
       localStorage.setItem(LOCAL_PLAYERS_KEY, JSON.stringify(map));
@@ -1456,6 +1518,7 @@ const CricketScorer: React.FC = () => {
         const nextPlayers = current.filter((p) => p !== name);
         if (nextPlayers.length < 2) return prev;
         const next = { ...prev, [team]: nextPlayers };
+        if (dummyRef.current) return next;
         const map = getSavedPlayersMap();
         map[team] = nextPlayers;
         localStorage.setItem(LOCAL_PLAYERS_KEY, JSON.stringify(map));
@@ -1479,7 +1542,17 @@ const CricketScorer: React.FC = () => {
     }
   }, [isInningsBallsComplete, onOpenTargetScoreModal, targetScore]);
 
+  // Test match: won, lost or tied. All out opens the innings break (testBreak below).
   useEffect(() => {
+    if (!testNow || testNow.winningTeam) return;
+    const outcome = testOutcome(testNow, isAllOut);
+    if (!outcome) return;
+    setWinningTeam(outcome);
+    onOpenMatchWinnerModal();
+  }, [testNow, isAllOut, onOpenMatchWinnerModal]);
+
+  useEffect(() => {
+    if (test) return;
     if (targetScore) {
       if (score >= targetScore) {
         setWinningTeam(teams[1]);
@@ -1500,10 +1573,11 @@ const CricketScorer: React.FC = () => {
     onOpenMatchWinnerModal,
     teams,
     remainingBalls,
+    test,
   ]);
 
   useEffect(() => {
-    if (!isAllOut) return;
+    if (!isAllOut || test) return;
     if (targetScore) {
       if (score >= targetScore) return;
       if (score === targetScore - 1) {
@@ -1522,11 +1596,12 @@ const CricketScorer: React.FC = () => {
     score,
     targetScore,
     teams,
+    test,
   ]);
 
   // Rain ended the match: no score decides it, so nothing above opens this.
   useEffect(() => {
-    if (winningTeam === NO_RESULT) onOpenMatchWinnerModal();
+    if (winningTeam === NO_RESULT || winningTeam === DRAW) onOpenMatchWinnerModal();
   }, [winningTeam, onOpenMatchWinnerModal]);
 
   // Guards processEvent against being run twice for a single ball. Mobile
@@ -1567,6 +1642,12 @@ const CricketScorer: React.FC = () => {
       return;
     }
     isProcessingBallRef.current = true;
+    if (!dummy) {
+      if (!Object.values(recentEvents).some((list) => list.length)) paceGuard.reset(); // a new innings
+      setPaceStep(paceGuard.ball(Date.now()));
+    }
+    // Play goes on: lunch, tea or the night is over.
+    if (test?.pause) resumeTest();
 
     const isExtra =
       ["wide", "no-ball", "penalty"].includes(type) ||
@@ -1876,10 +1957,10 @@ const CricketScorer: React.FC = () => {
     const top = rankMatchMvp(
       regulation
         ? { ...regulation, winningTeam }
-        : { teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode },
+        : { teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode, test },
     )[0];
     return top ? { name: top.name, team: top.team, summary: top.summary, points: top.points.total } : null;
-  }, [winningTeam, hasRosteredMode, teams, mergedEventsByTeam, playerRosterByTeam, matchLengthMode, isTieBreakerActive]);
+  }, [winningTeam, hasRosteredMode, teams, mergedEventsByTeam, playerRosterByTeam, matchLengthMode, isTieBreakerActive, test]);
 
   // Load batting hands from the squads' player profiles once shot tracking
   // is on, so the picker starts on the striker's side.
@@ -1945,7 +2026,7 @@ const CricketScorer: React.FC = () => {
       onOpen();
       return;
     }
-    if (isInningsBallsComplete) {
+    if (paceStep === "pause" || isInningsBallsComplete) {
       return;
     }
     if (isAllOut) {
@@ -1993,6 +2074,22 @@ const CricketScorer: React.FC = () => {
     }
   };
 
+  const confirmNextBowler = (nextBowler: string) => {
+    const previousBowler = isManualBowlerChange
+      ? previousOverBowler
+      : (pendingNextOverState?.previousBowler ?? activePlayers.bowler);
+    if (!bowlingPlayers.includes(nextBowler) || nextBowler === previousBowler) return;
+    setActivePlayers((prev) => ({
+      striker: pendingNextOverState?.striker ?? prev.striker,
+      nonStriker: pendingNextOverState?.nonStriker ?? prev.nonStriker,
+      bowler: nextBowler,
+    }));
+    setPendingNextOverState(null);
+    setIsManualBowlerChange(false);
+    setBowlerPick((n) => n + 1);
+    onCloseNextBowlerModal();
+  };
+
   // --- Rain -------------------------------------------------------------------
   const eventsThisInnings = Object.values(recentEvents).reduce((n, list) => n + list.length, 0);
   const applyChase = (next: ChaseSetup) => {
@@ -2011,6 +2108,55 @@ const CricketScorer: React.FC = () => {
     if (!targetScore && !isAllOut && ballsBowledThisInnings < before.totalBalls) onCloseTargetScoreModal();
     setSaveNotice({ open: true, severity: "info", message: t("Rain change taken back.") });
   };
+  // --- Test match ---------------------------------------------------------------
+  const inningsNo = testNow ? testInnings(testNow).length : 0;
+  const testShown = testNow ? testHeader(testNow) : undefined;
+  const halves = test?.first ? testHalves(getMatchSnapshot()) : null;
+  const shownHalf = halves && cardHalf === 0 ? halves[0] : null;
+  // The side that must win or draw can't close an innings it is behind in: that would lose the match.
+  const canDeclare = Boolean(test) && !winningTeam && !isAllOut && inningsNo < 4 && !(inningsNo === 3 && testNow && testOutcome(testNow, true));
+  const testBreak = Boolean(testNow) && !winningTeam && inningsNo < 4 && (declaring || (isAllOut && !(testNow && testOutcome(testNow, true))));
+  function resumeTest() {
+    setTest((prev) => (prev?.pause ? { ...prev, pause: undefined, day: prev.day + (prev.pause === "stumps" ? 1 : 0) } : prev));
+  }
+  const pauseTest = (pause: TestBreak) => {
+    setTest((prev) => (prev ? { ...prev, pause } : prev));
+    setTestMenuOpen(false);
+  };
+  const dummyGoesOn =
+    targetOvers > 0 && !winningTeam && !isInningsBallsComplete && !isAllOut && !testBreak && !movedReason &&
+    !isOpenOpeningPlayersModal && !isOpenWicketDetailsModal && !isOpenNoBallModal;
+  const startTestInnings = (followOn: boolean) => {
+    if (!test || !testNow) return;
+    const { pause, ...rest } = test;
+    const base: TestState = {
+      ...rest,
+      day: test.day + (pause === "stumps" ? 1 : 0),
+      ...(isAllOut ? {} : { declared: [...(test.declared ?? []), inningsNo] }),
+    };
+    setDeclaring(false);
+    setCardHalf(1);
+    if (inningsNo === 2) {
+      resetAllState({
+        resetTargetScore: 0,
+        resetTeamNames: followOn ? [teams[1], teams[0]] : teams,
+        promptForOpeners: true,
+        preserveSuperOverContext: true,
+      });
+      setTest({ ...base, ...(followOn ? { followOn: true } : {}), first: freezeHalf({ teams, recentEventsByTeams: mergedEventsByTeam, retiredByTeam }) });
+    } else {
+      resetAllState({ resetTargetScore: nextTargetScore(testNow), promptForOpeners: true, preserveSuperOverContext: true });
+      setTest(base);
+    }
+  };
+  const restartTest = () => {
+    if (!test) return;
+    const order = test.first?.teams ?? teams;
+    resetAllState({ resetTargetScore: 0, resetTeamNames: order, promptForOpeners: true });
+    setTest({ days: test.days, day: 1 });
+    setRestartOpen(false);
+  };
+
   const nextChase = startChase({ score, totalBalls, rain }, matchLengthMode);
   const beginChase = (choice?: TargetChoice) => {
     const chase = choice ? startChase({ score, totalBalls, rain }, matchLengthMode, choice) : nextChase;
@@ -2054,6 +2200,7 @@ const CricketScorer: React.FC = () => {
     const lastEvent = events[events.length - 1];
 
     if (!lastEvent) return;
+    paceGuard.undo();
     setPendingShot(null);
     const effect = ballEffect(lastEvent);
 
@@ -2105,6 +2252,11 @@ const CricketScorer: React.FC = () => {
   const canUndoLastBall =
     eventsThisInnings > 0 && !rain?.stopped && lastCutOf(rain, targetScore > 0)?.events !== eventsThisInnings;
   const undoFromPopup = () => {
+    if (winningTeam === DRAW) {
+      setWinningTeam("");
+      onCloseMatchWinnerModal();
+      return;
+    }
     undoLastEvent();
     setPendingNextOverState(null);
     setWinningTeam("");
@@ -2139,7 +2291,9 @@ const CricketScorer: React.FC = () => {
     if (!preserveSuperOverContext) {
       clearSuperOverContext();
       superOverBroadcastRef.current = null;
+      setTest(undefined);
     }
+    setDeclaring(false);
     setScore(0);
     setWickets(0);
     setCurrentOver(0);
@@ -2222,6 +2376,33 @@ const CricketScorer: React.FC = () => {
   // Last payload sent to the live socket: re-renders that end on the same
   // match state shouldn't send the whole match again.
   const lastLiveBroadcastRef = useRef("");
+  // A Test's finished innings go to the server once (utils/keptInnings.ts):
+  // the id of those it has, on this connection.
+  const serverHasInningsRef = useRef("");
+  const lastFullPayloadRef = useRef<unknown>(null);
+  useEffect(() => {
+    const onKept = (data: unknown) => {
+      try {
+        const kept = (typeof data === "string" ? JSON.parse(data) : data) as { gameId?: string; id?: string };
+        if (kept?.gameId !== gameId) return;
+        serverHasInningsRef.current = kept.id ?? "";
+        if (!kept.id && lastFullPayloadRef.current) {
+          webSocketService.send(SocketIOClientEvents.GAME_SCORE_UPDATE, lastFullPayloadRef.current);
+        }
+      } catch {
+        // not a message for us
+      }
+    };
+    const onDisconnect = () => {
+      serverHasInningsRef.current = "";
+    };
+    webSocketService.startListening(SocketIOServerEvents.INNINGS_KEPT, onKept);
+    webSocketService.startListening(SocketIOServerEvents.DISCONNECT, onDisconnect);
+    return () => {
+      webSocketService.stopListening(SocketIOServerEvents.INNINGS_KEPT, onKept);
+      webSocketService.stopListening(SocketIOServerEvents.DISCONNECT, onDisconnect);
+    };
+  }, [gameId, webSocketService]);
   const handleStateUpdate = useCallback(
     (data: ScoreState) => {
       if (movedReason) return;
@@ -2235,16 +2416,29 @@ const CricketScorer: React.FC = () => {
         ...encodeScoreStateForWire(data),
         ...(streamTheme ? { overlayTheme: streamTheme } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
+        ...(dummy ? { dummy: true } : {}),
         gameId,
         scorerDevice: scorerDevice(),
       };
-      const serialized = JSON.stringify(payload);
+      const { id, full, short } = splitInnings(payload);
+      const serialized = JSON.stringify(short);
       if (serialized === lastLiveBroadcastRef.current) return;
       lastLiveBroadcastRef.current = serialized;
-      webSocketService.send(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
-      webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, payload);
+      lastFullPayloadRef.current = full;
+      // Offline, a long Test isn't queued up ball by ball: the latest state
+      // goes out on reconnecting anyway.
+      const shortDoes = !id || serverHasInningsRef.current === id;
+      if (dummy) {
+        const meter = dummyMeterRef.current;
+        meter.liveLast = shortDoes ? serialized.length : JSON.stringify(full).length;
+        meter.live += meter.liveLast;
+      }
+      if (!id || webSocketService.isConnected()) {
+        webSocketService.send(SocketIOClientEvents.GAME_SCORE_UPDATE, shortDoes ? short : full);
+      }
+      webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, full);
     },
-    [gameId, webSocketService, streamTheme, movedReason],
+    [gameId, webSocketService, streamTheme, movedReason, dummy],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -2257,7 +2451,9 @@ const CricketScorer: React.FC = () => {
     setMatchLengthMode(snapshot.matchLengthMode ?? "overs");
     // Older saved matches never had totalBalls; fall back to the
     // overs-derived ball count so they keep working.
-    setTotalBalls(snapshot.totalBalls ?? (snapshot.targetOvers ?? 0) * 6);
+    setTotalBalls(snapshot.test ? 0 : snapshot.totalBalls ?? (snapshot.targetOvers ?? 0) * 6);
+    setTest(snapshot.test);
+    lastTestSavedRef.current = testSaveKey(snapshot.test, snapshot.targetScore ?? 0, false);
     setRain(snapshot.rain);
     lastRainSavedRef.current = JSON.stringify(snapshot.rain ?? null);
     setTeams(snapshot.teams ?? defaultTeams);
@@ -2278,7 +2474,7 @@ const CricketScorer: React.FC = () => {
     setBowlerPick(snapshot.bowlerPick ?? 0);
     setShotTracking(!!snapshot.shotTracking);
     setBallType(snapshot.ballType);
-    lastAutoSavedOverRef.current = `${snapshot.targetScore ? 2 : 1}-${
+    lastAutoSavedOverRef.current = `${snapshot.test?.first ? "b" : ""}${snapshot.targetScore ? 2 : 1}-${
       snapshot.currentOver ?? 0
     }`;
     setTeamNameModalOpen(false);
@@ -2291,6 +2487,13 @@ const CricketScorer: React.FC = () => {
       options: { silent?: boolean; snapshotOverride?: ScoreState } = {},
     ) => {
       if (movedReason) return;
+      if (dummyRef.current) {
+        const meter = dummyMeterRef.current;
+        meter.saveLast = JSON.stringify(options.snapshotOverride ?? getMatchSnapshot()).length;
+        meter.saves += meter.saveLast;
+        if (!options.silent) setSaveNotice({ open: true, severity: "info", message: "This is a dummy match: nothing is saved." });
+        return;
+      }
       if (!AuthService.isLoggedIn()) {
         if (!options.silent) {
           setSaveNotice({
@@ -2376,7 +2579,9 @@ const CricketScorer: React.FC = () => {
       }
       if (clientMatchId) savedMatchClientIdRef.current = clientMatchId;
       if (!state) return;
-      const { superOverContext, ...wire } = state;
+      const { superOverContext, dummy: isDummy, ...wire } = state;
+      setDummy(Boolean(isDummy));
+      if (isDummy) setTournamentContext(null);
       const match = decodeScoreStateWire(wire);
       const context = superOverContext ? decodeSuperOverContext(superOverContext) : null;
       superOverBroadcastRef.current = context;
@@ -2393,7 +2598,7 @@ const CricketScorer: React.FC = () => {
       if (match.winningTeam || !roster[batting]?.length || !roster[bowling]?.length) return;
       const overs = match.recentEventsByTeams[batting] ?? {};
       const balls = Object.values(overs).flat();
-      const limit = match.totalBalls || match.targetOvers * getBallsPerOver(match.matchLengthMode);
+      const limit = match.test ? Infinity : match.totalBalls || match.targetOvers * getBallsPerOver(match.matchLengthMode);
       if (!balls.length) {
         promptOpeningPlayers();
       } else if (
@@ -2411,7 +2616,7 @@ const CricketScorer: React.FC = () => {
         onOpenNextBowlerModal();
       }
     },
-    [applySnapshot, onOpenNextBowlerModal, promptOpeningPlayers],
+    [applySnapshot, onOpenNextBowlerModal, promptOpeningPlayers, setDummy],
   );
   const takeScoringHere = async () => {
     applyHandoff(await ScorerService.claim(gameId));
@@ -2423,7 +2628,7 @@ const CricketScorer: React.FC = () => {
     if (handoffCode) {
       let cancelled = false;
       setIsLoading(true);
-      const ready = takeHandoff(handoffCode);
+      const ready = dummyKind ? dummyMatch(dummyKind) : takeHandoff(handoffCode);
       // No hand-off in memory: the page was refreshed. Ask for the latest state.
       (ready ? Promise.resolve(ready) : ScorerService.claim(handoffCode))
         .then((handoff) => {
@@ -2506,6 +2711,8 @@ const CricketScorer: React.FC = () => {
             oversPerMatch: tournament.oversPerMatch || match.snapshot.targetOvers,
             matchLengthMode: tournament.matchLengthMode,
             ballsPerMatch: tournament.ballsPerMatch || match.snapshot.totalBalls,
+            matchType: tournament.matchType,
+            testDays: tournament.testDays,
             battingFirstTeamId: team1?.id ?? "",
             battingFirstTeamName: team1?.name ?? snapshotTeams[0] ?? "",
             team1: {
@@ -2570,6 +2777,7 @@ const CricketScorer: React.FC = () => {
           targetOvers: match.snapshot.targetOvers || setup.oversPerMatch,
           matchLengthMode: match.snapshot.matchLengthMode || setupMatchLengthMode(setup),
           totalBalls: match.snapshot.totalBalls || setupTotalBalls(setup),
+          test: match.snapshot.test ?? setupTest(setup),
           playerRosterByTeam: match.snapshot.playerRosterByTeam ?? roster,
         });
         setSaveNotice({
@@ -2626,6 +2834,8 @@ const CricketScorer: React.FC = () => {
                 oversPerMatch: tournament.oversPerMatch,
                 matchLengthMode: tournament.matchLengthMode,
                 ballsPerMatch: tournament.ballsPerMatch,
+                matchType: tournament.matchType,
+                testDays: tournament.testDays,
                 battingFirstTeamId: team1?.id ?? "",
                 battingFirstTeamName: team1?.name ?? "",
                 team1: {
@@ -2661,6 +2871,7 @@ const CricketScorer: React.FC = () => {
               targetOvers: setup.oversPerMatch,
               matchLengthMode: setupMatchLengthMode(setup),
               totalBalls: setupTotalBalls(setup),
+            test: setupTest(setup),
               teams: [setup.team1.name, setup.team2.name],
               playerRosterByTeam: roster,
               recentEventsByTeams: {},
@@ -2760,6 +2971,7 @@ const CricketScorer: React.FC = () => {
                   targetOvers: match.snapshot.targetOvers || setup.oversPerMatch,
                   matchLengthMode: match.snapshot.matchLengthMode || setupMatchLengthMode(setup),
                   totalBalls: match.snapshot.totalBalls || setupTotalBalls(setup),
+          test: match.snapshot.test ?? setupTest(setup),
                   playerRosterByTeam:
                     match.snapshot.playerRosterByTeam ?? roster,
                 });
@@ -2776,6 +2988,7 @@ const CricketScorer: React.FC = () => {
                   targetOvers: setup.oversPerMatch,
                   matchLengthMode: setupMatchLengthMode(setup),
                   totalBalls: setupTotalBalls(setup),
+            test: setupTest(setup),
                   teams: teamOrder,
                   playerRosterByTeam: roster,
                   recentEventsByTeams: {},
@@ -2804,6 +3017,7 @@ const CricketScorer: React.FC = () => {
             targetOvers: setup.oversPerMatch,
             matchLengthMode: setupMatchLengthMode(setup),
             totalBalls: setupTotalBalls(setup),
+            test: setupTest(setup),
             teams: teamOrder,
             playerRosterByTeam: roster,
             recentEventsByTeams: {},
@@ -2833,6 +3047,7 @@ const CricketScorer: React.FC = () => {
   }, [
     applyHandoff,
     applySnapshot,
+    dummyKind,
     handoffCode,
     navigate,
     promptOpeningPlayers,
@@ -2845,9 +3060,14 @@ const CricketScorer: React.FC = () => {
   useEffect(() => {
     if (!isStateHydrated) return;
     const snapshot = getMatchSnapshot();
-    localStorage.setItem(LOCAL_MATCH_STATE_KEY, JSON.stringify(snapshot));
+    try {
+      // (Not a dummy: it would replace the real match kept here.)
+      if (!dummy) localStorage.setItem(LOCAL_MATCH_STATE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // The browser's space is full (a long Test match): scoring goes on without this copy.
+    }
     handleStateUpdate(snapshot);
-  }, [getMatchSnapshot, handleStateUpdate, isStateHydrated]);
+  }, [dummy, getMatchSnapshot, handleStateUpdate, isStateHydrated]);
 
   useEffect(() => {
     if (!isStateHydrated || !AuthService.isLoggedIn()) return;
@@ -2860,7 +3080,7 @@ const CricketScorer: React.FC = () => {
       return;
     }
 
-    const autoSaveKey = `${targetScore ? 2 : 1}-${currentOver}`;
+    const autoSaveKey = `${test?.first ? "b" : ""}${targetScore ? 2 : 1}-${currentOver}`;
     if (lastAutoSavedOverRef.current === autoSaveKey) return;
 
     lastAutoSavedOverRef.current = autoSaveKey;
@@ -2876,6 +3096,7 @@ const CricketScorer: React.FC = () => {
     isStateHydrated,
     targetOvers,
     targetScore,
+    test?.first,
     winningTeam,
   ]);
 
@@ -2888,6 +3109,16 @@ const CricketScorer: React.FC = () => {
     if (!targetOvers || winningTeam || rain?.stopped || !AuthService.isLoggedIn()) return;
     handleSaveMatch(undefined, { silent: true, snapshotOverride: getFullMatchSnapshot() });
   }, [getFullMatchSnapshot, handleSaveMatch, isStateHydrated, rain, targetOvers, winningTeam]);
+
+  // A Test match goes on for days: save it at every break, not only after an over.
+  useEffect(() => {
+    if (!isStateHydrated) return;
+    const key = testSaveKey(test, targetScore, isAllOut);
+    if (lastTestSavedRef.current === key) return;
+    lastTestSavedRef.current = key;
+    if (!test || !targetOvers || winningTeam || !AuthService.isLoggedIn()) return;
+    handleSaveMatch(undefined, { silent: true, snapshotOverride: getFullMatchSnapshot() });
+  }, [getFullMatchSnapshot, handleSaveMatch, isAllOut, isStateHydrated, targetOvers, targetScore, test, winningTeam]);
 
   if (!gameId) {
     return null;
@@ -2926,6 +3157,7 @@ const CricketScorer: React.FC = () => {
             newShotTracking,
             newBallType,
           ) => {
+            setDummy(false);
             setBallType(newBallType);
             setTeams([team1, team2]);
             setShotTracking(!!newShotTracking);
@@ -3036,11 +3268,11 @@ const CricketScorer: React.FC = () => {
             window.location.replace("/");
           }}
           onShare={handleShare}
-          onMoveScoring={gameId && targetOvers > 0 && !winningTeam ? () => setMoveOpen(true) : undefined}
+          onMoveScoring={hasNewAppFeatures() && gameId && targetOvers > 0 && !winningTeam ? () => setMoveOpen(true) : undefined}
           // Live-stream overlay: any device, matches scored with players.
           onStreamControls={gameId && hasRosteredMode ? () => setStreamControlsOpen(true) : undefined}
           streamOverlayEnabled={hasRosteredMode}
-          onReset={onOpenResetScoreModal}
+          onReset={test ? () => setRestartOpen(true) : onOpenResetScoreModal}
           onShowHistory={onOpenHistoryModal}
           onShowPlayerScorecard={
             hasRosteredMode
@@ -3069,6 +3301,15 @@ const CricketScorer: React.FC = () => {
           shareUrl={shareUrl}
           setShareModalOpen={setShareModalOpen}
           makeShareImage={() => {
+            if (testNow) {
+              return matchStoryCard({
+                heading: tournamentContext?.tournamentName || `${teams[0]} vs ${teams[1]}`,
+                live: !winningTeam,
+                teams: teams.map((name) => ({ name, score: testScoreLine(testNow, name) || undefined, batting: !winningTeam && name === battingTeam })),
+                status: winningTeam ? winningResultText : [testShown?.day, testShown?.situation].filter(Boolean).join(" · "),
+                url: shareUrl,
+              });
+            }
             // teams never rotate: teams[0] bats first, teams[1] chases.
             const chasing = targetScore > 0;
             const overs = `${currentOver}.${currentBallOfOver}`;
@@ -3097,6 +3338,7 @@ const CricketScorer: React.FC = () => {
             canChangeOvers ? () => setChangeOversModalOpen(true) : undefined
           }
           onRain={canUseRain ? () => setRainOpen(true) : undefined}
+          onTestMatch={test && !winningTeam ? () => setTestMenuOpen(true) : undefined}
           onChangeBatters={
             canChangeBatters ? () => setChangeBattersOpen(true) : undefined
           }
@@ -3114,7 +3356,7 @@ const CricketScorer: React.FC = () => {
               : undefined
           }
           onEndInning={
-            targetOvers > 0 && !targetScore
+            targetOvers > 0 && !targetScore && !test
               ? // Forces the innings-1 -> innings-2 transition early — not a
                 // reason to abandon a super over in progress.
                 () => beginChase()
@@ -3150,7 +3392,7 @@ const CricketScorer: React.FC = () => {
         <PlayerSheet
           target={sheetTarget}
           onClose={() => setSheetTarget(null)}
-          snapshot={{ teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode }}
+          snapshot={{ teams, recentEventsByTeams: mergedEventsByTeam, playerRosterByTeam, winningTeam, matchLengthMode, test }}
           ballsPerOver={ballsPerOver}
           preview={sheetTarget ? previewOf(sheetTarget.team, sheetTarget.name) : undefined}
           hideProfileLink
@@ -3233,6 +3475,22 @@ const CricketScorer: React.FC = () => {
             onUndo={takeBackRain}
           />
         )}
+        {dummy && (
+          <DummyMatchBar
+            balls={eventsThisInnings}
+            ready={dummyGoesOn && !isOpenNextBowlerModal && Boolean(activePlayers.striker && activePlayers.nonStriker && activePlayers.bowler)}
+            needsBowler={dummyGoesOn && isOpenNextBowlerModal}
+            onPlaying={setDummyPlaying}
+            onRuns={(runs) => handleEventNew("run", runs)}
+            onBowler={() => {
+              // The next of the last five in the list, never the same one twice.
+              const five = bowlingPlayers.slice(-5);
+              const last = five.indexOf(pendingNextOverState?.previousBowler ?? "");
+              confirmNextBowler(five[(last + 1) % five.length]);
+            }}
+            meter={dummyMeterRef}
+          />
+        )}
         <MainScoreSection
           score={score}
           wickets={wickets}
@@ -3243,6 +3501,7 @@ const CricketScorer: React.FC = () => {
           totalBalls={totalBalls}
           targetScore={targetScore}
           rain={rain}
+          test={testShown}
           remainingBalls={remainingBalls}
           teams={teams}
           eventsToShow={eventsToShow}
@@ -3295,16 +3554,18 @@ const CricketScorer: React.FC = () => {
                 setPlayerPreferencesTrigger(0);
                 onClosePlayerScorecardModal();
               }}
-              teams={teams}
-              targetScore={targetScore}
+              toolbar={halves ? <Box sx={{ mb: 1 }}><TestHalfTabs value={cardHalf} onChange={setCardHalf} /></Box> : undefined}
+              inningNames={test ? (shownHalf ?? { teams }).teams : undefined}
+              teams={shownHalf?.teams ?? teams}
+              targetScore={shownHalf?.targetScore ?? targetScore}
               targetNote={revisedTargetText({ targetScore, rain, totalBalls, targetOvers, matchLengthMode })}
               matchLengthMode={matchLengthMode}
               playerRosterByTeam={playerRosterByTeam}
-              playerScorecardByTeam={playerScorecardByTeam}
-              recentEventsByTeams={mergedEventsByTeam}
-              striker={activePlayers.striker}
-              bowler={activePlayers.bowler}
-              editable
+              playerScorecardByTeam={shownHalf?.playerScorecardByTeam ?? playerScorecardByTeam}
+              recentEventsByTeams={shownHalf?.recentEventsByTeams ?? mergedEventsByTeam}
+              striker={shownHalf ? undefined : activePlayers.striker}
+              bowler={shownHalf ? undefined : activePlayers.bowler}
+              editable={!shownHalf}
               onChangeBowler={() => {
                 if (!canChangeBowler) return;
                 onClosePlayerScorecardModal();
@@ -3324,10 +3585,11 @@ const CricketScorer: React.FC = () => {
               }}
               footer={
                 <MatchCentre
-                  teams={teams}
-                  recentEventsByTeams={mergedEventsByTeam}
-                  targetScore={targetScore}
-                  totalBalls={totalBalls || targetOvers * ballsPerOver}
+                  teams={shownHalf?.teams ?? teams}
+                  recentEventsByTeams={shownHalf?.recentEventsByTeams ?? mergedEventsByTeam}
+                  wholeMatch={testNow ?? undefined}
+                  targetScore={shownHalf?.targetScore ?? targetScore}
+                  totalBalls={test ? 0 : totalBalls || targetOvers * ballsPerOver}
                   firstInningsBalls={rain?.firstBalls}
                   ballsPerOver={ballsPerOver}
                   playerRosterByTeam={playerRosterByTeam}
@@ -3375,7 +3637,7 @@ const CricketScorer: React.FC = () => {
             />
             <NextBowlerModal
               // The ball that ends an innings also ends an over: no next bowler then.
-              open={isOpenNextBowlerModal && !isInningsBallsComplete && !isAllOut && !winningTeam}
+              open={isOpenNextBowlerModal && !dummyPlaying && !isInningsBallsComplete && !isAllOut && !winningTeam}
               bowlers={bowlingPlayers}
               figures={playerScorecardByTeam[bowlingTeam]?.bowling}
               ballsPerOver={ballsPerOver}
@@ -3389,28 +3651,7 @@ const CricketScorer: React.FC = () => {
                   : (pendingNextOverState?.previousBowler ??
                     activePlayers.bowler)
               }
-              onConfirm={(nextBowler) => {
-                const previousBowler = isManualBowlerChange
-                  ? previousOverBowler
-                  : (pendingNextOverState?.previousBowler ??
-                    activePlayers.bowler);
-                if (
-                  !bowlingPlayers.includes(nextBowler) ||
-                  nextBowler === previousBowler
-                ) {
-                  return;
-                }
-                setActivePlayers((prev) => ({
-                  striker: pendingNextOverState?.striker ?? prev.striker,
-                  nonStriker:
-                    pendingNextOverState?.nonStriker ?? prev.nonStriker,
-                  bowler: nextBowler,
-                }));
-                setPendingNextOverState(null);
-                setIsManualBowlerChange(false);
-                setBowlerPick((n) => n + 1);
-                onCloseNextBowlerModal();
-              }}
+              onConfirm={confirmNextBowler}
             />
           </>
         )}
@@ -3553,7 +3794,9 @@ const CricketScorer: React.FC = () => {
           onBeginChase={() => beginChase()}
           onUndoLastBall={canUndoLastBall ? undoFromPopup : undefined}
           onRainAtBreak={canUseRain ? () => setRainOpen(true) : undefined}
-          endsHere={winningTeam === NO_RESULT || (winningTeam === "Tied" && Boolean(rain?.stopped))}
+          test={Boolean(test)}
+          earlierInnings={halves?.[0]}
+          endsHere={Boolean(test) || winningTeam === NO_RESULT || (winningTeam === "Tied" && Boolean(rain?.stopped))}
           teams={teams}
           onCloseTargetScoreModal={onCloseTargetScoreModal}
           isOpenMatchWinnerModal={isOpenMatchWinnerModal}
@@ -3581,7 +3824,7 @@ const CricketScorer: React.FC = () => {
           onFinalizeMatch={async (winner) => {
             const snapshot = getMatchSnapshot();
 
-            if (winner === "Tied" && !snapshot.rain?.stopped) {
+            if (winner === "Tied" && !snapshot.rain?.stopped && !snapshot.test) {
               // Don't save or finalize anything yet — a tie isn't the end
               // of the game, it just means a super over is next. Freeze
               // this phase's data so it isn't lost once resetAllState()
@@ -3620,6 +3863,10 @@ const CricketScorer: React.FC = () => {
               : snapshot;
             clearSuperOverContext();
 
+            if (dummyRef.current) {
+              await handleSaveMatch(winner, { snapshotOverride: finalSnapshot });
+              return undefined;
+            }
             saveCompletedMatch(
               {
                 ...finalSnapshot,
@@ -3670,7 +3917,8 @@ const CricketScorer: React.FC = () => {
                     ...finalSnapshot,
                     winningTeam: winner,
                   },
-                  statistics: buildTournamentCompletionStatistics({
+                  // (The server works a Test match out from its four innings.)
+                  statistics: finalSnapshot.test ? undefined : buildTournamentCompletionStatistics({
                     ...finalSnapshot,
                     winningTeam: winner,
                   }),
@@ -3708,6 +3956,50 @@ const CricketScorer: React.FC = () => {
             }
           }}
         />
+        {testBreak && testNow && !isOpenMatchWinnerModal && (
+          <TestBreakModal
+            state={testNow}
+            allOut={isAllOut}
+            onStart={startTestInnings}
+            onUndo={canUndoLastBall ? undoFromPopup : undefined}
+            onClose={() => setDeclaring(false)}
+            onStopPlay={() => setTestMenuOpen(true)}
+          />
+        )}
+        {testMenuOpen && test && !winningTeam && (
+          <TestMatchModal
+            test={test}
+            situation={[testShown?.scores, testShown?.situation].filter(Boolean).join(" · ")}
+            onDeclare={
+              canDeclare
+                ? () => {
+                    setTestMenuOpen(false);
+                    setDeclaring(true);
+                  }
+                : undefined
+            }
+            onPause={pauseTest}
+            onResume={() => {
+              resumeTest();
+              setTestMenuOpen(false);
+            }}
+            onDraw={() => {
+              setTestMenuOpen(false);
+              setDeclaring(false);
+              setWinningTeam(DRAW);
+            }}
+            onClose={() => setTestMenuOpen(false)}
+          />
+        )}
+        <ConfirmDialog
+          open={restartOpen}
+          title={t("Start this match again?")}
+          content={t("Every ball of all innings is removed. This can't be undone.")}
+          cancelText={t("Keep scoring")}
+          confirmText={t("Start again")}
+          onClose={() => setRestartOpen(false)}
+          onConfirm={restartTest}
+        />
         <Snackbar
           open={saveNotice.open}
           autoHideDuration={2400}
@@ -3743,6 +4035,26 @@ const CricketScorer: React.FC = () => {
           clientMatchId={savedMatchClientIdRef.current || gameId}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
         />
+        <ScoringPaceNotice
+          step={paceStep}
+          onClose={() => setPaceStep(null)}
+          onUndo={
+            canUndoLastBall
+              ? () => {
+                  undoFromPopup();
+                  if (paceStep !== "mistake") setPaceStep(null);
+                }
+              : undefined
+          }
+          onCatchingUp={() => {
+            paceGuard.catchingUp();
+            setPaceStep(null);
+          }}
+          onMistake={() => {
+            paceGuard.reset();
+            setPaceStep("mistake");
+          }}
+        />
         <ScoringMovedDialog
           reason={movedReason}
           onTakeOver={takeScoringHere}
@@ -3765,7 +4077,7 @@ const CricketScorer: React.FC = () => {
           ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
           sponsorCount={sponsorCount}
-          chasing={targetScore > 0}
+          chasing={test ? inningsNo > 1 : targetScore > 0}
           hasShots={shotTracking}
           onGetOverlayLink={() => {
             setStreamControlsOpen(false);

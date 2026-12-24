@@ -5,6 +5,9 @@ import type { MatchLengthMode, ScoreState } from "./cricket";
 
 export type TournamentBallType = "tennis" | "leather" | "custom";
 
+/** Missing on older servers: "limited" (one innings each). */
+export type TournamentMatchType = "limited" | "test";
+
 export type TournamentFormat = "league" | "knockout";
 
 export type TournamentStatus = "draft" | "active" | "completed";
@@ -52,6 +55,8 @@ export interface TournamentTeamStatistics {
   losses: number;
   ties: number;
   noResults: number;
+  /** Test matches. */
+  draws?: number;
   points: number;
   runsFor: number;
   runsAgainst: number;
@@ -102,6 +107,9 @@ export interface TournamentRecord {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  /** "test": two innings a side with no limit on overs, over `testDays` days. */
+  matchType?: TournamentMatchType;
+  testDays?: number;
   /** Overs for the knockouts; null means the same as oversPerMatch. */
   quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
@@ -145,6 +153,8 @@ export interface TournamentInput {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  matchType?: TournamentMatchType;
+  testDays?: number;
   quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
@@ -296,6 +306,8 @@ export interface TournamentScorerSetup {
   oversPerMatch: number;
   matchLengthMode?: MatchLengthMode;
   ballsPerMatch?: number;
+  matchType?: TournamentMatchType;
+  testDays?: number;
   battingFirstTeamId: string;
   battingFirstTeamName: string;
   team1: {

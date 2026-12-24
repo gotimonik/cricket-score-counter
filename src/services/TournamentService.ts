@@ -72,6 +72,7 @@ const defaultTeamStatistics: TournamentTeamStatistics = {
   losses: 0,
   ties: 0,
   noResults: 0,
+  draws: 0,
   points: 0,
   runsFor: 0,
   runsAgainst: 0,
@@ -161,6 +162,7 @@ const normalizeTeam = (teamValue: unknown): TournamentTeam => {
         firstValue(team, ["noResults", "no_results"]),
       defaultTeamStatistics.noResults,
     ),
+    draws: asNumber(statisticsRecord.draws, defaultTeamStatistics.draws),
     points: asNumber(
       firstValue(statisticsRecord, ["points", "pts"]) ??
         firstValue(stats, ["points", "pts"]) ??
@@ -423,6 +425,8 @@ const normalizeTournament = (
       0,
       asNumber(tournament.ballsPerMatch ?? tournament.balls_per_match, 0),
     ),
+    matchType: tournament.matchType === "test" ? "test" : "limited",
+    testDays: asNumber(tournament.testDays, 0) || undefined,
     quarterFinalOvers: asNumber(tournament.quarterFinalOvers, 0) || null,
     semiFinalOvers: asNumber(tournament.semiFinalOvers, 0) || null,
     finalOvers: asNumber(tournament.finalOvers, 0) || null,
@@ -790,7 +794,8 @@ export const TournamentService = {
       `/tournaments/${encodeURIComponent(tournamentId)}/matches/start`,
       {
         method: "POST",
-        body: JSON.stringify(input),
+        // This version of the app knows how to score Test matches.
+        body: JSON.stringify({ ...input, testMatches: true }),
       },
     );
     return extractMatch(data);

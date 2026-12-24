@@ -3,6 +3,7 @@ import { Alert, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { PersonAddAlt1Rounded } from "@mui/icons-material";
 import ScorerService, { type ScorersResponse, type TournamentScorer } from "../../services/ScorerService";
 import { APP_URL } from "../../utils/constant";
+import { hasNewAppFeatures } from "../../utils/platform";
 import { copyText, shareNative } from "../../utils/share";
 import ConfirmDialog from "../ConfirmDialog";
 import { ghostButtonSx, pavilionSectionSx, goldButtonSx } from "../ui/Pavilion";
@@ -51,18 +52,24 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
     if (outcome === "unsupported") setNotice((await copyText(url)) ? "Invite link copied. Send it to your scorers." : url);
   };
 
+  // Until the new apps are out: only for organizers who invited people already.
+  const canInvite = hasNewAppFeatures();
+  if (!canInvite && !data?.scorers.length && !data?.inviteToken) return null;
+
   return (
     <Paper elevation={0} sx={{ ...pavilionSectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ xs: "stretch", sm: "center" }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="h6" component="h2" sx={{ fontWeight: 800, color: INK }}>Scorers</Typography>
           <Typography sx={{ color: SOFT, fontSize: 14.5 }}>
-            Playing on two grounds? Invite people to start and score matches. They can't change teams, fixtures or settings, and don't see phone numbers.
+            {canInvite ? "Playing on two grounds? Invite people to start and score matches." : "People who can start and score matches."} They can't change teams, fixtures or settings, and don't see phone numbers.
           </Typography>
         </Box>
-        <Button data-ga-click="scorer_invite" variant="contained" startIcon={<PersonAddAlt1Rounded />} disabled={busy || !data} onClick={share} sx={{ ...goldButtonSx, flex: "none" }}>
-          Invite scorers
-        </Button>
+        {canInvite && (
+          <Button data-ga-click="scorer_invite" variant="contained" startIcon={<PersonAddAlt1Rounded />} disabled={busy || !data} onClick={share} sx={{ ...goldButtonSx, flex: "none" }}>
+            Invite scorers
+          </Button>
+        )}
       </Stack>
       {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
       {notice && <Alert severity="success" sx={{ mt: 1.5, overflowWrap: "anywhere" }}>{notice}</Alert>}

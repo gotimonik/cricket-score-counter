@@ -2,6 +2,7 @@ import React from "react";
 import { Avatar, Box, Chip, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import { DeleteOutlineRounded } from "@mui/icons-material";
 import type { TournamentTeam } from "../../types/tournament";
+import { rateColumn } from "../../utils/tableOrder";
 import { getPlayerRoleIcon } from "../../utils/playerRoles";
 import { getTeamAvatarGradient } from "../../utils/teamAvatar";
 import { INK, SOFT, softCardSx, softChipSx } from "./softCard";
@@ -10,12 +11,14 @@ interface Props {
   team: TournamentTeam;
   /** False: the tournament is scored by team only, so there are no players to list. */
   showPlayers: boolean;
+  /** Test matches: runs per wicket in place of net run rate. */
+  test?: boolean;
   /** Organizer only. */
   onDelete?: () => void;
 }
 
 /** One registered team: its record so far and who plays in it. */
-const TeamCard: React.FC<Props> = ({ team, showPlayers, onDelete }) => {
+const TeamCard: React.FC<Props> = ({ team, showPlayers, test = false, onDelete }) => {
   const players = team.players ?? [];
   const withRole = (role: string) => players.find((player) => player.role?.trim().toLowerCase() === role);
   const captain = withRole("captain");
@@ -26,7 +29,7 @@ const TeamCard: React.FC<Props> = ({ team, showPlayers, onDelete }) => {
     ["Won", "Matches won", team.statistics?.wins ?? team.stats?.won ?? 0],
     ["Lost", "Matches lost", team.statistics?.losses ?? team.stats?.lost ?? 0],
     ["Points", "Points", team.statistics?.points ?? team.stats?.points ?? 0],
-    ["NRR", "Net run rate", (team.statistics?.netRunRate ?? team.stats?.netRunRate ?? 0).toFixed(2)],
+    [rateColumn(test).label, rateColumn(test).title, (team.statistics?.netRunRate ?? team.stats?.netRunRate ?? 0).toFixed(2)],
   ];
   const leaders: Array<[string, string, string | undefined]> = [];
   const captainName = captain?.name ?? team.captainName;

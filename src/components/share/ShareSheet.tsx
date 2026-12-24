@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
 import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
+import { hasNewAppFeatures } from "../../utils/platform";
 import { cameraLinkFrom, canGoLiveFromPhone, openGoLive } from "../../utils/liveStream";
 import QrCode from "./QrCode";
 import { AuthService } from "../../services/AuthService";
@@ -526,7 +527,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 )}
               </Box>
             )}
-            {streamOverlayUrl && scoringHere && (
+            {streamOverlayUrl && scoringHere && hasNewAppFeatures() && (
               <Box sx={{ mt: 1.25, p: 1.25, borderRadius: 2, background: "#0F2E25", display: "flex", gap: 1.5, alignItems: "center" }}>
                 <QrCode value={cameraLink} size={144} label={t("Camera link QR code")} />
                 <Box sx={{ minWidth: 0 }}>

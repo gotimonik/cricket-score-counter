@@ -37,7 +37,7 @@ import {
   pavilionSectionSx,
 } from "./ui/Pavilion";
 import MatchFormatPicker from "./match/MatchFormatPicker";
-import { formatText, lengthProblem } from "../utils/matchFormats";
+import { TEST_MATCHES_OPEN, formatText, lengthOf, lengthProblem, lengthToTournament } from "../utils/matchFormats";
 import ListHeader, { flatSx } from "./ui/ListHeader";
 import { ListSkeleton } from "./ui/Skeletons";
 import { BOARD } from "../utils/brand";
@@ -288,7 +288,7 @@ const TournamentManager: React.FC = () => {
     }
     if (step === 1) {
       if (f.ballType === "custom" && !f.customBallType?.trim()) return "Name the custom ball type.";
-      return lengthProblem({ mode: f.matchLengthMode ?? "overs", overs: f.oversPerMatch, balls: f.ballsPerMatch ?? 0 });
+      return lengthProblem(lengthOf(f));
     }
     return "";
   };
@@ -315,9 +315,11 @@ const TournamentManager: React.FC = () => {
       mapUrl: last.mapUrl ?? "",
       ballType: last.ballType,
       customBallType: last.customBallType ?? "",
-      oversPerMatch: last.oversPerMatch || defaultTournamentForm.oversPerMatch,
+      // A Test's 90 is overs in a day, not the length of a match.
+      oversPerMatch: (last.matchType !== "test" && last.oversPerMatch) || defaultTournamentForm.oversPerMatch,
       matchLengthMode: last.matchLengthMode ?? "overs",
       ballsPerMatch: last.ballsPerMatch || defaultTournamentForm.ballsPerMatch,
+      ...(TEST_MATCHES_OPEN ? { matchType: last.matchType, testDays: last.testDays } : {}),
     };
   };
   // Opened from Home or My Teams, the form is there before the list is loaded:
@@ -698,10 +700,11 @@ const TournamentManager: React.FC = () => {
                         <Box>
                           <Typography sx={{ fontWeight: 900, color: BOARD.green, mb: 0.75 }}>Match format</Typography>
                           <MatchFormatPicker
-                            value={{ mode: tournamentForm.matchLengthMode ?? "overs", overs: tournamentForm.oversPerMatch, balls: tournamentForm.ballsPerMatch ?? 0 }}
-                            onChange={({ mode, overs, balls }) => {
+                            allowTest
+                            value={lengthOf(tournamentForm)}
+                            onChange={(length) => {
                               setFormError("");
-                              setTournamentForm((current) => ({ ...current, matchLengthMode: mode, oversPerMatch: overs, ballsPerMatch: balls }));
+                              setTournamentForm((current) => ({ ...current, ...lengthToTournament(length) }));
                             }}
                           />
                         </Box>

@@ -8,6 +8,8 @@
 // copies identical. The backend's tournament award suggestions use it too.
 
 import {
+  battingLines,
+  bowlingLines,
   extractInnings,
   fieldingText,
   getPlayerPerformance,
@@ -32,19 +34,18 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  * up to ±10/15 for strike rate on 10+ balls. Bowling: 25 a wicket, 12 a
  * maiden, 1 a dot, +10 for 3 wickets, +15 more for 5, and up to ±10/15 for
  * economy on 2+ overs. Fielding: 8 a catch, 10 a run out or stumping. Win: 5.
+ * In a Test match each innings gets its own points.
  */
 export const mvpPoints = (perf: PlayerMatchPerformance): MvpBreakdown => {
   let batting = 0;
-  const bat = perf.batting;
-  if (bat) {
+  battingLines(perf).forEach((bat) => {
     batting += bat.runs + bat.fours + bat.sixes * 2;
     if (bat.runs >= 50) batting += 10;
     if (bat.runs >= 100) batting += 20;
     if (bat.balls >= 10) batting += Math.max(-10, Math.min(15, (bat.runs - bat.balls) * 0.5));
-  }
+  });
   let bowling = 0;
-  const bowl = perf.bowling;
-  if (bowl) {
+  bowlingLines(perf).forEach((bowl) => {
     bowling += bowl.wickets * 25 + bowl.maidens * 12 + bowl.dots;
     if (bowl.wickets >= 3) bowling += 10;
     if (bowl.wickets >= 5) bowling += 15;
@@ -52,7 +53,7 @@ export const mvpPoints = (perf: PlayerMatchPerformance): MvpBreakdown => {
       const perBall = bowl.runs / bowl.balls;
       bowling += Math.max(-10, Math.min(15, (1.25 - perBall) * bowl.balls * 0.5));
     }
-  }
+  });
   const fielding = perf.fielding.catches * 8 + (perf.fielding.runOuts + (perf.fielding.stumpings ?? 0)) * 10;
   const win = perf.result === "won" ? 5 : 0;
   return {
@@ -68,7 +69,7 @@ export interface MvpRow {
   name: string;
   team: string;
   points: MvpBreakdown;
-  /** e.g. "56 (34) · 2/18 · 1 ct" */
+  /** e.g. "56 (34) · 2/18 · 1 ct", with "&" between the innings of a Test match */
   summary: string;
   runs: number;
   wickets: number;
@@ -76,8 +77,8 @@ export interface MvpRow {
 
 export const performanceSummary = (perf: PlayerMatchPerformance) => {
   const parts: string[] = [];
-  if (perf.batting) parts.push(`${perf.batting.runs}${perf.batting.out ? "" : "*"} (${perf.batting.balls})`);
-  if (perf.bowling) parts.push(`${perf.bowling.wickets}/${perf.bowling.runs}`);
+  if (perf.batting) parts.push(battingLines(perf).map((b) => `${b.runs}${b.out ? "" : "*"} (${b.balls})`).join(" & "));
+  if (perf.bowling) parts.push(bowlingLines(perf).map((b) => `${b.wickets}/${b.runs}`).join(" & "));
   const field = fieldingText(perf.fielding);
   if (field) parts.push(field);
   return parts.join(" · ");
@@ -118,8 +119,8 @@ export const rankMatchMvp = (snapshot: SnapshotLike | null | undefined): MvpRow[
         team,
         points: mvpPoints(perf),
         summary: performanceSummary(perf),
-        runs: perf.batting?.runs ?? 0,
-        wickets: perf.bowling?.wickets ?? 0,
+        runs: battingLines(perf).reduce((n, b) => n + b.runs, 0),
+        wickets: bowlingLines(perf).reduce((n, b) => n + b.wickets, 0),
       });
     });
   });

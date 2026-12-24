@@ -33,6 +33,8 @@ export interface PublicTournamentSummary {
   oversPerMatch: number;
   matchLengthMode?: "overs" | "balls";
   ballsPerMatch?: number;
+  matchType?: "limited" | "test";
+  testDays?: number;
   quarterFinalOvers?: number | null;
   semiFinalOvers?: number | null;
   finalOvers?: number | null;
@@ -102,7 +104,9 @@ export interface PublicTournamentResponse {
     resultText: string;
     liveCode: string;
     date: string;
-    innings: Array<{ team: string; runs: number; wickets: number; overs: string }>;
+    innings: Array<{ team: string; runs: number; wickets: number; overs: string; teamInnings?: 1 | 2; declared?: boolean }>;
+    /** Live Test match: "Day 2 · Lions lead by 45 runs". */
+    statusText?: string;
     hasScorecard: boolean;
   }>;
 }
@@ -224,7 +228,7 @@ export interface LiveMatchSummary {
   team1LogoUrl: string;
   team2LogoUrl: string;
   battingTeam: string;
-  innings: Array<{ team: string; runs: number; wickets: number; overs: string }>;
+  innings: Array<{ team: string; runs: number; wickets: number; overs: string; declared?: boolean }>;
   target: number;
   statusText: string;
   /** False when the scorer is offline and this is the last saved over. */

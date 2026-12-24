@@ -1,3 +1,5 @@
+import { testSituation } from "../utils/testMatch";
+import { testHalves, testHeader } from "../utils/testView";
 import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
@@ -16,6 +18,7 @@ import {
   decodeScoreStateWire,
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
+import { createInningsKeeper } from "../utils/keptInnings";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
 import { readSponsors, type Sponsor } from "../utils/sponsors";
@@ -393,11 +396,17 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   useEffect(() => {
     if (!gameId) return undefined;
+    const inningsKeeper = createInningsKeeper();
     const onScore = (data: unknown) => {
       try {
-        const payload = (
-          typeof data === "string" ? JSON.parse(data) : data
-        ) as ScoreStateWirePayload;
+        const payload = inningsKeeper.fill(
+          (typeof data === "string" ? JSON.parse(data) : data) as ScoreStateWirePayload,
+        );
+        if (!payload) {
+          // About finished innings we never got: joining again brings everything.
+          socket.send(SocketIOClientEvents.GAME_JOIN, gameId);
+          return;
+        }
         const next = decodeScoreStateWire(payload) as ScoreState;
         const found = momentsOnRef.current ? sortMoments(detectMoments(prevForMomentsRef.current, next)) : [];
         prevForMomentsRef.current = next;
@@ -458,6 +467,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     socket.startListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
     socket.startListening(SocketIOServerEvents.GAME_STATUS, onStatus);
     socket.startListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    socket.sendOnEveryConnect(SocketIOClientEvents.KEEPS_INNINGS, gameId);
     socket.sendOnEveryConnect(SocketIOClientEvents.GAME_JOIN, gameId);
     return () => {
       socket.stopListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
@@ -940,7 +950,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const battingTeam = targetScore ? teams[1] : teams[0];
   const bowlingTeam = targetScore ? teams[0] : teams[1];
   const ballsBowled = currentOver * ballsPerOver + currentBallOfOver;
-  const inningsBalls = totalBalls || Math.round(targetOvers * ballsPerOver);
+  const test = testHeader(shownState);
+  const inningsBalls = test ? 0 : totalBalls || Math.round(targetOvers * ballsPerOver);
   const batting = playerScorecardByTeam[battingTeam]?.batting ?? {};
   const bowling = playerScorecardByTeam[bowlingTeam]?.bowling ?? {};
 
@@ -1003,6 +1014,15 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     }
     if (!statusLine)
       statusLine = winningTeam === "Tied" ? "Match tied" : hasWinner(winningTeam) ? `${winningTeam} won` : winningTeam;
+  } else if (test) {
+    // Lead, trail or runs needed over all innings; the wide bar has the day under it.
+    statusLine = [test.day, test.situation].filter(Boolean).join(" · ");
+    // "Lead by 45": the wide bar has room for a few words.
+    const where = testSituation(shownState);
+    if (where) {
+      chaseLine = where.kind === "need" ? `Need ${where.runs} to win` : where.kind === "level" ? "Scores level" : `${where.kind === "lead" ? "Lead" : "Trail"} by ${where.runs}`;
+      chaseRates = test.day;
+    }
   } else if (targetScore) {
     const need = Math.max(targetScore - score, 0);
     const left = Math.max(inningsBalls - ballsBowled, 0);
@@ -1317,7 +1337,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const crr = (score * ballsPerOver) / ballsBowled;
     if (isRevisedTarget(shownState)) extraStats.push(`Target ${targetScore}${methodSuffix(shownState)}`);
     // Wide chases show both rates already.
-    if (targetScore) {
+    if (test) {
+      if (testSituation(shownState)) extraStats.push(test.scores);
+      extraStats.push(`CRR ${crr.toFixed(2)}`);
+    } else if (targetScore) {
       if (stacked || !inningsBalls) extraStats.push(`CRR ${crr.toFixed(2)}`);
     } else if (inningsBalls > ballsBowled) {
       extraStats.push(`Projected ${Math.round(score + (crr * (inningsBalls - ballsBowled)) / ballsPerOver)}`);
@@ -1901,11 +1924,11 @@ function autoSceneKey(s: ScoreState): string | null {
   if (s.winningTeam) return `result:${s.winningTeam}`;
   // A wide or no-ball first up starts the chase too, though no ball counts yet.
   const chaseStarted = Object.values(s.recentEventsByTeams?.[s.teams?.[1] ?? ""] ?? {}).some((events) => (events ?? []).length > 0);
-  if (s.targetScore > 0 && balls === 0 && !chaseStarted) return `break:${s.targetScore}`;
+  if (s.targetScore > 0 && balls === 0 && !chaseStarted) return `break:${s.test?.first ? 4 : ""}${s.targetScore}`;
   const anyBall = Object.values(s.recentEventsByTeams ?? {}).some((overs) =>
     Object.values(overs ?? {}).some((events) => (events ?? []).length > 0),
   );
-  if (!s.targetScore && balls === 0 && !anyBall && s.teams?.[0]) return "pre";
+  if (!s.targetScore && balls === 0 && !anyBall && s.teams?.[0]) return s.test?.first ? "break:3" : "pre";
   return null;
 }
 
@@ -1921,7 +1944,7 @@ type CardColors = { ink: string; sub: string; strip: string; line: string; accen
 
 function renderCard({
   scene,
-  state,
+  state: match,
   next,
   stacked,
   tournamentName,
@@ -1945,11 +1968,15 @@ function renderCard({
   colors: CardColors;
 }): React.ReactNode {
   const { ink, sub, strip, line, accent } = colors;
+  // The third innings of a Test match is about to start: the card is about the first two.
+  const test = testHeader(match);
+  const thirdNext = Boolean(match.test?.first) && !match.targetScore && !(match.currentOver || match.currentBallOfOver || match.score);
+  const state = thirdNext ? testHalves(match)[0] : match;
   const [team1 = "", team2 = ""] = state.teams ?? [];
   const bpo = getBallsPerOver(state.matchLengthMode);
   const ballsBowled = (state.currentOver ?? 0) * bpo + (state.currentBallOfOver ?? 0);
   const chasing = state.targetScore > 0;
-  const inningsBalls = state.totalBalls || Math.round((state.targetOvers || 0) * bpo);
+  const inningsBalls = test ? 0 : state.totalBalls || Math.round((state.targetOvers || 0) * bpo);
   const oversLabel = (balls: number) => `${Math.floor(balls / bpo)}.${balls % bpo}`;
   // Cards about "this innings" show the first innings during the break.
   const secondStarted = chasing && ballsBowled > 0;
@@ -2133,7 +2160,9 @@ function renderCard({
           ? state.matchLengthMode === "balls"
             ? `${inningsBalls}-ball match`
             : `${Math.round(inningsBalls / bpo)}-over match`
-          : "";
+          : match.test
+            ? `Test match · ${match.test.days} ${match.test.days === 1 ? "day" : "days"}`
+            : "";
     return (
       <>
         {header(scene === "next" ? "Up next" : "Match starting soon")}
@@ -2221,6 +2250,13 @@ function renderCard({
       foot = `${team2} need ${state.targetScore} run${state.targetScore === 1 ? "" : "s"} to win${
         inningsBalls ? ` from ${inningsBalls} balls` : ""
       }${methodSuffix(state)}`;
+    }
+    if (test && scene === "result") {
+      foot = `${statusLine} · ${test.scores}`;
+    } else if (test) {
+      // Whoever bats now: lead, trail, or what they need.
+      const { team } = testSituation(match) ?? { team: "" };
+      foot = [test.situation, scene === "break" && team && match.targetScore && !match.test?.first ? `${team} to bat` : "", test.scores].filter(Boolean).join(" · ");
     }
     const title = scene === "break" ? "Innings break" : scene === "result" ? "Result" : "Match summary";
     return (

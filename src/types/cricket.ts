@@ -1,3 +1,5 @@
+import type { TestState } from "../utils/testMatch";
+
 export type BallEventType =
   | "run"
   | "wide"
@@ -195,6 +197,10 @@ export interface ScoreState {
   /** Only when rain made the match shorter. `targetScore` and `totalBalls` are
    *  always the current ones; the first innings score is in here. */
   rain?: RainState;
+  /** Test match (utils/testMatch.ts): the fields above are the half being
+   *  played (innings 1 and 2, or 3 and 4); innings 1 and 2 are kept in here
+   *  once the third starts. `totalBalls` is 0: there is no limit on overs. */
+  test?: TestState;
   // Present only when the regulation match (the fields above) ended tied
   // and the match was decided by one or more super overs. The base fields
   // above always stay frozen as the regulation match's own result — only

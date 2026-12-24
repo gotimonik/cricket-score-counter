@@ -11,11 +11,12 @@ interface Props {
   tournament: { id: string; name: string; location: string; startDate: string; endDate: string };
   tables: Array<{ name: string; rows: PointsPdfRow[]; through: number }>;
   rules: string;
+  test?: boolean;
   plan: Array<PlayoffSlotPlan<PlayoffTeamLike, PlayoffMatchLike & { resultText?: string }>>;
 }
 
 /** The points table (every group) and the knockouts as a PDF. */
-const PointsPdfButton: React.FC<Props> = ({ tournament: t, tables, rules, plan }) => {
+const PointsPdfButton: React.FC<Props> = ({ tournament: t, tables, rules, plan, test }) => {
   const url = `${APP_URL}/t/${t.id}`;
   return (
     <PdfButton
@@ -29,6 +30,7 @@ const PointsPdfButton: React.FC<Props> = ({ tournament: t, tables, rules, plan }
           details: [t.location, `${shortDay(t.startDate)} to ${shortDay(t.endDate)}`].filter(Boolean).join(" · "),
           asOf: shortDate(new Date().toISOString()),
           rules,
+          test,
           tables: tables.map((table) => ({ ...table, through: table.through < table.rows.length ? table.through : 0 })),
           knockouts: plan.map((p) => ({
             label: p.label,

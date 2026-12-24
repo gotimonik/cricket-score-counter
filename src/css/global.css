@@ -9,6 +9,8 @@
   --app-accent-contrast-text: #ffffff;
   --app-font-size: 16px;
   --app-font-scale: 1;
+  /* Text on small screens: see utils/phoneText.ts. 1 = as written. */
+  --app-text-fit: 1;
   --app-space-scale: 1;
   --app-safe-top: env(safe-area-inset-top, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -79,7 +81,7 @@ body {
   margin: 0;
   touch-action: manipulation;
   overflow-x: hidden;
-  font-size: 1rem;
+  font-size: calc(1rem * var(--app-text-fit, 1));
   -webkit-overflow-scrolling: touch;
   background-color: #0f3a2e;
   -webkit-tap-highlight-color: transparent;
@@ -511,14 +513,36 @@ html[data-app-font-size="large"] {
 }
 
 
+.MuiInputBase-input {
+  font-size: calc(0.95rem * var(--app-font-scale, 1));
+}
+
 .MuiButton-root,
-.MuiInputBase-input,
 .MuiSelect-select,
 .MuiMenuItem-root,
 .MuiFormControlLabel-label,
 .MuiChip-label,
 .MuiListItemText-primary {
-  font-size: calc(0.95rem * var(--app-font-scale, 1));
+  font-size: calc(0.95rem * var(--app-font-scale, 1) * var(--app-text-fit, 1));
+}
+
+/* Small screens: all text a little smaller, so it fits its chip or button. */
+@media (max-width: 599.95px) {
+  html:not([data-fixed-text]) {
+    --app-text-fit: 0.92;
+  }
+
+  /* A chip's text has the size its chip asks for. The rule above made it
+   * 15px in every chip, too big for the small ones. */
+  .MuiChip-label {
+    font-size: inherit;
+  }
+}
+
+@media (max-width: 359.95px) {
+  html:not([data-fixed-text]) {
+    --app-text-fit: 0.88;
+  }
 }
 
 @keyframes homeFadeUp {
@@ -723,12 +747,6 @@ ins.adsbygoogle.adsense-fixed-slot {
   color: #fff !important;
 }
 
-.MuiPopover-paper.match-setup-toss {
-  border: 0 !important;
-  background: #f7f5ee !important;
-  box-shadow: 0 18px 48px rgba(10, 31, 26, 0.3) !important;
-}
-
 /* Profile menu in the app bar (AppBar.tsx). */
 .MuiMenu-paper.app-profile-menu {
   border: 0 !important;
@@ -762,7 +780,7 @@ ins.adsbygoogle.adsense-fixed-slot {
   border-bottom: 3px solid #d9b45a;
   color: #fff !important;
   font-weight: 900 !important;
-  font-size: calc(18px * var(--app-font-scale, 1)) !important;
+  font-size: calc(18px * var(--app-font-scale, 1) * var(--app-text-fit, 1)) !important;
   line-height: 1.25 !important;
   letter-spacing: 0 !important;
 }
@@ -787,7 +805,7 @@ ins.adsbygoogle.adsense-fixed-slot {
   margin-top: 3px;
   color: rgba(237, 233, 220, 0.72) !important;
   font-weight: 600 !important;
-  font-size: calc(13px * var(--app-font-scale, 1)) !important;
+  font-size: calc(13px * var(--app-font-scale, 1) * var(--app-text-fit, 1)) !important;
 }
 
 .MuiDialog-paper > .MuiDialogTitle-root .MuiIconButton-root:not(.modal-keep-color) {
@@ -943,7 +961,7 @@ ins.adsbygoogle.adsense-fixed-slot {
 
   .app-header-title .page-title-bar > :last-child {
     color: #fff !important;
-    font-size: calc(clamp(15.5px, 4.8vw, 18.5px) * var(--app-font-scale, 1)) !important;
+    font-size: calc(clamp(15.5px, 4.8vw, 18.5px) * var(--app-font-scale, 1) * var(--app-text-fit, 1)) !important;
     line-height: 1.15 !important;
     font-style: normal !important;
     text-shadow: none !important;

@@ -10,6 +10,7 @@ import {
   Button,
   TextField,
   Box,
+  ButtonBase,
   IconButton,
   Chip,
   Switch,
@@ -19,20 +20,24 @@ import {
   MenuItem,
   ListItemText,
   Typography,
-  Popover,
 } from "@mui/material";
 import {
   Add,
+  ArrowBackRounded,
+  CheckRounded,
+  ChevronRightRounded,
   CloseSharp,
   DeleteOutline,
-  Edit,
   GroupsRounded,
   Remove,
+  SportsBaseball,
+  SportsCricket,
   SwapVertRounded,
   TrackChangesRounded,
 } from "@mui/icons-material";
 import MatchFormatPicker from "../components/match/MatchFormatPicker";
 import { BALLS_STEP, MAX_BALLS, MAX_OVERS, MIN_BALLS } from "../utils/matchFormats";
+import TossDialog from "./TossDialog";
 import { BOARD } from "../utils/brand";
 import { parsePlayerNames } from "../utils/playerNames";
 import { useNavigate } from "react-router-dom";
@@ -211,19 +216,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     }
   };
   const [error, setError] = useState("");
-  const [tossResult, setTossResult] = useState<null | "Heads" | "Tails">(null);
-  const [tossTeam, setTossTeam] = useState<string>("");
-  const [showCoin, setShowCoin] = useState(false);
-  const [coinFlipped, setCoinFlipped] = useState(false);
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [showTossOptions, setShowTossOptions] = useState(false);
-  const [chosenSide, setChosenSide] = useState<null | "Heads" | "Tails">(null);
-  // Anchors the toss dropdown to the "Go with Toss" button so it opens right
-  // where the user clicked instead of appearing after all the setup fields.
-  const goWithTossButtonRef = useRef<HTMLButtonElement | null>(null);
-  // 1 = the form, 0 = "How it works" (only when asked for)
+  const [tossOpen, setTossOpen] = useState(false);
+  // 1 = teams, 2 = players, 3 = length and start; 0 = "How it works" (only when asked for)
   const [step, setStep] = useState(1);
-  const playersSectionRef = React.useRef<HTMLDivElement | null>(null);
   const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
   const showPredefinedPlayers = getStoredAppPreferences().predefinedPlayersEnabled;
   // Single player mode (moved here from App Preferences): lets the last
@@ -250,12 +245,14 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     team: "team1" | "team2";
     anchorEl: HTMLElement;
   } | null>(null);
+  // "My Teams" can be opened with "Add players" off, so load the list then too.
+  const needSavedTeams = playerRosterEnabled || Boolean(teamPicker);
   // Set right after applying a saved team so the name-keyed auto-load effect
   // below doesn't immediately overwrite the roster we just picked.
   const skipNextAutoLoadRef = useRef(false);
 
   useEffect(() => {
-    if (!open || !playerRosterEnabled || !AuthService.isLoggedIn()) return;
+    if (!open || !needSavedTeams || !AuthService.isLoggedIn()) return;
     let cancelled = false;
     setSavedTeamsStatus("loading");
     TeamLibraryService.getTeams()
@@ -271,7 +268,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, playerRosterEnabled]);
+  }, [open, needSavedTeams]);
 
   useEffect(() => {
     if (!playerModalTeam) return;
@@ -281,14 +278,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [playerModalTeam]);
 
-  const scrollToPlayersSection = () => {
-    requestAnimationFrame(() => {
-      playersSectionRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    });
-  };
   useEffect(() => {
     if (open) {
       setStep(1);
@@ -353,48 +342,72 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   };
 
   const navigate = useNavigate();
-  const validateSetup = () => {
-    const nextTeam1Players = normalizePlayers(team1Players);
-    const nextTeam2Players = normalizePlayers(team2Players);
-    if (!team1.trim() || !team2.trim()) {
-      setError(t("Please enter both team names."));
-      return null;
+  /** What is still wrong on one step, or "" when it is fine. */
+  const stepProblem = (which: number): string => {
+    if (which === 1) {
+      if (!team1.trim() || !team2.trim()) return t("Please enter both team names.");
+      // Players and scores are kept by team name.
+      if (team1.trim().toLowerCase() === team2.trim().toLowerCase()) {
+        return t("Give the two teams different names.");
+      }
     }
-    // Players and scores are kept by team name.
-    if (team1.trim().toLowerCase() === team2.trim().toLowerCase()) {
-      setError(t("Give the two teams different names."));
-      return null;
+    if (which === 2 && playerRosterEnabled) {
+      if (
+        normalizePlayers(team1Players).length < MIN_PLAYERS_PER_TEAM ||
+        normalizePlayers(team2Players).length < MIN_PLAYERS_PER_TEAM
+      ) {
+        return t("Please add at least {{count}} players for each team.", { count: MIN_PLAYERS_PER_TEAM });
+      }
     }
-    if (
-      playerRosterEnabled &&
-      (nextTeam1Players.length < MIN_PLAYERS_PER_TEAM ||
-        nextTeam2Players.length < MIN_PLAYERS_PER_TEAM)
-    ) {
-      scrollToPlayersSection();
-      setError(
-        t("Please add at least {{count}} players for each team.", {
-          count: MIN_PLAYERS_PER_TEAM,
-        })
-      );
-      return null;
-    }
-    if (matchLengthMode === "balls") {
-      if (!balls || balls < MIN_BALLS || balls > MAX_BALLS || balls % BALLS_STEP !== 0) {
-        setError(
-          t("Please enter a valid number of balls ({{min}}-{{max}}, in steps of {{step}}).", {
+    if (which === 3) {
+      if (matchLengthMode === "balls") {
+        if (!balls || balls < MIN_BALLS || balls > MAX_BALLS || balls % BALLS_STEP !== 0) {
+          return t("Please enter a valid number of balls ({{min}}-{{max}}, in steps of {{step}}).", {
             min: MIN_BALLS,
             max: MAX_BALLS,
             step: BALLS_STEP,
-          })
-        );
-        return null;
+          });
+        }
+      } else if (!overs || overs < 1 || overs > MAX_OVERS) {
+        return t("Please enter a valid number of overs (1-100).");
       }
-    } else if (!overs || overs < 1 || overs > MAX_OVERS) {
-      setError(t("Please enter a valid number of overs (1-100)."));
-      return null;
     }
+    return "";
+  };
 
+  /** Checks steps 1 to `last`; stops on the first one with a problem and shows it. */
+  const stepsAreFine = (last: number) => {
+    for (let which = 1; which <= last; which += 1) {
+      const problem = stepProblem(which);
+      if (problem) {
+        setStep(which);
+        setError(problem);
+        return false;
+      }
+    }
     setError("");
+    return true;
+  };
+
+  /** Going back is always allowed; going forward only past finished steps. */
+  const goToStep = (target: number) => {
+    if (target <= step) {
+      setError("");
+      setStep(target);
+    } else if (stepsAreFine(target - 1)) {
+      setStep(target);
+    }
+  };
+
+  // A message goes away as soon as something is changed.
+  useEffect(() => {
+    setError("");
+  }, [team1, team2, team1Players, team2Players, playerRosterEnabled, matchLengthMode, overs, balls]);
+
+  const validateSetup = () => {
+    if (!stepsAreFine(3)) return null;
+    const nextTeam1Players = normalizePlayers(team1Players);
+    const nextTeam2Players = normalizePlayers(team2Players);
     const totalBalls = matchLengthMode === "balls" ? balls : overs * 6;
     return {
       team1Name: team1.trim(),
@@ -457,50 +470,10 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     );
   };
 
-  // Closes the toss dropdown and resets its state, e.g. when the user
-  // clicks away/outside or hits the close icon before finishing the toss.
-  const handleCancelToss = () => {
-    setShowTossOptions(false);
-    setShowCoin(false);
-    setCoinFlipped(false);
-    setTossResult(null);
-    setChosenSide(null);
-    setIsAnimating(false);
-  };
-
-  const handleCoinFlip = () => {
-    setIsAnimating(true);
-    setTimeout(() => {
-      // Simulate coin flip
-      const result = Math.random() < 0.5 ? "Heads" : "Tails";
-      setTossResult(result);
-      setCoinFlipped(true);
-      // Decide toss winner based on Team 2's choice
-      const winner = chosenSide === result ? team2.trim() : team1.trim();
-      setTossTeam(winner);
-      setIsAnimating(false);
-      setTimeout(() => {
-        setShowTossOptions(true);
-      }, 400);
-    }, 900); // animation duration
-  };
-
-  // Starts the toss from the coin or the "Flip coin" button once the
-  // calling side has picked heads or tails.
-  const startTossFlip = () => {
-    if (!chosenSide || isAnimating || coinFlipped) return;
-    setShowCoin(true);
-    handleCoinFlip();
-  };
-
-  const handleChooseBatBall = (choice: "bat" | "ball") => {
+  const handleTossDone = (tossTeam: string, choice: "bat" | "ball") => {
     const setup = validateSetup();
     if (!setup) {
-      setShowCoin(false);
-      setCoinFlipped(false);
-      setTossResult(null);
-      setShowTossOptions(false);
-      setStep(1);
+      setTossOpen(false);
       return;
     }
     saveSetup(
@@ -660,92 +633,65 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     closeTeamPicker();
   };
 
-  const renderTeamPlayersCard = (
-    teamKey: "team1" | "team2",
-    players: string[],
-  ) => {
-    const previewPlayers = players.slice(0, 3);
-    const remainingPlayers = Math.max(0, players.length - previewPlayers.length);
-
+  /** The whole line opens the player list; every name is shown. */
+  const renderTeamPlayersRow = (teamKey: "team1" | "team2", players: string[]) => {
+    const missing = players.length < MIN_PLAYERS_PER_TEAM;
     return (
-      <Box
+      <ButtonBase
+        data-ga-click={`open_${teamKey}_players_modal`}
+        onClick={() => openPlayersModal(teamKey)}
         sx={{
-          mt: 1.25,
-          pt: 1.25,
-          borderTop: `1px dashed ${SETUP.line}`,
+          mt: 1,
+          width: "100%",
+          minHeight: 48,
+          px: 1.5,
+          py: 1,
+          gap: 1,
+          justifyContent: "flex-start",
+          textAlign: "left",
+          fontFamily: "inherit",
+          borderRadius: 2,
+          color: SETUP.ink,
+          border: `1px ${missing ? "dashed" : "solid"} ${missing ? SETUP.lineStrong : SETUP.line}`,
+          "&:hover": { background: SETUP.tint },
+          "&:focus-visible": { outline: `2px solid ${BOARD.green}`, outlineOffset: 2 },
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 1,
-          }}
-        >
-          <Box sx={{ fontSize: "calc(12.5px * var(--app-font-scale, 1))", fontWeight: 700, color: SETUP.muted }}>
-            {players.length
-              ? t("{{count}} players", { count: players.length })
-              : t("No players yet")}
+        <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+          <Box component="span" sx={{ display: "block", fontWeight: 800, fontSize: "calc(13.5px * var(--app-font-scale, 1))" }}>
+            {missing
+              ? t("{{count}} of {{min}} players needed", { count: players.length, min: MIN_PLAYERS_PER_TEAM })
+              : t("{{count}} players", { count: players.length })}
           </Box>
-          <Button
-            data-ga-click={`open_${teamKey}_players_modal`}
-            onClick={() => openPlayersModal(teamKey)}
-            aria-label={t("Add Players")}
-            startIcon={players.length ? <Edit /> : <Add />}
-            sx={{
-              minWidth: 0,
-              height: 30,
-              px: 1.1,
-              borderRadius: 999,
-              textTransform: "none",
-              fontWeight: 800,
-              fontSize: "calc(12.5px * var(--app-font-scale, 1))",
-              color: BOARD.green,
-              background: SETUP.tint,
-              "& .MuiButton-startIcon": { mr: 0.35, ml: 0 },
-              "& svg": { fontSize: 16 },
-              "&:hover": { background: SETUP.tintStrong },
-            }}
-          >
-            {players.length ? t("Edit") : t("Add")}
-          </Button>
+          {players.length > 0 && (
+            <Box
+              component="span"
+              sx={{
+                display: "block",
+                mt: 0.25,
+                fontWeight: 500,
+                fontSize: "calc(13px * var(--app-font-scale, 1))",
+                lineHeight: 1.45,
+                color: SETUP.muted,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {players.join(", ")}
+            </Box>
+          )}
         </Box>
-        {players.length > 0 && (
-          <Box sx={{ mt: 0.75, display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-            {previewPlayers.map((player) => (
-              <Chip
-                key={`${teamKey}-player-${player}`}
-                label={player}
-                size="small"
-                sx={{
-                  maxWidth: "100%",
-                  fontWeight: 700,
-                  background: "#fff",
-                  color: SETUP.ink,
-                  border: `1px solid ${SETUP.line}`,
-                  "& .MuiChip-label": {
-                    fontSize: "calc(11.5px * var(--app-font-scale, 1))",
-                    whiteSpace: "normal",
-                    overflowWrap: "break-word",
-                  },
-                }}
-              />
-            ))}
-            {remainingPlayers > 0 && (
-              <Chip
-                size="small"
-                label={`+${remainingPlayers}`}
-                sx={{ fontWeight: 800, background: SETUP.tint, color: BOARD.green }}
-              />
-            )}
-          </Box>
-        )}
-      </Box>
+        <Box
+          component="span"
+          sx={{ flex: "none", display: "flex", alignItems: "center", fontWeight: 800, fontSize: "calc(13px * var(--app-font-scale, 1))", color: BOARD.green }}
+        >
+          {players.length ? t("Edit") : t("Add")}
+          <ChevronRightRounded sx={{ fontSize: 20 }} />
+        </Box>
+      </ButtonBase>
     );
   };
 
-  const renderTeamCard = (
+  const renderTeam = (
     teamKey: "team1" | "team2",
     value: string,
     setValue: (value: string) => void,
@@ -753,34 +699,41 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   ) => {
     const isFirst = teamKey === "team1";
     const inputId = isFirst ? "team1-name" : "team2-name";
-    const label = isFirst ? t("Batting first") : t("Bowling first");
+    const RoleIcon = isFirst ? SportsCricket : SportsBaseball;
     return (
-      <Box
-        sx={{
-          minWidth: 0,
-          p: 1.5,
-          borderRadius: 3,
-          background: "#fff",
-          border: `1px solid ${SETUP.line}`,
-          boxShadow: "0 1px 2px rgba(15,46,37,0.06)",
-        }}
-      >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 1,
-            mb: 0.75,
-            minHeight: 28,
-          }}
-        >
+      <Box sx={{ minWidth: 0, px: { xs: 1.5, sm: 2 }, pt: 1.5, pb: 2 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minHeight: 40 }}>
           <Box
             component="label"
             htmlFor={inputId}
-            sx={{ fontSize: "calc(12.5px * var(--app-font-scale, 1))", fontWeight: 800, color: SETUP.muted }}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              fontSize: "calc(14px * var(--app-font-scale, 1))",
+              fontWeight: 800,
+              color: SETUP.ink,
+            }}
           >
-            {label}
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 28,
+                height: 28,
+                flex: "none",
+                borderRadius: "50%",
+                display: "grid",
+                placeItems: "center",
+                color: isFirst ? BOARD.green : SETUP.muted,
+                background: isFirst ? BOARD.goldLight : SETUP.field,
+              }}
+            >
+              <RoleIcon sx={{ fontSize: 17 }} />
+            </Box>
+            {isFirst ? t("Batting first") : t("Bowling first")}
           </Box>
           {requirePlayerRoster && AuthService.isLoggedIn() && (
             <Button
@@ -789,16 +742,18 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               aria-label={t("Use a saved team")}
               startIcon={<GroupsRounded />}
               sx={{
+                flex: "none",
                 minWidth: 0,
-                height: 28,
-                px: 1,
+                minHeight: 40,
+                px: 1.25,
+                mr: -1,
                 borderRadius: 999,
                 textTransform: "none",
+                whiteSpace: "nowrap",
                 fontWeight: 800,
-                fontSize: "calc(12px * var(--app-font-scale, 1))",
+                fontSize: "calc(13px * var(--app-font-scale, 1))",
                 color: BOARD.green,
-                "& .MuiButton-startIcon": { mr: 0.35, ml: 0 },
-                "& svg": { fontSize: 16 },
+                "& .MuiButton-startIcon": { mr: 0.6, ml: 0 },
                 "&:hover": { background: SETUP.tint },
               }}
             >
@@ -808,7 +763,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         </Box>
         <TextField
           id={inputId}
-          aria-label={isFirst ? "Team 1 Name" : "Team 2 Name"}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           fullWidth
@@ -818,8 +772,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             maxLength: 24,
             style: {
               fontWeight: 800,
-              fontSize: "calc(16px * var(--app-font-scale, 1))",
-              letterSpacing: 0.3,
+              fontSize: "calc(17px * var(--app-font-scale, 1))",
             },
           }}
           sx={{
@@ -830,10 +783,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               "&:hover fieldset": { borderColor: SETUP.line },
               "&.Mui-focused fieldset": { borderColor: BOARD.green, borderWidth: 1.5 },
             },
-            "& input": { py: 1.1 },
+            "& input": { py: 1.35 },
           }}
         />
-        {requirePlayerRoster && playerRosterEnabled && renderTeamPlayersCard(teamKey, players)}
       </Box>
     );
   };
@@ -937,7 +889,11 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         >
           {step === 0
             ? t("How it works")
-            : t("Name the teams, pick the length, and you're ready to score.")}
+            : step === 1
+              ? t("Who is playing, and who bats first?")
+              : step === 2
+                ? t("Who is in each team?")
+                : t("Pick the length and start scoring.")}
         </Box>
         <IconButton
           data-ga-click="team_modal_close_to_home"
@@ -958,8 +914,70 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           <CloseSharp fontSize="small" />
         </IconButton>
       </DialogTitle>
+      {step > 0 && (
+        <Box
+          component="nav"
+          aria-label={t("Steps")}
+          sx={{
+            flex: "none",
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            background: "#fff",
+            borderBottom: `1px solid ${SETUP.line}`,
+          }}
+        >
+          {[t("Teams"), t("Players"), t("Match")].map((label, index) => {
+            const number = index + 1;
+            const current = number === step;
+            const done = number < step;
+            return (
+              <ButtonBase
+                key={number}
+                data-ga-click={`match_setup_step_${number}`}
+                aria-current={current ? "step" : undefined}
+                onClick={() => goToStep(number)}
+                sx={{
+                  minHeight: 52,
+                  px: 0.5,
+                  gap: 0.75,
+                  fontFamily: "inherit",
+                  fontWeight: 800,
+                  fontSize: "calc(14px * var(--app-font-scale, 1))",
+                  color: current || done ? BOARD.green : SETUP.muted,
+                  boxShadow: current ? `inset 0 -3px 0 ${BOARD.green}` : "none",
+                  "&:hover": { background: SETUP.tint },
+                  "&:focus-visible": { outline: `2px solid ${BOARD.green}`, outlineOffset: -3 },
+                }}
+              >
+                <Box
+                  component="span"
+                  aria-hidden
+                  sx={{
+                    width: 24,
+                    height: 24,
+                    flex: "none",
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: 13,
+                    color: current ? "#fff" : done ? BOARD.green : SETUP.muted,
+                    background: current ? BOARD.green : done ? BOARD.goldLight : SETUP.field,
+                  }}
+                >
+                  {done ? <CheckRounded sx={{ fontSize: 17 }} /> : number}
+                </Box>
+                {label}
+              </ButtonBase>
+            );
+          })}
+        </Box>
+      )}
       <DialogContent
+        // A new step starts at its top.
+        key={step}
         sx={{
+          // Keeps the window about the same height from step to step.
+          minHeight: "min(430px, 50dvh)",
           px: { xs: 1.5, sm: 2.25 },
           pt: "16px !important",
           pb: 1.5,
@@ -1023,49 +1041,203 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               {t("Back to the match")}
             </Button>
           </MuiBox>
-        ) : (
+        ) : step === 1 ? (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
             <Box>
-              <Box sx={{ ...sectionLabelSx, mb: 1 }}>{t("Teams")}</Box>
               <Box
                 sx={{
-                  display: "grid",
-                  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) auto minmax(0, 1fr)" },
-                  alignItems: "stretch",
-                  gap: { xs: 0.75, sm: 1 },
+                  borderRadius: 3,
+                  background: "#fff",
+                  border: `1px solid ${SETUP.line}`,
+                  boxShadow: "0 1px 2px rgba(15,46,37,0.06)",
                 }}
               >
-                {renderTeamCard("team1", team1, setTeam1, team1Players)}
-                <Button
-                  data-ga-click="swap_batting_first"
-                  onClick={swapTeams}
-                  aria-label={t("Swap who bats first")}
-                  startIcon={<SwapVertRounded sx={{ transform: { sm: "rotate(90deg)" } }} />}
+                {renderTeam("team1", team1, setTeam1, team1Players)}
+                {/* Swap sits on the line between the two teams. */}
+                <Box
                   sx={{
-                    alignSelf: "center",
-                    justifySelf: "center",
-                    minWidth: 0,
-                    minHeight: 40,
-                    px: 1.75,
-                    borderRadius: 999,
-                    textTransform: "none",
-                    fontWeight: 900,
-                    fontSize: "calc(13px * var(--app-font-scale, 1))",
-                    color: BOARD.green,
-                    background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
-                    boxShadow: "0 2px 6px rgba(15,46,37,0.18)",
-                    my: { xs: -1.75, sm: 0 },
-                    zIndex: 1,
-                    "& .MuiButton-startIcon": { mr: 0.4, ml: 0 },
-                    "&:hover": { background: BOARD.gold },
+                    display: "flex",
+                    alignItems: "center",
+                    my: -1,
+                    "&::before, &::after": { content: '""', flex: 1, borderTop: `1px solid ${SETUP.line}` },
                   }}
                 >
-                  {t("Swap")}
-                </Button>
-                {renderTeamCard("team2", team2, setTeam2, team2Players)}
+                  <Button
+                    data-ga-click="swap_batting_first"
+                    onClick={swapTeams}
+                    aria-label={t("Swap who bats first")}
+                    startIcon={<SwapVertRounded />}
+                    sx={{
+                      minWidth: 0,
+                      minHeight: 40,
+                      px: 2,
+                      borderRadius: 999,
+                      textTransform: "none",
+                      fontWeight: 800,
+                      fontSize: "calc(13.5px * var(--app-font-scale, 1))",
+                      color: BOARD.green,
+                      background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+                      "& .MuiButton-startIcon": { mr: 0.5, ml: 0 },
+                      "&:hover": { background: BOARD.gold },
+                    }}
+                  >
+                    {t("Swap")}
+                  </Button>
+                </Box>
+                {renderTeam("team2", team2, setTeam2, team2Players)}
               </Box>
             </Box>
 
+            <Button
+              data-ga-click="match_setup_how_it_works"
+              onClick={() => setStep(0)}
+              sx={{ alignSelf: "center", minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
+            >
+              {t("New here? See how it works")}
+            </Button>
+          </Box>
+        ) : step === 2 ? (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+            {requirePlayerRoster && (
+              <Box
+                component="label"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.25,
+                  p: 1.25,
+                  pl: 1.5,
+                  borderRadius: 3,
+                  cursor: "pointer",
+                  background: playerRosterEnabled ? SETUP.tint : "#fff",
+                  border: `1px solid ${playerRosterEnabled ? SETUP.tintStrong : SETUP.line}`,
+                }}
+              >
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={{ ...sectionLabelSx }}>{t("Add players")}</Box>
+                  <Box
+                    sx={{
+                      mt: 0.25,
+                      fontSize: "calc(12px * var(--app-font-scale, 1))",
+                      fontWeight: 600,
+                      color: SETUP.muted,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {playerRosterEnabled
+                      ? t("Minimum {{count}} players per team.", {
+                          count: MIN_PLAYERS_PER_TEAM,
+                        })
+                      : t("Optional. Track each player's runs and wickets.")}
+                  </Box>
+                </Box>
+                <Switch
+                  checked={playerRosterEnabled}
+                  onChange={(event) => {
+                    handlePlayerRosterToggle(event.target.checked);
+                  }}
+                  inputProps={{ "aria-label": t("Add players") }}
+                  sx={{
+                    "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
+                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                      backgroundColor: BOARD.green,
+                      opacity: 0.55,
+                    },
+                  }}
+                />
+              </Box>
+            )}
+            {requirePlayerRoster && playerRosterEnabled && (
+              <Box
+                sx={{
+                  px: { xs: 1.5, sm: 2 },
+                  borderRadius: 3,
+                  background: "#fff",
+                  border: `1px solid ${SETUP.line}`,
+                  boxShadow: "0 1px 2px rgba(15,46,37,0.06)",
+                }}
+              >
+                {([
+                  ["team1", team1, team1Players],
+                  ["team2", team2, team2Players],
+                ] as const).map(([teamKey, name, players]) => (
+                  <Box
+                    key={teamKey}
+                    sx={{ py: 2, "& + &": { borderTop: `1px solid ${SETUP.line}` } }}
+                  >
+                    <Box
+                      sx={{
+                        fontWeight: 800,
+                        fontSize: "calc(16px * var(--app-font-scale, 1))",
+                        color: SETUP.ink,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {name}
+                    </Box>
+                    {renderTeamPlayersRow(teamKey, players)}
+                  </Box>
+                ))}
+              </Box>
+            )}
+            {requirePlayerRoster && playerRosterEnabled && (
+              <Box
+                component="label"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.25,
+                  p: 1.25,
+                  pl: 1.5,
+                  borderRadius: 3,
+                  cursor: "pointer",
+                  background: "#fff",
+                  border: `1px solid ${SETUP.line}`,
+                }}
+              >
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={sectionLabelSx}>{t("Last batter can bat alone")}</Box>
+                  <Box
+                    sx={{
+                      mt: 0.25,
+                      fontSize: "calc(12px * var(--app-font-scale, 1))",
+                      fontWeight: 600,
+                      color: SETUP.muted,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {t("Single player mode: when one batter is left, they keep batting with a dummy partner.")}
+                  </Box>
+                </Box>
+                <Switch
+                  data-ga-click="toggle_single_player_mode_setup"
+                  checked={singlePlayerMode}
+                  onChange={(event) => handleSinglePlayerModeToggle(event.target.checked)}
+                  inputProps={{ "aria-label": t("Last batter can bat alone") }}
+                  sx={{
+                    "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
+                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
+                      backgroundColor: BOARD.green,
+                      opacity: 0.55,
+                    },
+                  }}
+                />
+              </Box>
+            )}
+          </Box>
+        ) : (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+            <Box
+              sx={{
+                fontWeight: 700,
+                fontSize: "calc(14px * var(--app-font-scale, 1))",
+                lineHeight: 1.45,
+                color: SETUP.ink,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {t("{{team}} bat first against {{other}}", { team: team1.trim(), other: team2.trim() })}
+            </Box>
             <Box>
               <Box
                 sx={{
@@ -1249,56 +1421,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               </ToggleButtonGroup>
             </Box>
 
-            {requirePlayerRoster && (
-              <Box
-                ref={playersSectionRef}
-                component="label"
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1.25,
-                  p: 1.25,
-                  pl: 1.5,
-                  borderRadius: 3,
-                  cursor: "pointer",
-                  background: playerRosterEnabled ? SETUP.tint : "#fff",
-                  border: `1px solid ${playerRosterEnabled ? SETUP.tintStrong : SETUP.line}`,
-                }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Box sx={{ ...sectionLabelSx }}>{t("Add players")}</Box>
-                  <Box
-                    sx={{
-                      mt: 0.25,
-                      fontSize: "calc(12px * var(--app-font-scale, 1))",
-                      fontWeight: 600,
-                      color: SETUP.muted,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {playerRosterEnabled
-                      ? t("Minimum {{count}} players per team.", {
-                          count: MIN_PLAYERS_PER_TEAM,
-                        })
-                      : t("Optional. Track each player's runs and wickets.")}
-                  </Box>
-                </Box>
-                <Switch
-                  checked={playerRosterEnabled}
-                  onChange={(event) => {
-                    handlePlayerRosterToggle(event.target.checked);
-                  }}
-                  inputProps={{ "aria-label": t("Add players") }}
-                  sx={{
-                    "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
-                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-                      backgroundColor: BOARD.green,
-                      opacity: 0.55,
-                    },
-                  }}
-                />
-              </Box>
-            )}
             {playerRosterEnabled && (
               <Box
                 component="label"
@@ -1306,7 +1428,6 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                   display: "flex",
                   alignItems: "center",
                   gap: 1.25,
-                  mt: -1,
                   p: 1.25,
                   pl: 1.5,
                   borderRadius: 3,
@@ -1348,343 +1469,16 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 />
               </Box>
             )}
-            {requirePlayerRoster && playerRosterEnabled && (
-              <Box
-                component="label"
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1.25,
-                  mt: -1,
-                  p: 1.25,
-                  pl: 1.5,
-                  borderRadius: 3,
-                  cursor: "pointer",
-                  background: "#fff",
-                  border: `1px solid ${SETUP.line}`,
-                }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Box sx={sectionLabelSx}>{t("Last batter can bat alone")}</Box>
-                  <Box
-                    sx={{
-                      mt: 0.25,
-                      fontSize: "calc(12px * var(--app-font-scale, 1))",
-                      fontWeight: 600,
-                      color: SETUP.muted,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {t("Single player mode: when one batter is left, they keep batting with a dummy partner.")}
-                  </Box>
-                </Box>
-                <Switch
-                  data-ga-click="toggle_single_player_mode_setup"
-                  checked={singlePlayerMode}
-                  onChange={(event) => handleSinglePlayerModeToggle(event.target.checked)}
-                  inputProps={{ "aria-label": t("Last batter can bat alone") }}
-                  sx={{
-                    "& .MuiSwitch-switchBase.Mui-checked": { color: BOARD.green },
-                    "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": {
-                      backgroundColor: BOARD.green,
-                      opacity: 0.55,
-                    },
-                  }}
-                />
-              </Box>
-            )}
-            <Button
-              data-ga-click="match_setup_how_it_works"
-              onClick={() => setStep(0)}
-              sx={{ alignSelf: "center", minHeight: 44, my: -1, textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
-            >
-              {t("New here? See how it works")}
-            </Button>
-            {error && (
-              <Box
-                role="alert"
-                sx={{
-                  px: 1.5,
-                  py: 1,
-                  borderRadius: 2,
-                  color: "#9b2c22",
-                  background: "#fbecea",
-                  border: "1px solid #f1c7c1",
-                  fontWeight: 700,
-                  fontSize: "calc(13px * var(--app-font-scale, 1))",
-                }}
-              >
-                {error}
-              </Box>
-            )}
           </Box>
         )}
-        {/* Toss dropdown: opens anchored to the "Go with Toss" button instead
-            of appending after the whole setup form, so it's visible right
-            away without scrolling to the end of the modal. */}
-        <Popover
-          open={showTossOptions}
-          anchorEl={goWithTossButtonRef.current}
-          onClose={handleCancelToss}
-          anchorOrigin={{ vertical: "top", horizontal: "center" }}
-          transformOrigin={{ vertical: "bottom", horizontal: "center" }}
-          PaperProps={{
-            className: "match-setup-toss",
-            sx: {
-              position: "relative",
-              overflow: "hidden",
-              borderRadius: 4,
-              mb: 1,
-              width: "min(92vw, 380px)",
-            },
-          }}
-        >
-          <Box
-            sx={{
-              position: "relative",
-              px: 2.25,
-              pt: 1.75,
-              pb: 1.5,
-              pr: 6,
-              color: BOARD.chalk,
-              background: `radial-gradient(120% 140% at 0% 0%, #1a4638 0%, ${BOARD.green} 55%, ${BOARD.greenDeep} 100%)`,
-              borderBottom: `3px solid ${BOARD.gold}`,
-            }}
-          >
-            <Box sx={{ fontWeight: 900, fontSize: "calc(17px * var(--app-font-scale, 1))" }}>
-              {t("Toss")}
-            </Box>
-            <Box
-              sx={{
-                mt: 0.25,
-                fontWeight: 600,
-                fontSize: "calc(12.5px * var(--app-font-scale, 1))",
-                color: "rgba(237,233,220,0.72)",
-              }}
-            >
-              {coinFlipped && tossResult
-                ? t("{{caller}} called {{side}}", {
-                    caller: team2.trim() || t("Team 2"),
-                    side: chosenSide === "Tails" ? t("tails") : t("heads"),
-                  })
-                : t("{{team}} flips, {{caller}} calls", {
-                    team: team1.trim() || t("Team 1"),
-                    caller: team2.trim() || t("Team 2"),
-                  })}
-            </Box>
-            <IconButton
-              size="small"
-              onClick={handleCancelToss}
-              aria-label={t("Close")}
-              sx={{
-                position: "absolute",
-                top: 12,
-                right: 12,
-                width: 32,
-                height: 32,
-                color: BOARD.chalk,
-                background: "rgba(237,233,220,0.1)",
-                border: "1px solid rgba(237,233,220,0.22)",
-                "&:hover": { background: "rgba(237,233,220,0.2)" },
-              }}
-            >
-              <CloseSharp fontSize="small" />
-            </IconButton>
-          </Box>
-
-          <Box sx={{ p: 2.25, textAlign: "center" }}>
-            {/* The coin: shows the call while choosing, spins during the
-                flip, then lands on the result. */}
-            <Box
-              role="button"
-              tabIndex={!coinFlipped && chosenSide && !isAnimating ? 0 : -1}
-              aria-label={t("Flip coin")}
-              onClick={!coinFlipped ? startTossFlip : undefined}
-              onKeyDown={(event) => {
-                if (!coinFlipped && (event.key === "Enter" || event.key === " ")) {
-                  event.preventDefault();
-                  startTossFlip();
-                }
-              }}
-              sx={{
-                mx: "auto",
-                width: 92,
-                height: 92,
-                borderRadius: "50%",
-                display: "grid",
-                placeItems: "center",
-                fontWeight: 900,
-                fontSize: "calc(30px * var(--app-font-scale, 1))",
-                color: "#6b4f12",
-                background: `radial-gradient(circle at 32% 28%, #fff4c9 0%, ${BOARD.goldLight} 28%, ${BOARD.gold} 62%, #a8822d 100%)`,
-                boxShadow:
-                  "inset 0 0 0 5px rgba(255,255,255,0.35), inset 0 -4px 8px rgba(107,79,18,0.35), 0 8px 18px rgba(15,46,37,0.22)",
-                cursor: !coinFlipped && chosenSide && !isAnimating ? "pointer" : "default",
-                opacity: !coinFlipped && !chosenSide ? 0.55 : 1,
-                transition: "opacity 0.2s",
-                animation: isAnimating ? "tossCoinSpin 0.45s linear infinite" : "none",
-                "@keyframes tossCoinSpin": {
-                  from: { transform: "rotateY(0deg)" },
-                  to: { transform: "rotateY(360deg)" },
-                },
-                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
-                "&:focus-visible": { outline: `3px solid ${BOARD.green}`, outlineOffset: 3 },
-              }}
-            >
-              {isAnimating
-                ? ""
-                : coinFlipped && tossResult
-                  ? tossResult === "Heads" ? t("H") : t("T")
-                  : chosenSide === "Tails" ? t("T") : t("H")}
-            </Box>
-
-            {!coinFlipped && (
-              <>
-                <Box
-                  sx={{
-                    mt: 1.75,
-                    fontWeight: 800,
-                    fontSize: "calc(14px * var(--app-font-scale, 1))",
-                    color: SETUP.ink,
-                  }}
-                >
-                  {isAnimating
-                    ? t("Flipping...")
-                    : t("{{team}}, call it", { team: team2.trim() || t("Team 2") })}
-                </Box>
-                <Box
-                  role="radiogroup"
-                  aria-label={t("Call")}
-                  sx={{
-                    mt: 1.25,
-                    p: 0.5,
-                    display: "grid",
-                    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                    gap: 0.5,
-                    borderRadius: 3,
-                    background: SETUP.field,
-                  }}
-                >
-                  {(["Heads", "Tails"] as const).map((side) => {
-                    const selected = chosenSide === side;
-                    return (
-                      <Button
-                        key={side}
-                        role="radio"
-                        aria-checked={selected}
-                        data-ga-click={side === "Heads" ? "choose_heads" : "choose_tails"}
-                        disabled={isAnimating}
-                        onClick={() => setChosenSide(side)}
-                        sx={{
-                          height: { xs: 38, sm: 44 },
-                          borderRadius: 2.5,
-                          textTransform: "none",
-                          fontWeight: 900,
-                          fontSize: "calc(15px * var(--app-font-scale, 1))",
-                          color: selected ? `${BOARD.chalk} !important` : `${BOARD.green} !important`,
-                          background: selected ? `${BOARD.green} !important` : "transparent",
-                          boxShadow: selected ? "0 2px 6px rgba(15,46,37,0.25)" : "none",
-                          "&:hover": { background: selected ? BOARD.green : SETUP.tintStrong },
-                        }}
-                      >
-                        {side === "Heads" ? t("Heads") : t("Tails")}
-                      </Button>
-                    );
-                  })}
-                </Box>
-                <Button
-                  data-ga-click="flip_coin"
-                  disabled={!chosenSide || isAnimating}
-                  onClick={startTossFlip}
-                  fullWidth
-                  sx={{
-                    mt: 1.5,
-                    height: { xs: 41, sm: 48 },
-                    borderRadius: 2.5,
-                    textTransform: "none",
-                    fontWeight: 900,
-                    fontSize: "calc(15px * var(--app-font-scale, 1))",
-                    color: `${BOARD.green} !important`,
-                    background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%) !important`,
-                    boxShadow: "0 4px 12px rgba(184,146,60,0.35)",
-                    "&.Mui-disabled": { opacity: 0.45, boxShadow: "none" },
-                  }}
-                >
-                  {chosenSide ? t("Flip coin") : t("Pick heads or tails first")}
-                </Button>
-              </>
-            )}
-
-            {coinFlipped && tossResult && (
-              <>
-                <Box
-                  sx={{
-                    mt: 1.5,
-                    fontWeight: 900,
-                    fontSize: "calc(22px * var(--app-font-scale, 1))",
-                    color: BOARD.green,
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {tossResult === "Heads" ? t("It's heads") : t("It's tails")}
-                </Box>
-                <Box
-                  sx={{
-                    mt: 0.5,
-                    fontWeight: 700,
-                    fontSize: "calc(14px * var(--app-font-scale, 1))",
-                    color: SETUP.muted,
-                  }}
-                >
-                  {t("{{team}} won the toss. What do they choose?", { team: tossTeam })}
-                </Box>
-                <Box sx={{ mt: 1.75, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 1 }}>
-                  {([
-                    { choice: "bat", ga: "choose_bat_first", label: t("Bat first") },
-                    { choice: "ball", ga: "choose_ball_first", label: t("Bowl first") },
-                  ] as const).map((option) => (
-                    <Button
-                      key={option.choice}
-                      data-ga-click={option.ga}
-                      onClick={() => handleChooseBatBall(option.choice)}
-                      sx={{
-                        height: { xs: 45, sm: 52 },
-                        borderRadius: 2.5,
-                        textTransform: "none",
-                        fontWeight: 900,
-                        fontSize: "calc(15px * var(--app-font-scale, 1))",
-                        color: `${BOARD.green} !important`,
-                        background: "#fff !important",
-                        border: `1.5px solid ${SETUP.lineStrong}`,
-                        "&:hover": { borderColor: BOARD.green, background: `${SETUP.tint} !important` },
-                      }}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
-                </Box>
-                <Button
-                  data-ga-click="toss_again"
-                  onClick={() => {
-                    setCoinFlipped(false);
-                    setTossResult(null);
-                    setShowCoin(false);
-                    setChosenSide(null);
-                  }}
-                  sx={{
-                    mt: 1,
-                    textTransform: "none",
-                    fontWeight: 700,
-                    color: `${SETUP.muted} !important`,
-                  }}
-                >
-                  {t("Redo the toss")}
-                </Button>
-              </>
-            )}
-          </Box>
-        </Popover>
       </DialogContent>
+      <TossDialog
+        open={tossOpen}
+        team1={team1.trim()}
+        team2={team2.trim()}
+        onClose={() => setTossOpen(false)}
+        onDone={handleTossDone}
+      />
       <Dialog
         open={Boolean(playerModalTeam)}
         onClose={() => setPlayerModalTeam(null)}
@@ -2052,52 +1846,107 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           pt: 1.25,
           pb: 1.75,
           gap: 1,
+          flexDirection: "column",
+          alignItems: "stretch",
           borderTop: `1px solid ${SETUP.line}`,
           background: "#fff",
           "& > :not(style) ~ :not(style)": { ml: 0 },
         }}
       >
-        {step === 1 && (
+            {error && (
+              <Box
+                role="alert"
+                sx={{
+                  px: 1.5,
+                  py: 1,
+                  borderRadius: 2,
+                  color: "#9b2c22",
+                  background: "#fbecea",
+                  border: "1px solid #f1c7c1",
+                  fontWeight: 700,
+                  fontSize: "calc(13px * var(--app-font-scale, 1))",
+                }}
+              >
+                {error}
+              </Box>
+            )}
+        {step > 0 && (
           <Box
             sx={{
               width: "100%",
               display: "grid",
-              gridTemplateColumns: !showCoin && !showTossOptions ? "minmax(0, 1fr) 1.4fr" : "minmax(0, 1fr)",
+              gridTemplateColumns:
+                step === 1
+                  ? "minmax(0, 1fr)"
+                  : step === 2
+                    ? "auto minmax(0, 1fr)"
+                    : "auto minmax(0, 1fr) minmax(0, 1.4fr)",
               gap: 1,
             }}
           >
-            {/* Stays mounted (just disabled) while the toss dropdown is open
-                so it keeps anchoring the Popover above. */}
-            <Button
-              ref={goWithTossButtonRef}
-              data-ga-click="go_with_toss"
-              disabled={showTossOptions}
-              onClick={() => {
-                if (!validateSetup()) return;
-                setShowCoin(false);
-                setCoinFlipped(false);
-                setTossResult(null);
-                setShowTossOptions(true);
-                setChosenSide(null);
-              }}
-              variant="outlined"
-              sx={{
-                height: { xs: 41, sm: 48 },
-                borderRadius: 2.5,
-                textTransform: "none",
-                fontWeight: 800,
-                fontSize: "calc(15px * var(--app-font-scale, 1))",
-                whiteSpace: "nowrap",
-                color: BOARD.green,
-                borderColor: SETUP.lineStrong,
-                background: "#fff",
-                "&:hover": { borderColor: BOARD.green, background: SETUP.tint },
-                "&.Mui-disabled": { color: BOARD.green, borderColor: SETUP.line, opacity: 0.6 },
-              }}
-            >
-              {t("Toss first")}
-            </Button>
-            {!showCoin && !showTossOptions && (
+            {step > 1 && (
+              <IconButton
+                data-ga-click="match_setup_back"
+                aria-label={t("Back")}
+                onClick={() => goToStep(step - 1)}
+                sx={{
+                  width: { xs: 44, sm: 48 },
+                  height: { xs: 44, sm: 48 },
+                  borderRadius: 2.5,
+                  color: BOARD.green,
+                  border: `1px solid ${SETUP.lineStrong}`,
+                  "&:hover": { background: SETUP.tint },
+                }}
+              >
+                <ArrowBackRounded />
+              </IconButton>
+            )}
+            {step < 3 && (
+              <Button
+                data-ga-click="match_setup_continue"
+                className="match-setup-next"
+                onClick={() => goToStep(step + 1)}
+                variant="contained"
+                disableElevation
+                sx={{
+                  height: { xs: 44, sm: 48 },
+                  borderRadius: 2.5,
+                  textTransform: "none",
+                  fontWeight: 900,
+                  fontSize: "calc(15px * var(--app-font-scale, 1))",
+                  color: "#fff",
+                  background: BOARD.green,
+                  "&:hover": { background: BOARD.greenDeep },
+                }}
+              >
+                {t("Next")}
+              </Button>
+            )}
+            {step === 3 && (
+              <Button
+                data-ga-click="go_with_toss"
+                onClick={() => {
+                  if (validateSetup()) setTossOpen(true);
+                }}
+                variant="outlined"
+                sx={{
+                  height: { xs: 44, sm: 48 },
+                  px: 1,
+                  borderRadius: 2.5,
+                  textTransform: "none",
+                  fontWeight: 800,
+                  fontSize: "calc(15px * var(--app-font-scale, 1))",
+                  whiteSpace: "nowrap",
+                  color: BOARD.green,
+                  borderColor: SETUP.lineStrong,
+                  background: "#fff",
+                  "&:hover": { borderColor: BOARD.green, background: SETUP.tint },
+                }}
+              >
+                {t("Toss first")}
+              </Button>
+            )}
+            {step === 3 && (
               <Button
                 data-ga-click="start_match"
                 className="match-setup-start"
@@ -2105,7 +1954,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 variant="contained"
                 disableElevation
                 sx={{
-                  height: { xs: 41, sm: 48 },
+                  height: { xs: 44, sm: 48 },
+                  px: 1,
                   borderRadius: 2.5,
                   textTransform: "none",
                   fontWeight: 900,

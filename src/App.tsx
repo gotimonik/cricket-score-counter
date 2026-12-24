@@ -156,6 +156,7 @@ const DeleteAccountInfoPage = lazy(loadDeleteAccountInfoPage);
 const AnalyticsDashboardPage = lazy(loadAnalyticsDashboardPage);
 const PromoBannerAdminPage = lazy(loadPromoBannerAdminPage);
 const AdminDataPage = lazy(() => import("./components/AdminDataPage"));
+const DummyMatchPage = lazy(() => import("./components/scorer/DummyMatchPage"));
 
 const routePreloaders = [
   loadHome,
@@ -692,6 +693,7 @@ const App = () => {
                   element={<PromoBannerAdminPage />}
                 />
                 <Route path="/admin/data" element={<AdminDataPage />} />
+                <Route path="/admin/dummy-match" element={<DummyMatchPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

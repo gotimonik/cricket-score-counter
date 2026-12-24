@@ -1,20 +1,26 @@
 import "@testing-library/jest-dom";
 import "../../../i18n";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CricketScorer from "../../CricketScorer";
+import AuthService from "../../../services/AuthService";
+import PlayerMatchService from "../../../services/PlayerMatchService";
 import { putHandoff, type MatchHandoff } from "../../../utils/scorerDevice";
 
 /* eslint-disable no-var */
+var mockSearch = "handoff=ABC123";
 var mockSent: Array<{ event: string; data: any }> = [];
 /* eslint-enable no-var */
+// eslint-disable-next-line no-var
+var mockListeners: Record<string, (data: unknown) => void> = {};
 jest.mock("../../../services/WebSocketService", () => ({
   __esModule: true,
   default: class {
     isLoading() { return false; }
+    isConnected() { return true; }
     sendOnEveryConnect() {}
     resendOnReconnect() {}
     send(event: string, data: unknown) { mockSent.push({ event, data }); }
-    startListening() {}
+    startListening(event: string, cb: (data: unknown) => void) { mockListeners[event] = cb; }
     stopListening() {}
     close() {}
   },
@@ -43,7 +49,7 @@ jest.mock(
     return {
       useNavigate: () => navigate,
       useLocation: () => ({ pathname: "/create-game", search: "?handoff=ABC123", state: null }),
-      useSearchParams: () => [new URLSearchParams("handoff=ABC123")],
+      useSearchParams: () => [new URLSearchParams(mockSearch)],
       useParams: () => ({}),
       Link: ({ children }: { children: unknown }) => children,
     };
@@ -160,6 +166,105 @@ test("winning run in the fourth innings", async () => {
   fireEvent.click(screen.getByText("one"));
   await waitFor(() => expect(last().winningTeam).toBe("Lions"));
   expect((await screen.findAllByText("Lions won by 8 wickets")).length).toBeGreaterThan(0);
+});
+
+test("the finished innings are sent until the server has them, and again when it asks or after a disconnect", async () => {
+  await open(live([3, 2], { before: [1, 10], first: [[30, 10], [20, 10]] }));
+  const kept = (id: string) => act(() => mockListeners.INNINGS_KEPT(JSON.stringify({ gameId: "ABC123", id })));
+  const one = async (score: number) => {
+    fireEvent.click(screen.getByText("one"));
+    await waitFor(() => expect(last().score).toBe(score));
+  };
+  const { firstId } = last();
+  expect(firstId).toBeTruthy();
+  await one(4);
+  expect(last().test.first).toBeTruthy();
+  kept(firstId);
+  await one(5);
+  expect(last().firstId).toBe(firstId);
+  expect(last().test.first).toBeUndefined();
+  kept("");
+  expect(last()).toMatchObject({ score: 5, test: { first: { teams: ["Tigers", "Lions"] } } });
+  kept(firstId);
+  await one(6);
+  expect(last().test.first).toBeUndefined();
+  act(() => mockListeners.disconnect(undefined));
+  await one(7);
+  expect(last().test.first).toBeTruthy();
+});
+
+test("balls scored too fast: two warnings, then scoring waits for an answer", async () => {
+  await open(live([30, 0]));
+  let score = 30;
+  const fast = async () => {
+    for (let i = 0; i < 6; i += 1) {
+      fireEvent.click(screen.getByText("one"));
+      score += 1;
+      const now = score;
+      await waitFor(() => expect(last().score).toBe(now));
+    }
+  };
+  await fast();
+  expect(await screen.findByText(/That was quick: 6 balls in 5 seconds/)).toBeInTheDocument();
+  click("Undo");
+  score -= 1;
+  await waitFor(() => expect(last().score).toBe(score));
+  await fast();
+  expect(await screen.findByText(/Very fast again/)).toBeInTheDocument();
+  await fast();
+  expect(await screen.findByText("Scoring is paused")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("one"));
+  expect(last().score).toBe(score);
+  click("It was a mistake");
+  await waitFor(() => expect(screen.queryByText("Scoring is paused")).toBeNull());
+  click("Undo");
+  await waitFor(() => expect(last().score).toBe(score - 1));
+  click("Undo");
+  await waitFor(() => expect(last().score).toBe(score - 2));
+  score -= 2;
+  await fast();
+  await fast();
+  await fast();
+  expect(await screen.findByText("Scoring is paused")).toBeInTheDocument();
+  click("I'm catching up");
+  await waitFor(() => expect(screen.queryByText("Scoring is paused")).toBeNull());
+  await fast();
+  await fast();
+  expect(screen.queryByText(/That was quick/)).toBeNull();
+}, 30000);
+
+test("a dummy match plays by itself, and is never saved", async () => {
+  jest.useFakeTimers();
+  // Signed in: a real match would be saved after every over.
+  const login = jest.spyOn(AuthService, "isLoggedIn").mockReturnValue(true);
+  const saveMatch = jest.spyOn(PlayerMatchService, "saveMatch");
+  const savePlayers = jest.spyOn(PlayerMatchService, "savePlayers");
+  localStorage.setItem("cricket-match-state", "the real match");
+  mockSearch = "handoff=ABC123&dummy=test4";
+  render(<CricketScorer />);
+
+  await act(async () => {
+    jest.advanceTimersByTime(100);
+  });
+  expect(screen.getByText("Dummy match: nothing is saved")).toBeInTheDocument();
+  const { score, currentOver } = last();
+  expect(last().dummy).toBe(true);
+  click("Play fast");
+  // Three overs and more, with new bowlers picked on the way.
+  for (let i = 0; i < 24; i += 1) {
+    await act(async () => {
+      jest.advanceTimersByTime(130);
+    });
+  }
+  expect(last().currentOver).toBeGreaterThanOrEqual(currentOver + 3);
+  expect(last().score).toBeGreaterThanOrEqual(score);
+  click("Stop");
+  jest.useRealTimers();
+  expect(localStorage.getItem("cricket-match-state")).toBe("the real match");
+  expect(saveMatch).not.toHaveBeenCalled();
+  expect(savePlayers).not.toHaveBeenCalled();
+  login.mockRestore();
+  mockSearch = "handoff=ABC123";
 });
 
 test("a tie is the end: no super over", async () => {

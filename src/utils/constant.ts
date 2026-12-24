@@ -150,6 +150,8 @@ export const SocketIOServerEvents = {
   OVERLAY_SCENE: "OVERLAY_SCENE",
   /** To a scoring phone: another one scores this match. { gameId, reason: "moved" | "busy" } */
   SCORER_MOVED: "SCORER_MOVED",
+  /** To the scorer: the server has the finished innings with this id. "" = send everything again. { gameId, id } */
+  INNINGS_KEPT: "INNINGS_KEPT",
 };
 export const SocketIOClientEvents = {
   GAME_JOIN: "GAME_JOIN",
@@ -160,4 +162,6 @@ export const SocketIOClientEvents = {
   OVERLAY_SCENE_SET: "OVERLAY_SCENE_SET",
   /** Scorer's app → which signed-in account it is: the access token, or "". */
   SOCKET_AUTH: "SOCKET_AUTH",
+  /** Viewer: I keep a Test's finished innings, no need to send them with every ball. The game id. */
+  KEEPS_INNINGS: "KEEPS_INNINGS",
 };

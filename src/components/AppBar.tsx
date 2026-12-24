@@ -2,6 +2,7 @@ import {
   BadgeRounded,
   CloseRounded,
   CampaignRounded,
+  ScienceRounded,
   ContentCopy,
   // SportsCricket,
   // FiberManualRecord,
@@ -387,6 +388,10 @@ export default function AppBar({
     handleProfileClose();
     go("/admin/data");
   };
+  const handleDummyMatchClick = () => {
+    handleProfileClose();
+    go("/admin/dummy-match");
+  };
   const handlePromoBannerClick = () => {
     handleProfileClose();
     go("/admin/promo-banner");
@@ -752,6 +757,18 @@ export default function AppBar({
           >
             <Box className="profile-menu-icon" sx={profileIconSx}><CampaignRounded /></Box>
             {t("Home Banner")}
+          </MenuItem>
+        )}
+        {isAnalyticsAdmin && (
+          <MenuItem
+            className="profile-menu-right"
+            data-ga-click="open_admin_dummy_match_from_profile"
+            selected={location.pathname.startsWith("/admin/dummy-match")}
+            onClick={handleDummyMatchClick}
+            sx={profileRowSx}
+          >
+            <Box className="profile-menu-icon" sx={profileIconSx}><ScienceRounded /></Box>
+            Dummy match
           </MenuItem>
         )}
 

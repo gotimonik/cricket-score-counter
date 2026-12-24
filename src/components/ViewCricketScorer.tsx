@@ -37,6 +37,7 @@ import {
   decodeScoreStateWire,
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
+import { createInningsKeeper } from "../utils/keptInnings";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { LAST_JOINED_GAME_ID_KEY, normalizeGameId } from "../utils/gameId";
 import MatchWinnerModal from "../modals/MatchWinnerModal";
@@ -295,6 +296,7 @@ const ViewCricketScorer: React.FC = () => {
     setWaitingTooLong(false);
     // Re-sent automatically after every reconnect (e.g. after the phone
     // briefly loses signal), so viewers keep receiving updates.
+    webSocketService.sendOnEveryConnect(SocketIOClientEvents.KEEPS_INNINGS, gameId);
     webSocketService.sendOnEveryConnect(SocketIOClientEvents.GAME_JOIN, gameId);
     const interval = setInterval(() => {
       setIsLoading(webSocketService.isLoading());
@@ -391,6 +393,7 @@ const ViewCricketScorer: React.FC = () => {
     setConnectionKey((key) => key + 1);
   };
 
+  const inningsKeeper = useMemo(() => createInningsKeeper(), []);
   useEffect(() => {
     webSocketService.startListening(
       SocketIOServerEvents.GAME_SCORE_UPDATED,
@@ -400,10 +403,16 @@ const ViewCricketScorer: React.FC = () => {
         // full ScoreState before it touches any component state, so nothing
         // downstream (rendering, localStorage cache) needs to know the wire
         // format is any different than before.
-        const parsedPayload =
+        const parsedPayload = inningsKeeper.fill(
           typeof data === "string"
             ? (JSON.parse(data) as ScoreStateWirePayload)
-            : (data as ScoreStateWirePayload);
+            : (data as ScoreStateWirePayload),
+        );
+        if (!parsedPayload) {
+          // About finished innings we never got: joining again brings everything.
+          webSocketService.send(SocketIOClientEvents.GAME_JOIN, gameId);
+          return;
+        }
         const decoded = decodeScoreStateWire(parsedPayload);
         const nextState = {
           ...defaultScoreState,
@@ -435,7 +444,7 @@ const ViewCricketScorer: React.FC = () => {
         }
       },
     );
-  }, [webSocketService, connectionKey, cacheKey, t]);
+  }, [webSocketService, connectionKey, cacheKey, gameId, inningsKeeper, t]);
 
   useEffect(() => {
     const onStatus = (data: unknown) => {

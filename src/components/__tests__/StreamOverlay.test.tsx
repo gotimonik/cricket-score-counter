@@ -12,7 +12,8 @@ var mockJoined: unknown[] = [];
 jest.mock("../../services/WebSocketService", () => ({
   __esModule: true,
   default: class FakeWebSocketService {
-    sendOnEveryConnect(_event: string, data: unknown) { mockJoined.push(data); }
+    sendOnEveryConnect(event: string, data: unknown) { if (event === "GAME_JOIN") mockJoined.push(data); }
+    send(event: string, data: unknown) { if (event === "GAME_JOIN") mockJoined.push(data); }
     startListening(event: string, cb: (data: unknown) => void) { mockListeners[event] = cb; }
     stopListening() {}
     close() {}

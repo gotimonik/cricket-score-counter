@@ -18,6 +18,7 @@ import {
   decodeScoreStateWire,
   type ScoreStateWirePayload,
 } from "../utils/scoreStateWire";
+import { createInningsKeeper } from "../utils/keptInnings";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
 import { readSponsors, type Sponsor } from "../utils/sponsors";
@@ -395,11 +396,17 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   useEffect(() => {
     if (!gameId) return undefined;
+    const inningsKeeper = createInningsKeeper();
     const onScore = (data: unknown) => {
       try {
-        const payload = (
-          typeof data === "string" ? JSON.parse(data) : data
-        ) as ScoreStateWirePayload;
+        const payload = inningsKeeper.fill(
+          (typeof data === "string" ? JSON.parse(data) : data) as ScoreStateWirePayload,
+        );
+        if (!payload) {
+          // About finished innings we never got: joining again brings everything.
+          socket.send(SocketIOClientEvents.GAME_JOIN, gameId);
+          return;
+        }
         const next = decodeScoreStateWire(payload) as ScoreState;
         const found = momentsOnRef.current ? sortMoments(detectMoments(prevForMomentsRef.current, next)) : [];
         prevForMomentsRef.current = next;
@@ -460,6 +467,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     socket.startListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
     socket.startListening(SocketIOServerEvents.GAME_STATUS, onStatus);
     socket.startListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    socket.sendOnEveryConnect(SocketIOClientEvents.KEEPS_INNINGS, gameId);
     socket.sendOnEveryConnect(SocketIOClientEvents.GAME_JOIN, gameId);
     return () => {
       socket.stopListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);

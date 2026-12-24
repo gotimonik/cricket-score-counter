@@ -53,17 +53,26 @@ test("names and lengths", () => {
   expect(ballsInMatch({ oversPerMatch: 20 })).toBe(120);
 });
 
-test("two innings each: only where it is offered, with the number of days", () => {
-  const { unmount } = render(<Form start={{ mode: "overs", overs: 20, balls: 30 }} />);
+test("Test matches are shown where they are offered, but can't be chosen yet", () => {
+  const start: MatchLength = { mode: "overs", overs: 20, balls: 30 };
+  const { unmount } = render(<Form start={start} />);
   expect(screen.queryByRole("button", { name: /^Test match/ })).toBeNull();
   unmount();
+  const onChange = jest.fn();
+  render(<MatchFormatPicker allowTest value={start} onChange={onChange} />);
+  const tile = screen.getByRole("button", { name: /^Test match.*Coming soon/ });
+  expect(tile).toBeDisabled();
+  fireEvent.click(tile);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("a tournament that is a Test already can still change its days", () => {
   const Tournament = () => {
-    const [value, setValue] = React.useState<MatchLength>({ mode: "overs", overs: 20, balls: 30 });
+    const [value, setValue] = React.useState<MatchLength>({ mode: "overs", overs: 20, balls: 30, testDays: 5 });
     now = value;
     return <MatchFormatPicker allowTest value={value} onChange={setValue} />;
   };
   render(<Tournament />);
-  tap(/^Test match/);
   expect(now.testDays).toBe(5);
   expect(screen.getByText(/A lead of 200 runs or more allows the follow-on/)).toBeInTheDocument();
   tap("2");

@@ -4,7 +4,7 @@ import { ExpandMoreRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
 import { followOnLead, MAX_TEST_DAYS } from "../../utils/testMatch";
-import { BALLS_STEP, DEFAULT_TEST_DAYS, MATCH_FORMATS, MAX_BALLS, MAX_OVERS, MIN_BALLS, formatOf, lengthProblem, withFormat, type MatchLength } from "../../utils/matchFormats";
+import { BALLS_STEP, DEFAULT_TEST_DAYS, TEST_MATCHES_OPEN, MATCH_FORMATS, MAX_BALLS, MAX_OVERS, MIN_BALLS, formatOf, lengthProblem, withFormat, type MatchLength } from "../../utils/matchFormats";
 
 const px = (n: number) => `calc(${n}px * var(--app-font-scale, 1))`;
 
@@ -20,6 +20,8 @@ const MatchFormatPicker: React.FC<{
   const { t } = useTranslation();
   const chosen = formatOf(value);
   const isTest = Boolean(value.testDays);
+  // A tournament that is a Test already keeps its choice.
+  const [testOpen] = React.useState(TEST_MATCHES_OPEN || isTest);
   const [more, setMore] = React.useState(Boolean(chosen && !chosen.common));
   const [own, setOwn] = React.useState(!chosen && !isTest);
   const showOwn = !hideOwn && !isTest && (own || !chosen);
@@ -71,14 +73,15 @@ const MatchFormatPicker: React.FC<{
           <ButtonBase
             type="button"
             aria-pressed={isTest}
+            disabled={!testOpen}
             data-ga-click="match_format_test"
             onClick={() => {
               setOwn(false);
               onChange({ ...value, testDays: value.testDays || DEFAULT_TEST_DAYS });
             }}
-            sx={tile(isTest)}
+            sx={testOpen ? tile(isTest) : { ...tile(false), color: "#5b6b64", background: "#eef2f0", borderStyle: "dashed" }}
           >
-            {words(isTest, t("Test match"), t("2 innings each"))}
+            {words(isTest, t("Test match"), testOpen ? t("2 innings each") : t("Coming soon"))}
           </ButtonBase>
         )}
         {!hideOwn && (

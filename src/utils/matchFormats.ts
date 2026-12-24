@@ -71,6 +71,12 @@ export const MATCH_FORMATS: MatchFormat[] = [
   balls(120),
 ];
 
+/**
+ * False: Test matches are shown as "Coming soon" and can't be chosen (Monik,
+ * 2026-12-24: first make sure long matches don't use too much data and
+ * memory). The server has the same switch in its utils/matchLength.ts.
+ */
+export const TEST_MATCHES_OPEN: boolean = false;
 export const DEFAULT_TEST_DAYS = 5;
 
 export const formatOf = ({ mode, overs: o, balls: b, testDays }: MatchLength) =>

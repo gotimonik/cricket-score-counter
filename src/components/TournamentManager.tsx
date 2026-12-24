@@ -37,7 +37,7 @@ import {
   pavilionSectionSx,
 } from "./ui/Pavilion";
 import MatchFormatPicker from "./match/MatchFormatPicker";
-import { formatText, lengthOf, lengthProblem, lengthToTournament } from "../utils/matchFormats";
+import { TEST_MATCHES_OPEN, formatText, lengthOf, lengthProblem, lengthToTournament } from "../utils/matchFormats";
 import ListHeader, { flatSx } from "./ui/ListHeader";
 import { ListSkeleton } from "./ui/Skeletons";
 import { BOARD } from "../utils/brand";
@@ -315,11 +315,11 @@ const TournamentManager: React.FC = () => {
       mapUrl: last.mapUrl ?? "",
       ballType: last.ballType,
       customBallType: last.customBallType ?? "",
-      oversPerMatch: last.oversPerMatch || defaultTournamentForm.oversPerMatch,
+      // A Test's 90 is overs in a day, not the length of a match.
+      oversPerMatch: (last.matchType !== "test" && last.oversPerMatch) || defaultTournamentForm.oversPerMatch,
       matchLengthMode: last.matchLengthMode ?? "overs",
       ballsPerMatch: last.ballsPerMatch || defaultTournamentForm.ballsPerMatch,
-      matchType: last.matchType,
-      testDays: last.testDays,
+      ...(TEST_MATCHES_OPEN ? { matchType: last.matchType, testDays: last.testDays } : {}),
     };
   };
   // Opened from Home or My Teams, the form is there before the list is loaded:

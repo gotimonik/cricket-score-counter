@@ -76,6 +76,8 @@ dependencies {
     implementation 'com.unity3d.ads:unity-ads:4.16.4'
     // Go live from the phone (LiveStreamActivity): camera, overlay and RTMP.
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
+    // Go live with a YouTube account instead of a stream key (YouTubeLive).
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
 }
 
 apply from: 'capacitor.build.gradle'

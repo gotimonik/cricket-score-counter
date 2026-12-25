@@ -166,9 +166,17 @@ describe("more occasions", () => {
     expect(found[0]).toMatchObject({ how: "run out · off a no-ball" });
   });
 
-  test("a plain no-ball gives a free hit", () => {
+  test("a plain no-ball: NO BALL, then the free hit", () => {
     const a = st([ev("run", 1)]);
-    expect(kinds(detectMoments(a, st([ev("run", 1), ev("no-ball", 1)])))).toEqual(["freeHit"]);
+    expect(kinds(detectMoments(a, st([ev("run", 1), ev("no-ball", 1)])))).toEqual(["noBall", "freeHit"]);
+  });
+
+  test("a run out says so on its ribbon", () => {
+    const a = st([ev("run", 1)]);
+    const wicket = (type: string) =>
+      detectMoments(a, st([ev("run", 1), w("Rohit", "Starc", { wicketType: type as "run-out" })])).find((m) => m.kind === "wicket");
+    expect(wicket("run-out")).toMatchObject({ runOut: true });
+    expect(wicket("bowled")).toMatchObject({ runOut: false });
   });
 
   test("ducks: golden duck first ball", () => {

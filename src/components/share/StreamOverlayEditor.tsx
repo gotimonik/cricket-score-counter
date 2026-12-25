@@ -24,6 +24,8 @@ import {
   type OverlayOptions,
 } from "../../utils/streamOverlay";
 import StreamThemePicker from "./StreamThemePicker";
+import StreamBarPicker from "./StreamBarPicker";
+import type { OverlayBar } from "../../utils/overlayBars";
 
 /**
  * "Adjust position & size" for the live-stream overlay.
@@ -51,7 +53,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; bg?: string },
+  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; bg?: string; bar?: string },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -62,6 +64,7 @@ export const buildOverlayUrl = (
   url.searchParams.set("y", String(round(s.y)));
   if (Math.abs(s.scale - 1) > 0.001) url.searchParams.set("scale", s.scale.toFixed(2).replace(/0$/, ""));
   if (s.theme) url.searchParams.set("theme", s.theme.replace("#", ""));
+  if (s.bar) url.searchParams.set("bar", s.bar);
   if (!s.players) url.searchParams.set("players", "0");
   if (!s.balls) url.searchParams.set("balls", "0");
   if (s.anim === false) url.searchParams.set("anim", "0");
@@ -76,9 +79,11 @@ interface Props {
   onClose: () => void;
   /** Public overlay link, e.g. https://www.cricket-score-counter.com/overlay/ABC123 */
   overlayUrl: string;
+  /** The match to show in the preview, when overlayUrl is the link for every match. */
+  previewUrl?: string;
 }
 
-const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => {
+const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previewUrl = overlayUrl }) => {
   const { t } = useTranslation();
   const fullScreen = useMediaQuery("(max-width:600px)");
   const [frame, setFrame] = React.useState<Frame>("landscape");
@@ -87,6 +92,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   const [scale, setScale] = React.useState(1);
   // "": the link follows the theme picked while scoring.
   const [theme, setTheme] = React.useState("");
+  const [bar, setBar] = React.useState<OverlayBar | "">("");
   const [players, setPlayers] = React.useState(true);
   const [balls, setBalls] = React.useState(true);
   const [anim, setAnim] = React.useState(true);
@@ -103,17 +109,17 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
   // inside the native app's web view); the copied link is the public one.
   const previewSrc = React.useMemo(() => {
     try {
-      const parsed = new URL(overlayUrl);
+      const parsed = new URL(previewUrl);
       const key = parsed.searchParams.get("key");
       return `${parsed.pathname}?preview=1${key ? `&key=${encodeURIComponent(key)}` : ""}`;
     } catch {
       return "";
     }
-  }, [overlayUrl]);
+  }, [previewUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, theme, players, balls, anim, sponsors, bg, top: false, layout: "auto" }),
-    [x, y, scale, theme, players, balls, anim, sponsors, bg],
+    () => ({ x, y, scale, theme, bar, players, balls, anim, sponsors, bg, top: false, layout: "auto" }),
+    [x, y, scale, theme, bar, players, balls, anim, sponsors, bg],
   );
 
   const send = React.useCallback(() => {
@@ -152,7 +158,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, players, balls, anim, sponsors, bg });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, bar, players, balls, anim, sponsors, bg });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -304,13 +310,20 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl }) => 
               {t("Animations")}
             </ToggleButton>
             {/* Only tournament matches ("T" + 6 characters) have sponsors. */}
-            {/\/overlay\/T[A-Z0-9]{6}(\?|$)/.test(overlayUrl) && (
+            {/\/overlay\/T[A-Z0-9]{6}(\?|$)/.test(previewUrl) && (
               <ToggleButton size="small" value="sponsors" selected={sponsors} onChange={() => setSponsors((v) => !v)} sx={toggleSx}>
                 {t("Sponsors")}
               </ToggleButton>
             )}
           </Box>
         </Box>
+
+        {frame === "landscape" && (
+          <Box sx={{ mt: 1.5 }}>
+            <Typography sx={{ mb: 0.75, fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Score bar design")}</Typography>
+            <StreamBarPicker value={bar} onChange={setBar} theme={theme} inheritLabel={t("Same as match")} />
+          </Box>
+        )}
 
         <Box sx={{ mt: 1.5 }}>
           <Typography sx={{ mb: 0.75, fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Theme")}</Typography>

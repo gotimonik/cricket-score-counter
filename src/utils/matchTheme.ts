@@ -1,6 +1,8 @@
-import { overlayLook, parseOverlayTheme } from "./overlayThemes";
+import { contrast, overlayLook, parseOverlayTheme } from "./overlayThemes";
 
 const hexes = (gradient: string): string[] => gradient.match(/#[0-9a-f]{6}/gi) ?? [];
+
+const PALE = "#cfe2ff";
 
 /**
  * The scorer's stream theme (ScoreState.overlayTheme) as the app's colour
@@ -16,13 +18,16 @@ export const matchThemeVars = (theme: unknown): Record<string, string> | null =>
   // The page puts white text on its boards: the light theme's white panel
   // can't be one, its header colours can.
   const [board, deep] = look.light ? [accentDeep, accentDeep] : hexes(look.panel);
+  // A light theme with a dark highlight (white & blue) would put blue on blue
+  // here: its boards get a pale highlight instead.
+  const pale = look.light && contrast(barTop, board) < 4.5;
   return {
     "--board-top": look.light ? accent : `color-mix(in srgb, ${accentDeep} 55%, ${board})`,
     "--board-green": board,
     "--board-deep": deep,
-    "--board-gold": bar,
-    "--board-gold-light": look.light ? barTop : look.hiInk,
-    "--board-on-gold": look.onHi,
+    "--board-gold": pale ? PALE : bar,
+    "--board-gold-light": pale ? PALE : look.light ? barTop : look.hiInk,
+    "--board-on-gold": pale ? accentDeep : look.onHi,
     "--app-page-gradient": `radial-gradient(120% 90% at 20% 0%, ${accentDeep} 0%, ${board} 50%, ${deep} 100%)`,
     "--app-accent-start": accent,
     "--app-accent-end": accentDeep,

@@ -160,7 +160,12 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+                "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. For an instant replay, the app keeps the last few seconds of the video on your phone and replaces them all the time. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+              )}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "In the Android app you can connect your Google account to go live on your YouTube channel without a stream key. This uses YouTube API Services. The app uses the access only to create the live stream you ask for, set its thumbnail, send your video to it, and end it; it does not read your other videos, subscribers or messages. Google gives the access directly to your phone, and we do not receive or store it on our servers. Your phone remembers which account you chose. You can take the access away at any time in your Google security settings: https://security.google.com/settings/security/permissions. The YouTube Terms of Service (https://www.youtube.com/t/terms) and the Google Privacy Policy (https://policies.google.com/privacy) apply.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

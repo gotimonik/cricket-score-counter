@@ -21,6 +21,7 @@ import { ballEffect, legalBallsIn } from "../utils/undoBall";
 import DroppedCatchModal from "../modals/DroppedCatchModal";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
+import { loadStreamBar, parseOverlayBar, saveStreamBar } from "../utils/overlayBars";
 import { decodeScoreStateWire, encodeScoreStateForWire } from "../utils/scoreStateWire";
 import { splitInnings } from "../utils/keptInnings";
 import { dummyKindOf, dummyMatch } from "../utils/dummyMatch";
@@ -209,6 +210,8 @@ const AppBarSection: React.FC<{
   onShowPlayerPreferences?: () => void;
   onSaveMatch?: () => void;
   isShareModalOpen: boolean;
+  /** Team names for the YouTube thumbnail. */
+  shareTeams: string[];
   shareUrl: string;
   setShareModalOpen: (v: boolean) => void;
   /** Story image of the current score for the share sheet. */
@@ -237,6 +240,7 @@ const AppBarSection: React.FC<{
   onShowPlayerPreferences,
   onSaveMatch,
   isShareModalOpen,
+  shareTeams,
   shareUrl,
   setShareModalOpen,
   makeShareImage,
@@ -283,6 +287,7 @@ const AppBarSection: React.FC<{
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       tvGameId={gameId || undefined}
+      teams={shareTeams}
       scoringHere
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
@@ -807,6 +812,7 @@ const CricketScorer: React.FC = () => {
   // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
   const [streamControlsOpen, setStreamControlsOpen] = useState(false);
   const [streamTheme, setStreamTheme] = useState(loadStreamTheme);
+  const [streamBar, setStreamBar] = useState(loadStreamBar);
   // Tell the live server which signed-in account is scoring: only that
   // account (on any device) can get this match's private overlay link.
   // Re-sent after reconnects, and when the user signs in or out.
@@ -2415,6 +2421,7 @@ const CricketScorer: React.FC = () => {
       const payload = {
         ...encodeScoreStateForWire(data),
         ...(streamTheme ? { overlayTheme: streamTheme } : {}),
+        ...(streamBar ? { overlayBar: streamBar } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
         ...(dummy ? { dummy: true } : {}),
         gameId,
@@ -2438,7 +2445,7 @@ const CricketScorer: React.FC = () => {
       }
       webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, full);
     },
-    [gameId, webSocketService, streamTheme, movedReason, dummy],
+    [gameId, webSocketService, streamTheme, streamBar, movedReason, dummy],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -2589,6 +2596,7 @@ const CricketScorer: React.FC = () => {
       tiedSuperOversRef.current = context ? [...context.completed] : [];
       setIsTieBreakerActive(Boolean(context));
       if (match.overlayTheme) setStreamTheme(match.overlayTheme);
+      if (match.overlayBar) setStreamBar(parseOverlayBar(match.overlayBar));
       applySnapshot(match);
 
       // A choice the other phone was still waiting for: ask it here.
@@ -3298,6 +3306,7 @@ const CricketScorer: React.FC = () => {
               : undefined
           }
           isShareModalOpen={isShareModalOpen}
+          shareTeams={teams}
           shareUrl={shareUrl}
           setShareModalOpen={setShareModalOpen}
           makeShareImage={() => {
@@ -4065,6 +4074,11 @@ const CricketScorer: React.FC = () => {
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
           theme={streamTheme}
+          bar={streamBar}
+          onBar={(bar) => {
+            setStreamBar(bar);
+            saveStreamBar(bar);
+          }}
           onTheme={(theme) => {
             setStreamTheme(theme);
             saveStreamTheme(theme);

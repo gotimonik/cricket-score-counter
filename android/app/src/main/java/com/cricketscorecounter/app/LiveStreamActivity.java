@@ -1,14 +1,18 @@
 package com.cricketscorecounter.mobile;
 
 import android.Manifest;
+import android.accounts.AccountManager;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,6 +20,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
@@ -35,9 +40,13 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -48,6 +57,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.google.android.gms.auth.GoogleAuthUtil;
+import com.google.android.gms.common.AccountPicker;
 import com.pedro.common.ConnectChecker;
 import com.pedro.encoder.input.gl.render.filters.object.SurfaceFilterRender;
 import com.pedro.encoder.input.sources.audio.MicrophoneSource;
@@ -58,6 +69,9 @@ import com.pedro.library.util.BitrateAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.Collections;
 import java.util.Locale;
 
 /**
@@ -106,6 +120,20 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     private TextView scoreStatus;
     private Button liveButton;
     private Button muteButton;
+    private Button shareButton;
+    private Button replayButton;
+
+    // Instant replay: the last seconds of the video, slowed down, as a full
+    // picture between the camera and the score.
+    private final ReplayBuffer replayBuffer = new ReplayBuffer();
+    private SurfaceFilterRender replayPicture;
+    private MediaPlayer replayPlayer;
+    /** From the tap until the camera is back. */
+    private boolean replaying;
+    /** Counts replays, so a late answer of an ended one is ignored. */
+    private int replayNo;
+    /** The last request from the scorer or the control panel that was seen. */
+    private String replayAsked = "";
 
     private State state = State.IDLE;
     private String endpoint = "";
@@ -117,6 +145,36 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     /** Was live when the app went to the background: carries on when it's back. */
     private boolean resumeLive;
     private boolean askedPermissions;
+
+    // Going live with a YouTube account (YouTubeLive).
+    /** Turned on by the website, once Google has approved the app for it. */
+    private boolean youtubeOffered;
+    /** "Team A vs Team B · Tournament", from the overlay page. */
+    private String matchTitle = "";
+    /** What was typed in the form, kept while Google's screens are open. */
+    private String liveTitle = "";
+    private boolean liveUnlisted;
+    private boolean liveForKids;
+    private boolean liveThumbnail = true;
+    /** Making the live stream on YouTube; the video starts after that. */
+    private boolean preparing;
+    private YouTubeLive.Broadcast broadcast;
+    private final ActivityResultLauncher<Intent> pickAccount = registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),
+        result -> {
+            String name = result.getData() == null ? null : result.getData().getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
+            if (result.getResultCode() != RESULT_OK || name == null) return;
+            YouTubeLive.setAccount(this, name);
+            askForTitle();
+        }
+    );
+    private final ActivityResultLauncher<IntentSenderRequest> allowAccess = registerForActivityResult(
+        new ActivityResultContracts.StartIntentSenderForResult(),
+        result -> {
+            if (result.getResultCode() == RESULT_OK) createBroadcast();
+            else youtubeFailed("YouTube access wasn't allowed, so the match isn't live.");
+        }
+    );
     private PowerManager.OnThermalStatusChangedListener thermalListener;
 
     // ---- Screen ------------------------------------------------------------
@@ -274,8 +332,9 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         side.setOrientation(LinearLayout.VERTICAL);
         side.setGravity(Gravity.CENTER_HORIZONTAL);
         liveButton = button("Go live", RED, v -> {
-            if (state == State.IDLE) askForKey();
-            else confirmStop(false);
+            if (state != State.IDLE) confirmStop(false);
+            else if (canUseYouTube()) askForTitle();
+            else askForKey();
         });
         side.addView(liveButton);
         muteButton = button("Mute", GREEN, v -> toggleMute());
@@ -283,6 +342,15 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         side.addView(button("Flip", GREEN, v -> {
             if (camera != null && camera.isRunning()) camera.switchCamera();
         }), below());
+        replayButton = button("Replay", GREEN, v -> {
+            if (replaying) endReplay();
+            else startReplay(true);
+        });
+        replayButton.setVisibility(View.GONE);
+        side.addView(replayButton, below());
+        shareButton = button("Share", GREEN, v -> shareLink());
+        shareButton.setVisibility(View.GONE);
+        side.addView(shareButton, below());
         root.addView(side, wrap(Gravity.END | Gravity.CENTER_VERTICAL));
 
         notice = label();
@@ -372,6 +440,11 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     private void render() {
         boolean idle = state == State.IDLE;
         liveButton.setText(idle ? "Go live" : "Stop");
+        liveButton.setEnabled(!preparing);
+        liveButton.setAlpha(preparing ? 0.5f : 1f);
+        replayButton.setVisibility(state == State.LIVE || replaying ? View.VISIBLE : View.GONE);
+        replayButton.setText(replaying ? "Camera" : "Replay");
+        shareButton.setVisibility(broadcast != null && !idle ? View.VISIBLE : View.GONE);
         String text;
         switch (state) {
             case CONNECTING:
@@ -385,7 +458,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
                 text = String.format(Locale.US, "● LIVE  %d:%02d:%02d   %.1f Mbps", s / 3600, s / 60 % 60, s % 60, kbps / 1000f);
                 break;
             default:
-                text = "Not live";
+                text = preparing ? "Setting up YouTube…" : "Not live";
         }
         status.setText(text);
         status.setBackground(pill(state == State.LIVE ? RED : GREEN));
@@ -411,12 +484,29 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         }
     };
 
+    /** The scorer or the control panel can ask for a replay too. */
+    private final Runnable checkReplay = new Runnable() {
+        @Override
+        public void run() {
+            web.evaluateJavascript("window.__cscReplayAsked||''", json -> {
+                String asked = json == null || json.length() < 3 ? "" : json;
+                if (asked.isEmpty() || asked.equals(replayAsked)) return;
+                replayAsked = asked;
+                // The page shows its REPLAY ribbon already.
+                if (state == State.LIVE && !replaying) startReplay(false);
+            });
+            main.postDelayed(this, 700);
+        }
+    };
+
     private void showScoreStatus(String json) {
         String text = "Score: connecting…";
         boolean good = false;
         try {
             if (!overlayFailed && json != null && !"null".equals(json)) {
                 JSONObject info = new JSONObject(json);
+                youtubeOffered = info.optBoolean("youtube", false);
+                matchTitle = info.optString("title", matchTitle);
                 String line = info.optString("score") + " (" + info.optString("overs") + ")";
                 if (!info.optBoolean("valid", true)) {
                     text = "Link expired: scan the QR code again";
@@ -450,6 +540,192 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     private void setState(State next) {
         state = next;
         render();
+    }
+
+    // ---- YouTube account ---------------------------------------------------
+
+    /** Debug builds always offer it, so it can be tried before it's turned on. */
+    private boolean canUseYouTube() {
+        return youtubeOffered || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    private void askForTitle() {
+        String account = YouTubeLive.account(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        EditText title = new EditText(this);
+        title.setHint("Title on YouTube");
+        title.setSingleLine(true);
+        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        title.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        title.setText(liveTitle.isEmpty() ? matchTitle : liveTitle);
+        box.addView(title);
+        CheckBox unlisted = new CheckBox(this);
+        unlisted.setText("Unlisted: only people with the link can find it");
+        unlisted.setChecked(liveUnlisted);
+        box.addView(unlisted);
+        CheckBox forKids = new CheckBox(this);
+        forKids.setText("This video is made for kids");
+        forKids.setChecked(liveForKids);
+        box.addView(forKids);
+        CheckBox thumbnail = new CheckBox(this);
+        thumbnail.setText("Make a thumbnail with the team names");
+        thumbnail.setChecked(liveThumbnail);
+        box.addView(thumbnail);
+        Button change = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        change.setAllCaps(false);
+        change.setText(account.isEmpty() ? "Choose your YouTube account" : account + " · Change");
+        box.addView(change);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+
+        Runnable keep = () -> {
+            liveTitle = title.getText().toString().trim();
+            liveUnlisted = unlisted.isChecked();
+            liveForKids = forKids.isChecked();
+            liveThumbnail = thumbnail.isChecked();
+        };
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Go live on YouTube")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Use a stream key", (d, which) -> askForKey())
+            .setPositiveButton("Go live", (d, which) -> {
+                keep.run();
+                if (YouTubeLive.account(this).isEmpty()) chooseAccount();
+                else connectYouTube();
+            })
+            .create();
+        change.setOnClickListener(v -> {
+            keep.run();
+            dialog.dismiss();
+            chooseAccount();
+        });
+        dialog.show();
+    }
+
+    private void chooseAccount() {
+        try {
+            pickAccount.launch(AccountPicker.newChooseAccountIntent(
+                new AccountPicker.AccountChooserOptions.Builder()
+                    .setAllowableAccountsTypes(Collections.singletonList(GoogleAuthUtil.GOOGLE_ACCOUNT_TYPE))
+                    .setAlwaysShowAccountPicker(true)
+                    .build()
+            ));
+        } catch (RuntimeException e) {
+            showNotice("This phone has no Google Play services. Use a stream key.");
+        }
+    }
+
+    private void connectYouTube() {
+        setPreparing(true);
+        YouTubeLive.authorize(this, YouTubeLive.account(this))
+            .addOnSuccessListener(this, result -> {
+                if (!result.hasResolution() || result.getPendingIntent() == null) {
+                    createBroadcast();
+                    return;
+                }
+                // The first time: Google asks if this app may go live on the channel.
+                allowAccess.launch(new IntentSenderRequest.Builder(result.getPendingIntent().getIntentSender()).build());
+            })
+            .addOnFailureListener(this, e -> youtubeFailed("Couldn't sign in to YouTube. Check the internet, or use a stream key."));
+    }
+
+    private void createBroadcast() {
+        setPreparing(true);
+        // Drawn by the overlay page while YouTube is being set up.
+        if (liveThumbnail) web.evaluateJavascript("window.__cscMakeThumbnail&&window.__cscMakeThumbnail()", null);
+        Context app = getApplicationContext();
+        String account = YouTubeLive.account(this);
+        String title = liveTitle;
+        boolean unlisted = liveUnlisted;
+        boolean forKids = liveForKids;
+        YouTubeLive.WORK.execute(() -> {
+            try {
+                YouTubeLive.Broadcast made = YouTubeLive.create(app, account, title, unlisted, forKids);
+                main.post(() -> youtubeReady(made));
+            } catch (IOException e) {
+                main.post(() -> youtubeFailed(YouTubeLive.explain(e)));
+            }
+        });
+    }
+
+    private void youtubeReady(YouTubeLive.Broadcast made) {
+        broadcast = made;
+        if (isDestroyed() || isFinishing()) {
+            // The screen was closed meanwhile: nothing will ever be sent.
+            endBroadcast();
+            return;
+        }
+        endpoint = YOUTUBE_SERVER + made.streamKey;
+        setPreparing(false);
+        if (stream != null && stream.isOnPreview()) goLive();
+        // Still coming back from Google's screen: starts with the camera.
+        else resumeLive = true;
+        if (liveThumbnail) main.postDelayed(() -> sendThumbnail(made, 5), 1000);
+    }
+
+    /** Nice to have: the match goes live without it. */
+    private void sendThumbnail(YouTubeLive.Broadcast made, int tries) {
+        if (isDestroyed() || broadcast != made) return;
+        web.evaluateJavascript("window.__cscThumbnail||''", json -> {
+            // "data:image/jpeg;base64,…" in quotes; base64 has nothing to unescape
+            // but the slashes some web views escape.
+            int comma = json == null ? -1 : json.indexOf(',');
+            if (comma < 0) {
+                if (tries > 1) main.postDelayed(() -> sendThumbnail(made, tries - 1), 2000);
+                return;
+            }
+            Context app = getApplicationContext();
+            String account = YouTubeLive.account(this);
+            String base64 = json.substring(comma + 1, json.length() - 1).replace("\\/", "/");
+            YouTubeLive.WORK.execute(() -> {
+                try {
+                    YouTubeLive.setThumbnail(app, account, made.id, Base64.decode(base64, Base64.DEFAULT));
+                } catch (YouTubeLive.Refused e) {
+                    if (e.status != 403) return;
+                    main.post(() -> {
+                        if (isDestroyed()) return;
+                        showNotice("YouTube didn't take the thumbnail. Verify your phone number at youtube.com/verify to use your own.");
+                        main.postDelayed(() -> showNotice(""), 8000);
+                    });
+                } catch (IOException | IllegalArgumentException e) {
+                    // YouTube picks a picture from the video.
+                }
+            });
+        });
+    }
+
+    private void youtubeFailed(String text) {
+        if (isDestroyed()) return;
+        setPreparing(false);
+        showNotice(text);
+    }
+
+    private void setPreparing(boolean on) {
+        preparing = on;
+        if (on) showNotice("");
+        render();
+    }
+
+    /** The match is over (or never got through): ends it on YouTube too. */
+    private void endBroadcast() {
+        if (broadcast == null) return;
+        broadcast = null;
+        Context app = getApplicationContext();
+        String account = YouTubeLive.account(this);
+        YouTubeLive.WORK.execute(() -> YouTubeLive.endOpen(app, account));
+        render();
+    }
+
+    private void shareLink() {
+        if (broadcast == null) return;
+        Intent send = new Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "Watch live: " + broadcast.link());
+        // Another screen on top stops the camera; the stream carries on after.
+        startActivity(Intent.createChooser(send, "Share the live stream"));
     }
 
     // ---- Stream key and leaving --------------------------------------------
@@ -487,6 +763,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
                 if (remember.isChecked()) StreamKeyStore.save(this, key);
                 else StreamKeyStore.clear(this);
                 // A full address (another service) works too.
+                endBroadcast();
                 endpoint = key.startsWith("rtmp://") || key.startsWith("rtmps://") ? key : YOUTUBE_SERVER + key;
                 goLive();
             })
@@ -500,6 +777,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             .setNegativeButton("Keep streaming", null)
             .setPositiveButton("Stop", (dialog, which) -> {
                 endLive();
+                endBroadcast();
                 if (leave) finish();
             })
             .show();
@@ -549,6 +827,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
                 microphone = new MicrophoneSource();
                 stream = new GenericStream(this, this, camera, microphone);
                 stream.getStreamClient().setReTries(1000);
+                stream.setRecordController(replayBuffer);
             }
             // Rotation 0: the screen is locked to landscape.
             boolean ready =
@@ -576,6 +855,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     }
 
     private void stopCamera() {
+        endReplay();
         main.removeCallbacks(paintOverlay);
         overlay = null;
         if (stream == null) return;
@@ -598,14 +878,96 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             setState(State.CONNECTING);
         } catch (RuntimeException e) {
             endLive();
+            endBroadcast();
             showNotice("Couldn't start the stream. Go back and try again.");
         }
     }
 
     private void endLive() {
+        endReplay();
         resumeLive = false;
         if (stream != null && stream.isStreaming()) stream.stopStream();
         setState(State.IDLE);
+    }
+
+    // ---- Instant replay ----------------------------------------------------
+
+    private void startReplay(boolean ribbon) {
+        if (replaying || state != State.LIVE || stream == null) return;
+        if (!replayBuffer.isReady()) {
+            showNotice("The replay is ready a few seconds after going live.");
+            main.postDelayed(() -> showNotice(""), 3000);
+            return;
+        }
+        replaying = true;
+        int no = ++replayNo;
+        render();
+        web.evaluateJavascript("window.__cscReplay&&window.__cscReplay(true," + ribbon + ")", null);
+        File file = new File(getCacheDir(), "replay.mp4");
+        // A thread of its own: YouTube calls may be waiting for the network.
+        new Thread(() -> {
+            try {
+                replayBuffer.write(file);
+                main.post(() -> playReplay(no, file));
+            } catch (IOException e) {
+                main.post(() -> {
+                    if (no == replayNo) endReplay();
+                });
+            }
+        }, "replay").start();
+    }
+
+    private void playReplay(int no, File file) {
+        if (!replaying || no != replayNo || stream == null || !stream.isOnPreview()) return;
+        replayBuffer.setPaused(true);
+        // Its surface is made on the drawing thread; then the player can start.
+        SurfaceFilterRender picture = new SurfaceFilterRender(texture -> {
+            if (!replaying || no != replayNo || replayPicture == null || replayPicture.getSurface() == null) return;
+            MediaPlayer player = new MediaPlayer();
+            replayPlayer = player;
+            try {
+                player.setDataSource(file.getAbsolutePath());
+                player.setSurface(replayPicture.getSurface());
+                // Seen once there is a picture, so there is no black flash.
+                player.setOnInfoListener((p, what, extra) -> {
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && replayPicture != null) replayPicture.setAlpha(1f);
+                    return false;
+                });
+                player.setOnPreparedListener(MediaPlayer::start);
+                player.setOnCompletionListener(p -> endReplay());
+                player.setOnErrorListener((p, what, extra) -> {
+                    endReplay();
+                    return true;
+                });
+                player.prepareAsync();
+            } catch (IOException | RuntimeException e) {
+                endReplay();
+            }
+        });
+        replayPicture = picture;
+        // Before the score, so the score stays on top.
+        stream.getGlInterface().addFilter(0, picture);
+        picture.setAlpha(0f);
+        picture.setScale(100f, 100f);
+        picture.setPosition(0f, 0f);
+        // Whatever goes wrong, the camera comes back.
+        main.postDelayed(() -> {
+            if (no == replayNo) endReplay();
+        }, 25_000);
+    }
+
+    private void endReplay() {
+        if (!replaying) return;
+        replaying = false;
+        replayNo++;
+        // The player first: it draws on the picture's surface.
+        if (replayPlayer != null) replayPlayer.release();
+        replayPlayer = null;
+        if (replayPicture != null && stream != null) stream.getGlInterface().removeFilter(replayPicture);
+        replayPicture = null;
+        replayBuffer.setPaused(false);
+        if (web != null) web.evaluateJavascript("window.__cscReplay&&window.__cscReplay(false)", null);
+        render();
     }
 
     // ---- Score overlay -----------------------------------------------------
@@ -667,6 +1029,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         web.onResume();
         main.post(clock);
         main.post(checkScore);
+        main.post(checkReplay);
         startCamera();
     }
 
@@ -676,6 +1039,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         started = false;
         main.removeCallbacks(clock);
         main.removeCallbacks(checkScore);
+        main.removeCallbacks(checkReplay);
         if (web == null) return;
         stopCamera();
         web.onPause();
@@ -741,6 +1105,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             return;
         }
         endLive();
+        endBroadcast();
         showNotice("Couldn't connect. Check the internet and the stream key.");
     }
 
@@ -758,6 +1123,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
     @Override
     public void onAuthError() {
         endLive();
+        endBroadcast();
         showNotice("The stream key was refused.");
     }
 

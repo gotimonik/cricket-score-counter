@@ -26,7 +26,10 @@ export type BatterLine = {
 
 export type Moment =
   | { kind: "four" | "six"; batter: string; batterLine: string; bowler: string; noBall?: boolean }
-  | { kind: "wicket"; batter: string; how: string; bowler: string }
+  | { kind: "wicket"; batter: string; how: string; bowler: string; runOut?: boolean }
+  | { kind: "noBall"; batter: string; bowler: string; detail: string }
+  /** Never found in the score: the scorer or the person filming asks for it. */
+  | { kind: "replay" }
   | { kind: "freeHit"; batter: string }
   | { kind: "milestone"; title: string; name: string; detail: string }
   | {
@@ -62,6 +65,8 @@ export const MOMENT_MS: Record<MomentKind, number> = {
   four: 2600,
   six: 2800,
   wicket: 2600,
+  noBall: 1900,
+  replay: 1800,
   freeHit: 2400,
   milestone: 4200,
   out: 7000,
@@ -161,6 +166,7 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
         batter: outName,
         how: isNoBall(e) ? `${how || "run out"} · off a no-ball` : how,
         bowler: e.bowler ?? "",
+        runOut: e.wicketType === "run-out",
       });
       if (line) {
         const fow = after.fallOfWickets[after.fallOfWickets.length - 1];
@@ -193,6 +199,16 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
         batterLine: line ? `${line.runs}${line.out ? "" : "*"} (${line.balls})` : "",
         bowler: e.bowler ?? "",
         noBall: isNoBall(e),
+      });
+    }
+    // Boundaries and wickets off one say so on their own ribbon.
+    if (isNoBall(e) && e.type !== "wicket" && !(e.type === "run" && (e.value === 4 || e.value === 6))) {
+      const runs = e.type === "run" ? Number(e.value) || 0 : 0;
+      moments.push({
+        kind: "noBall",
+        batter: striker,
+        bowler: e.bowler ?? "",
+        detail: runs ? `${runs} run${runs === 1 ? "" : "s"} off the bat` : "",
       });
     }
     // A no-ball: the next ball is a free hit.
@@ -353,7 +369,7 @@ export function detectMoments(prev: ScoreState | null, next: ScoreState): Moment
 }
 
 /** Order on screen: the flash, a free hit, milestones (hat-trick, five-for...), the dismissal, the new faces. */
-const ORDER: Record<MomentKind, number> = { wicket: 0, six: 0, four: 0, freeHit: 1, milestone: 2, out: 3, newBatter: 4, bowler: 5 };
+const ORDER: Record<MomentKind, number> = { replay: -1, wicket: 0, six: 0, four: 0, noBall: 0, freeHit: 1, milestone: 2, out: 3, newBatter: 4, bowler: 5 };
 export const sortMoments = (moments: Moment[]) => [...moments].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
 
 /** Keep the queue short: drop the least important ones when overs pile up. */

@@ -29,6 +29,8 @@ import { computeInnings, type InningsStats, type OversMap } from "../utils/match
 import Fit from "./streamOverlay/Fit";
 import { CARD_IN, cutLeft, cutRight, LOOK_KEYFRAMES } from "./streamOverlay/look";
 import { overlayLook, overlayLookVars, parseOverlayTheme } from "../utils/overlayThemes";
+import type { ThumbnailInfo } from "../utils/streamThumbnail";
+import { DEFAULT_OVERLAY_BAR, parseOverlayBar } from "../utils/overlayBars";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
@@ -65,6 +67,8 @@ import {
  *                          frame (set by the drag-to-place editor in the
  *                          share sheet); kept inside the frame edges
  *   ?theme=<id>|<hex>      colours (utils/overlayThemes.ts; default: the scorer's choice)
+ *   ?bar=strip|blocks|rounded|centre|rows|angled|wings|slim
+ *                          shape of the wide bar (utils/overlayBars.ts; default: the scorer's choice)
  *   ?scale=0.6..2          make the whole bar bigger or smaller (default 1)
  *   ?bg=green|blue|black|pitch|navy|white or a hex colour (?bg=1e3a5f)
  *                          solid background: for apps that can't do
@@ -149,8 +153,23 @@ const ballTone = (e: BallEvent) => {
 const formatOvers = (balls: number, ballsPerOver: number) =>
   `${Math.floor(balls / ballsPerOver)}.${balls % ballsPerOver}`;
 
-const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
-  const { gameId: rawGameId = "" } = useParams();
+/** What the app's camera screen calls and reads (LiveStreamActivity). */
+type CameraHooks = {
+  __cscReplay?: (on: boolean, ribbon?: boolean) => void;
+  __cscReplayAsked?: string;
+  __cscMakeThumbnail?: () => void;
+  __cscThumbnail?: string;
+};
+
+interface StreamOverlayProps {
+  tv?: boolean;
+  /** The match to show, when it isn't in the address (OverlayChannel). */
+  match?: { code: string; key: string };
+}
+
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
+  const params = useParams();
+  const rawGameId = match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
   const { search, state: routeState } = useLocation();
   const youtubeVideoId = tv ? new URLSearchParams(search).get("video") : null;
@@ -167,6 +186,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       preview: q.get("preview") === "1",
       top: q.get("pos") === "top",
       theme: parseOverlayTheme(q.get("theme")),
+      bar: parseOverlayBar(q.get("bar")),
       scale,
       bg: parseOverlayBg(q.get("bg")),
       players: q.get("players") !== "0",
@@ -179,7 +199,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       sponsors: q.get("sponsors") !== "0",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, theme: "", scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
+        ? { x: null, y: null, preview: false, top: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
         : {}),
     };
   }, [search, tv]);
@@ -240,6 +260,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   });
   // A theme fixed in the link wins; otherwise the one the scorer picked.
   const themeId = opts.theme || parseOverlayTheme(state?.overlayTheme);
+  const barShape = opts.bar || parseOverlayBar(state?.overlayBar) || DEFAULT_OVERLAY_BAR;
   const look = useMemo(() => overlayLook(themeId), [themeId]);
   useLayoutEffect(() => {
     const root = document.documentElement.style;
@@ -253,7 +274,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
 
   // Private link check. Shown optimistically while checking (and if the
   // check can't reach the server); a missing or wrong key hides the score.
-  const overlayKey = useMemo(() => new URLSearchParams(search).get("key") ?? "", [search]);
+  const overlayKey = useMemo(() => match?.key ?? new URLSearchParams(search).get("key") ?? "", [match?.key, search]);
   const [keyValid, setKeyValid] = useState<boolean | null>(tv ? true : overlayKey ? null : false);
   useEffect(() => {
     if (tv) {
@@ -322,6 +343,11 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const momentIdRef = useRef(0);
   const momentsOnRef = useRef(true);
   momentsOnRef.current = urlOpts.anim && !urlOpts.preview;
+  // Replay: the ribbon comes first, then a tag for as long as the phone that
+  // films is showing its last seconds again.
+  const [replayTag, setReplayTag] = useState(false);
+  const showReplayRibbon = () =>
+    setMomentQueue((q) => [{ id: ++momentIdRef.current, moment: { kind: "replay" } as Moment }, ...q.filter((x) => x.moment.kind !== "replay")]);
   const currentMoment = momentQueue[0];
   useEffect(() => {
     if (!currentMoment) return undefined;
@@ -449,6 +475,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           setDismissedAuto(autoKeyRef.current);
           return;
         }
+        if (p.kind === "replay") {
+          if (tv) return;
+          // The camera screen looks for this (LiveStreamActivity).
+          (window as unknown as { __cscReplayAsked?: string }).__cscReplayAsked = p.id || String(Date.now());
+          if (momentsOnRef.current) showReplayRibbon();
+          return;
+        }
         if (p.kind === "compare" && (p.players?.length ?? 0) < 2) return;
         setManualScene({
           id: p.id || String(Date.now()),
@@ -474,7 +507,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       socket.stopListening(SocketIOServerEvents.GAME_STATUS, onStatus);
       socket.stopListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
     };
-  }, [gameId, socket]);
+  }, [gameId, socket, tv]);
 
   // Tournament codes: also load the saved score / result from the public
   // API, so the bar has something to show while the scorer is offline.
@@ -503,8 +536,12 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         );
         const snap = match.snapshot as ScoreState | null;
         if (snap && Array.isArray(snap.teams) && !liveReceivedRef.current)
-          // The saved score has no theme: keep the one the scorer picked.
-          setState((prev) => ({ ...snap, overlayTheme: snap.overlayTheme ?? prev?.overlayTheme }));
+          // The saved score has no theme or bar shape: keep the ones the scorer picked.
+          setState((prev) => ({
+            ...snap,
+            overlayTheme: snap.overlayTheme ?? prev?.overlayTheme,
+            overlayBar: snap.overlayBar ?? prev?.overlayBar,
+          }));
       } catch {
         // offline: live socket / cached score still apply
       }
@@ -522,6 +559,41 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     };
   }, [gameId]);
 
+  // Called by the camera screen: a replay starts (with the ribbon when it was
+  // started on that phone) or ends; and a thumbnail for the YouTube live stream.
+  const thumbnailRef = useRef<() => ThumbnailInfo>(() => ({ team1: "", team2: "" }));
+  thumbnailRef.current = () => ({
+    team1: state?.teams?.[0] ?? "",
+    team2: state?.teams?.[1] ?? "",
+    logo1: logos[(state?.teams?.[0] ?? "").trim().toLowerCase()],
+    logo2: logos[(state?.teams?.[1] ?? "").trim().toLowerCase()],
+    title: tournamentName,
+    theme: themeId,
+  });
+  useEffect(() => {
+    if (tv) return undefined;
+    const w = window as unknown as CameraHooks;
+    w.__cscReplay = (on, ribbon) => {
+      setReplayTag(on);
+      if (on && ribbon) showReplayRibbon();
+    };
+    w.__cscMakeThumbnail = () => {
+      w.__cscThumbnail = "";
+      import("../utils/streamThumbnail")
+        .then((m) => m.drawThumbnail(thumbnailRef.current()))
+        .then((canvas) => {
+          w.__cscThumbnail = canvas.toDataURL("image/jpeg", 0.88);
+        })
+        .catch(() => undefined);
+    };
+    return () => {
+      delete w.__cscReplay;
+      delete w.__cscMakeThumbnail;
+      delete w.__cscThumbnail;
+      delete w.__cscReplayAsked;
+    };
+  }, [tv]);
+
   // The app's "Go live" camera screen reads this to tell the person filming
   // whether the score is coming through (LiveStreamActivity).
   useEffect(() => {
@@ -532,11 +604,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       status: status ?? "connecting",
       score: state ? `${state.score ?? 0}/${state.wickets ?? 0}` : "",
       overs: state ? `${state.currentOver ?? 0}.${state.currentBallOfOver ?? 0}` : "",
+      // Going live with a YouTube account (YouTubeLive.java): the title it
+      // suggests, and whether it's offered. Stays off until Google has
+      // approved the app for it, and needs no new app version to turn on.
+      title: state?.teams?.[0] && state.teams[1] ? [`${state.teams[0]} vs ${state.teams[1]}`, tournamentName].filter(Boolean).join(" · ") : "",
+      youtube: process.env.REACT_APP_YOUTUBE_SIGN_IN === "true",
     };
     return () => {
       delete w.__cscOverlay;
     };
-  }, [tv, keyValid, status, state]);
+  }, [tv, keyValid, status, state, tournamentName]);
 
   const previewTeams = (state?.teams ?? []).slice(0, 2).join("|");
   const wantPreviews = (manualScene?.kind === "player" || manualScene?.kind === "compare") && previews === null;
@@ -651,7 +728,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const placed = opts.x !== null || opts.y !== null;
   // On a stream, unless the streamer moved or resized it, the bar is a strip
   // across the bottom (or top) edge of the picture, like a sports channel's.
-  const flush = !tv && !stacked && !placed && opts.scale === 1;
+  const unmoved = !tv && !stacked && !placed && opts.scale === 1;
+  // The other shapes float a little above the edge, almost as wide.
+  const flush = unmoved && barShape === "strip";
   // Everything inside is laid out in fixed design pixels and then scaled as
   // one piece, so the bar never changes size between balls and looks the
   // same at 720p, 1080p, 4K or on a phone-sized source.
@@ -671,6 +750,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       Math.min(Math.max(base * opts.scale, TV_BAR_MIN_W / designW), fit, tvRoom / Math.max(barH, 1))
     : flush
     ? viewport.w / WIDE_W
+    : unmoved
+    ? fit
     : Math.min(stacked ? base * opts.scale : ((viewport.w * 0.8) / WIDE_W) * opts.scale, fit);
 
   const dark = !look.light;
@@ -887,6 +968,30 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       >
         {children}
       </div>
+      {replayTag && (
+        <div
+          data-testid="replay-tag"
+          style={{
+            position: "fixed",
+            top: "4%",
+            left: "3%",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.4em",
+            padding: "0.3em 0.9em",
+            fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+            fontSize: Math.max(viewport.w * 0.022, 14),
+            fontWeight: 900,
+            letterSpacing: "0.08em",
+            background: goldBar,
+            color: onHi,
+            boxShadow: "0 6px 18px rgba(0,0,0,0.35)",
+            animation: CARD_IN,
+          }}
+        >
+          REPLAY
+        </div>
+      )}
     </div>
   );
 
@@ -1076,7 +1181,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
       />
     ) : null;
   };
-  const teamBlock = (width: number | string, height: number) => (
+  const teamBlock = (width: number | string, height: number, shape?: React.CSSProperties) => (
     <div
       style={{
         width,
@@ -1091,6 +1196,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         gap: 10,
         // Slanted right edge, like a TV graphic.
         clipPath: cutRight(20),
+        ...shape,
       }}
     >
       {teamLogo(battingTeam, 50)}
@@ -1234,10 +1340,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     </div>
   );
 
-  const ballsBlock = (width: number | string) => {
+  const ballsBlock = (width: number | string, oneLine = false, noLabel = false) => {
     const count = visibleSlots.length + (hiddenBalls ? 1 : 0);
     // 6 circles at full size; 7–8 shrink so the column never grows.
-    const size = count <= 6 ? 36 : count === 7 ? 32 : 28;
+    const size = oneLine ? 28 : count <= 6 ? 36 : count === 7 ? 32 : 28;
     const chip = (
       key: string | number,
       content: React.ReactNode,
@@ -1269,12 +1375,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           padding: "0 16px",
           boxSizing: "border-box",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: 6,
+          ...(oneLine ? { alignItems: "center", gap: 12 } : { flexDirection: "column", justifyContent: "center", gap: 6 }),
         }}
       >
-        <span style={smallCaps}>{overLabel}</span>
+        {!noLabel && <span style={{ ...smallCaps, whiteSpace: "nowrap" }}>{overLabel}</span>}
         <div
           style={{
             display: "flex",
@@ -1692,28 +1796,341 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   }
 
   const ROW = 76;
+  /** Tournament name on a small tab above the bar. */
+  const nameTab = (shape: React.CSSProperties = {}) => (
+    <Fit
+      style={{
+        maxWidth: "40%",
+        boxSizing: "border-box",
+        height: TAB_H,
+        lineHeight: `${TAB_H}px`,
+        padding: "0 20px 0 30px",
+        fontSize: 14,
+        fontWeight: 900,
+        letterSpacing: "0.05em",
+        background: panel,
+        color: goldInk,
+        ...shape,
+      }}
+    >
+      {tournamentName || "cricket-score-counter.com"}
+    </Fit>
+  );
+  /** The other shapes have the sponsors' row (beside a video) on a panel of its own. */
+  const sponsorPanel = sponsorRow && <div style={{ ...card, marginTop: 8 }}>{sponsorRow}</div>;
+
+  if (barShape === "blocks") {
+    const block: React.CSSProperties = { ...card, width: "auto", flex: "none", height: ROW, borderRadius: 12, display: "flex", alignItems: "stretch" };
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "flex-end", paddingBottom: 6, height: TAB_H, boxSizing: "content-box" }}>
+          {nameTab({ borderRadius: 8, padding: "0 16px" })}
+        </div>
+        <div data-testid="bar-blocks" style={{ display: "flex", gap: 10 }}>
+          <div style={block}>
+            {teamBlock(240, ROW, { clipPath: "none", padding: "0 18px" })}
+            {scoreBlock(300, ROW)}
+          </div>
+          {opts.players && <div style={block}>{battersBlock(320)}</div>}
+          <div style={{ ...block, flex: 1, minWidth: 0 }}>{infoBlock}</div>
+          {(opts.players || opts.balls) && (
+            <div style={block}>
+              {opts.players && bowlerBlock(205)}
+              {opts.players && opts.balls && divider}
+              {opts.balls && ballsBlock(280)}
+            </div>
+          )}
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "rounded") {
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          {nameTab({ borderRadius: "12px 12px 0 0", padding: "0 24px" })}
+        </div>
+        <div data-testid="bar-rounded" style={{ ...card, borderRadius: ROW / 2, boxShadow: `inset 0 0 0 2px ${gold}, 0 10px 32px rgba(0,0,0,0.4)` }}>
+          <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
+            {teamBlock(262, ROW, { clipPath: "none", borderRadius: ROW / 2, padding: logos[battingTeam.trim().toLowerCase()] ? "0 26px 0 13px" : "0 26px 0 30px" })}
+            {scoreBlock(312, ROW)}
+            {opts.players && (
+              <>
+                {divider}
+                {battersBlock(320)}
+              </>
+            )}
+            {divider}
+            {infoBlock}
+            {opts.players && (
+              <>
+                {divider}
+                {bowlerBlock(205)}
+              </>
+            )}
+            {opts.balls && (
+              <>
+                {divider}
+                {ballsBlock(278)}
+              </>
+            )}
+            {/* Clear of the round end. */}
+            <div style={{ width: 16, flex: "none" }} />
+          </div>
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "centre") {
+    const side: React.CSSProperties = { ...card, width: "auto", flex: 1, minWidth: 0, height: ROW, display: "flex", alignItems: "stretch" };
+    const hasRight = opts.players || opts.balls;
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "flex-end", paddingRight: 24 }}>{nameTab({ borderRadius: "8px 8px 0 0", padding: "0 16px" })}</div>
+        <div data-testid="bar-centre" style={{ display: "flex", alignItems: "flex-end" }}>
+          <div style={{ ...side, borderRadius: "12px 0 0 12px" }}>
+            {opts.players && (
+              <>
+                {battersBlock(330)}
+                {divider}
+              </>
+            )}
+            {infoBlock}
+          </div>
+          {/* Team and score, taller than the sides. */}
+          <div
+            style={{
+              width: 400,
+              flex: "none",
+              height: ROW + TAB_H,
+              marginTop: -TAB_H,
+              boxSizing: "border-box",
+              padding: "8px 18px",
+              borderRadius: hasRight ? "14px 14px 0 0" : "14px 14px 12px 0",
+              background: goldBar,
+              color: onHi,
+              boxShadow: "0 10px 32px rgba(0,0,0,0.4)",
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
+            {teamLogo(battingTeam, 62)}
+            <div style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+              <Fit as="div" style={{ fontSize: 21, fontWeight: 900, letterSpacing: "0.03em", lineHeight: 1.15 }}>
+                {(battingTeam || "").toUpperCase()}
+              </Fit>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "center", gap: 12 }}>
+                <span style={{ fontSize: 46, fontWeight: 900, lineHeight: 1, flex: "none" }}>{`${score}/${wickets}`}</span>
+                <Fit style={{ fontSize: 17, fontWeight: 900, textTransform: "uppercase" }}>{oversText}</Fit>
+              </div>
+              <Fit as="div" style={{ fontSize: 13, fontWeight: 800, opacity: 0.8, letterSpacing: "0.04em" }}>
+                v {(bowlingTeam || "").toUpperCase()}
+              </Fit>
+            </div>
+          </div>
+          {hasRight && (
+            <div style={{ ...side, borderRadius: "0 12px 12px 0" }}>
+              {opts.players && bowlerBlock(opts.balls ? 290 : "100%")}
+              {opts.players && opts.balls && divider}
+              {opts.balls && ballsBlock(opts.players ? 300 : "100%")}
+            </div>
+          )}
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "rows") {
+    const ROW_1 = 62;
+    const ROW_2 = 44;
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>{nameTab({ clipPath: cutLeft(16) })}</div>
+        <div data-testid="bar-rows" style={card}>
+          <div style={{ display: "flex", alignItems: "stretch", height: ROW_1 }}>
+            {teamBlock(330, ROW_1)}
+            {scoreBlock(330, ROW_1)}
+            {opts.players
+              ? batters.map((b, i) => (
+                  <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center" }}>
+                    {divider}
+                    <span style={{ width: 5, height: 28, flex: "none", marginLeft: 16, borderRadius: 3, background: b.onStrike ? gold : "transparent" }} />
+                    <Fit style={{ flex: 1, margin: "0 12px", fontSize: 24, fontWeight: b.onStrike ? 900 : 700, color: b.onStrike ? ink : sub, textTransform: "uppercase" }}>
+                      {barName(b.name)}
+                      {b.onStrike ? " *" : ""}
+                    </Fit>
+                    {b.runs !== null && (
+                      <span style={{ flex: "none", marginRight: 18 }}>
+                        <span style={{ fontSize: 28, fontWeight: 900, color: ink }}>{b.runs}</span>{" "}
+                        <span style={{ fontSize: 17, fontWeight: 700, color: sub }}>({b.balls})</span>
+                      </span>
+                    )}
+                  </div>
+                ))
+              : infoBlock}
+          </div>
+          {(opts.players || opts.balls) && (
+            <div style={{ display: "flex", alignItems: "center", height: ROW_2, background: band, borderTop: `1px solid ${line}` }}>
+              {opts.players && (
+                <div style={{ width: 430, flex: "none", boxSizing: "border-box", padding: "0 20px", display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={smallCaps}>Bowling</span>
+                  <Fit style={{ fontSize: 19, fontWeight: 900, textTransform: "uppercase" }}>{barName(bowlerName)}</Fit>
+                  <span style={{ flex: "none", fontSize: 18, fontWeight: 800, color: goldInk }}>{bowlerFigures}</span>
+                </div>
+              )}
+              {opts.balls && ballsBlock(400, true)}
+              {opts.players && (
+                <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 16, padding: "0 20px" }}>
+                  <Fit style={{ flex: "0 1 auto", fontSize: 19, fontWeight: 900, color: ink }}>{[mainLine, chaseRates].filter(Boolean).join(" · ")}</Fit>
+                  {underMainLine && (
+                    <Fit
+                      key={underMainLine}
+                      data-testid="overlay-extra-stat"
+                      style={{ flex: "none", maxWidth: "45%", color: onHi, background: goldBar, padding: "3px 12px", borderRadius: 99, fontSize: 15, fontWeight: 900, animation: CARD_IN }}
+                    >
+                      {underMainLine}
+                    </Fit>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {sponsorRow}
+        </div>
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "angled") {
+    const CUT = 20;
+    // Parts lean into each other with a thin gap of video between them.
+    const part = (key: string, background: string, content: React.ReactNode, grow = false, first = false) => (
+      <div
+        key={key}
+        style={{
+          ...(grow ? { flex: 1, minWidth: 0 } : { flex: "none" }),
+          marginLeft: first ? 0 : 6 - CUT,
+          height: ROW,
+          boxSizing: "border-box",
+          padding: `0 ${CUT - 6}px`,
+          display: "flex",
+          alignItems: "stretch",
+          background,
+          clipPath: `polygon(${CUT}px 0, 100% 0, calc(100% - ${CUT}px) 100%, 0 100%)`,
+        }}
+      >
+        {content}
+      </div>
+    );
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>{nameTab({ clipPath: `polygon(${CUT / 3}px 0, 100% 0, calc(100% - ${CUT / 3}px) 100%, 0 100%)`, padding: "0 20px", marginRight: 6 })}</div>
+        <div data-testid="bar-angled" style={{ display: "flex", paddingTop: 4 }}>
+          {part("team", goldBar, teamBlock(240, ROW, { background: "none", clipPath: "none", padding: "0 12px" }), false, true)}
+          {part("score", panel, scoreBlock(284, ROW))}
+          {opts.players && part("batters", panel, battersBlock(300))}
+          {part("info", panel, <div style={{ flex: 1, minWidth: 0, margin: "0 -8px", display: "flex" }}>{infoBlock}</div>, true)}
+          {opts.players && part("bowler", panel, bowlerBlock(184))}
+          {opts.balls && part("balls", panel, ballsBlock(270))}
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "wings") {
+    // The other side's score, once it has batted (a Test's totals are in the middle).
+    const first = targetScore && !test ? inningsFor(shownState, bowlingTeam, battingTeam) : null;
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "center" }}>{nameTab({ borderRadius: "8px 8px 0 0", padding: "0 24px" })}</div>
+        <div data-testid="bar-wings" style={{ ...card, borderRadius: 14 }}>
+          <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
+            <div style={{ width: 372, flex: "none", boxSizing: "border-box", padding: "0 18px", display: "flex", alignItems: "center", gap: 12, background: goldBar, color: onHi }}>
+              {teamLogo(battingTeam, 48)}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Fit as="div" lines={2} style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.1 }}>{(battingTeam || "").toUpperCase()}</Fit>
+                <Fit as="div" style={{ fontSize: 15, fontWeight: 900, opacity: 0.85, textTransform: "uppercase" }}>{oversText}</Fit>
+              </div>
+              <span style={{ flex: "none", fontSize: 46, fontWeight: 900, lineHeight: 1 }}>{`${score}/${wickets}`}</span>
+            </div>
+            {opts.players && battersBlock(300)}
+            {opts.players && divider}
+            {infoBlock}
+            {opts.players && divider}
+            {opts.players && bowlerBlock(190)}
+            {opts.balls && divider}
+            {opts.balls && ballsBlock(280)}
+            <div style={{ width: 210, flex: "none", boxSizing: "border-box", padding: "0 14px", display: "flex", alignItems: "center", gap: 10, background: accent, color: "#fff" }}>
+              {teamLogo(bowlingTeam, 40)}
+              <div style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+                <Fit as="div" lines={2} style={{ fontSize: 17, fontWeight: 900, lineHeight: 1.1 }}>{(bowlingTeam || "").toUpperCase()}</Fit>
+                <Fit as="div" style={{ fontSize: first ? 21 : 13, fontWeight: 900, opacity: first ? 1 : 0.85 }}>
+                  {first ? `${first.runs}/${first.wickets}` : test ? "" : "Yet to bat"}
+                </Fit>
+              </div>
+            </div>
+          </div>
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
+  if (barShape === "slim") {
+    const SLIM = 48;
+    return frame(withMoment(
+      <>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>{nameTab({ clipPath: cutLeft(16) })}</div>
+        <div data-testid="bar-slim" style={{ ...card, borderRadius: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", height: SLIM }}>
+            <div style={{ width: 350, height: SLIM, flex: "none", boxSizing: "border-box", padding: "0 26px 0 16px", display: "flex", alignItems: "center", gap: 10, background: goldBar, color: onHi, clipPath: cutRight(14) }}>
+              {teamLogo(battingTeam, 34)}
+              <Fit style={{ flex: 1, fontSize: 20, fontWeight: 900 }}>{(battingTeam || "").toUpperCase()}</Fit>
+              <span style={{ flex: "none", fontSize: 32, fontWeight: 900, lineHeight: 1 }}>{`${score}/${wickets}`}</span>
+            </div>
+            <Fit style={{ width: 104, flex: "none", textAlign: "center", fontSize: 17, fontWeight: 900, color: goldInk, textTransform: "uppercase" }}>{oversText}</Fit>
+            {opts.players &&
+              batters.map((b, i) => (
+                <div key={i} style={{ width: 212, flex: "none", boxSizing: "border-box", padding: "0 10px", display: "flex", alignItems: "center", gap: 8, borderLeft: `1px solid ${line}` }}>
+                  <Fit style={{ flex: 1, fontSize: 18, fontWeight: b.onStrike ? 900 : 700, color: b.onStrike ? ink : sub, textTransform: "uppercase" }}>
+                    {barName(b.name)}
+                    {b.onStrike ? " *" : ""}
+                  </Fit>
+                  {b.runs !== null && (
+                    <span style={{ flex: "none" }}>
+                      <span style={{ fontSize: 20, fontWeight: 900, color: ink }}>{b.runs}</span>{" "}
+                      <span style={{ fontSize: 14, fontWeight: 700, color: sub }}>({b.balls})</span>
+                    </span>
+                  )}
+                </div>
+              ))}
+            <Fit style={{ flex: 1, padding: "0 10px", textAlign: "center", fontSize: 18, fontWeight: 900, color: ink, borderLeft: `1px solid ${line}` }}>
+              {reconnecting ? "Scorer reconnecting" : mainLine}
+            </Fit>
+            {opts.players && (
+              <div style={{ width: 224, flex: "none", boxSizing: "border-box", padding: "0 10px", display: "flex", alignItems: "center", gap: 8, borderLeft: `1px solid ${line}` }}>
+                <Fit style={{ flex: 1, fontSize: 18, fontWeight: 900, textTransform: "uppercase" }}>{barName(bowlerName)}</Fit>
+                <span style={{ flex: "none", fontSize: 16, fontWeight: 800, color: goldInk }}>{bowlerFigures}</span>
+              </div>
+            )}
+            {opts.balls && <div style={{ width: 284, flex: "none", borderLeft: `1px solid ${line}` }}>{ballsBlock("100%", true, true)}</div>}
+          </div>
+        </div>
+        {sponsorPanel}
+      </>,
+    ), cardNode);
+  }
+
   return frame(withMoment(
     <>
-      {/* Tournament name on a small tab above the strip. */}
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Fit
-          style={{
-            maxWidth: "40%",
-            boxSizing: "border-box",
-            height: 25,
-            lineHeight: "25px",
-            padding: "0 20px 0 30px",
-            fontSize: 14,
-            fontWeight: 900,
-            letterSpacing: "0.05em",
-            background: panel,
-            color: goldInk,
-            clipPath: cutLeft(16),
-          }}
-        >
-          {tournamentName || "cricket-score-counter.com"}
-        </Fit>
-      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>{nameTab({ clipPath: cutLeft(16) })}</div>
     <div style={{ ...card, borderRadius: flush ? 0 : 6 }}>
       <div style={{ display: "flex", alignItems: "stretch", height: ROW }}>
         {teamBlock(240, ROW)}
@@ -1803,6 +2220,8 @@ const barName = (name: string): string => {
 
 // Design widths in px, before scaling (see `scale` above).
 const WIDE_W = 1600;
+/** The tournament name's tab above the wide bar. */
+const TAB_H = 25;
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
 /** The buttons' distance from an edge without an island. */

@@ -885,3 +885,54 @@ describe("the bar keeps its size on a phone's live stream", () => {
     expect(screen.getByText("Scorer reconnecting")).toBeInTheDocument();
   });
 });
+
+test.each(["blocks", "rounded", "centre", "rows", "angled", "wings", "slim"])("score bar design %s shows the whole score", (bar) => {
+  // Upright frames always use the stacked bar.
+  mockSearch = "?key=test-key&layout=wide";
+  render(<StreamOverlay />);
+  push({ ...live, overlayBar: bar });
+  const box = within(screen.getByTestId(`bar-${bar}`));
+  expect(box.getByText("128/3")).toBeInTheDocument();
+  expect(box.getByText(/TIGERS/)).toBeInTheDocument();
+  expect(box.getByText(/Rohit \*/)).toBeInTheDocument();
+  expect(box.getByText("Gill")).toBeInTheDocument();
+  expect(box.getByText("Starc")).toBeInTheDocument();
+  expect(box.getByText("W")).toBeInTheDocument();
+  expect(box.getByText(/CRR 8\.35/)).toBeInTheDocument();
+});
+
+test("a design fixed in the link wins over the scorer's, and unknown ones are ignored", () => {
+  mockSearch = "?key=test-key&layout=wide&bar=rows";
+  const { unmount } = render(<StreamOverlay />);
+  push({ ...live, overlayBar: "blocks" });
+  expect(screen.getByTestId("bar-rows")).toBeInTheDocument();
+  unmount();
+  mockSearch = "?key=test-key&layout=wide&bar=wavy";
+  render(<StreamOverlay />);
+  push(live);
+  expect(screen.queryByTestId(/^bar-/)).not.toBeInTheDocument();
+  expect(screen.getByText("128/3")).toBeInTheDocument();
+});
+
+test("Both teams: the side that batted first keeps its score on the bar", () => {
+  mockSearch = "?key=test-key&layout=wide&bar=wings";
+  render(<StreamOverlay />);
+  push(live);
+  expect(screen.getByText("Yet to bat")).toBeInTheDocument();
+  push({ ...live, targetScore: 129, score: 0, wickets: 0, currentOver: 0, currentBallOfOver: 0 });
+  expect(screen.queryByText("Yet to bat")).not.toBeInTheDocument();
+});
+
+test("a replay: the ribbon for everyone, the tag while the camera screen plays it", () => {
+  render(<StreamOverlay />);
+  push(live);
+  const w = window as unknown as { __cscReplay?: (on: boolean, ribbon?: boolean) => void; __cscReplayAsked?: string };
+  act(() => mockListeners.OVERLAY_SCENE?.(JSON.stringify({ gameId: "ABC123", id: "r1", kind: "replay", remainingMs: 20000 })));
+  expect(w.__cscReplayAsked).toBe("r1");
+  expect(screen.getByText("Watch it again")).toBeInTheDocument();
+  expect(screen.queryByTestId("replay-tag")).not.toBeInTheDocument();
+  act(() => w.__cscReplay?.(true));
+  expect(screen.getByTestId("replay-tag")).toBeInTheDocument();
+  act(() => w.__cscReplay?.(false));
+  expect(screen.queryByTestId("replay-tag")).not.toBeInTheDocument();
+});

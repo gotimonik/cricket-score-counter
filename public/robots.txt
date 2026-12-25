@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /overlay/
 Disallow: /camera/
+Disallow: /panel/
 
 Sitemap: https://www.cricket-score-counter.com/sitemap.xml

@@ -30,6 +30,7 @@ import {
   LiveTvRounded,
   MonetizationOnRounded,
   PersonRounded,
+  ReplayRounded,
   RocketLaunchRounded,
   ScoreboardRounded,
   ShowChartRounded,
@@ -44,6 +45,9 @@ import {
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import StreamThemePicker from "./share/StreamThemePicker";
+import StreamBarPicker from "./share/StreamBarPicker";
+import StreamDesignPicker from "./share/StreamDesignPicker";
+import type { OverlayBar } from "../utils/overlayBars";
 import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
 
 /**
@@ -69,6 +73,9 @@ interface Props {
   /** Colours of the overlay and TV view, for this match (and remembered). */
   theme?: string;
   onTheme?: (theme: string) => void;
+  /** Shape of the score bar, for this match (and remembered). */
+  bar?: OverlayBar | "";
+  onBar?: (bar: OverlayBar | "") => void;
   /** Teams (batting first, first) and their players (empty when not used). */
   squads?: Array<{ team: string; players: string[] }>;
   /** Players on the field now, listed first. */
@@ -112,6 +119,8 @@ const StreamControlsDialog: React.FC<Props> = ({
   hasShots = false,
   theme = "",
   onTheme,
+  bar = "",
+  onBar,
 }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
@@ -230,6 +239,45 @@ const StreamControlsDialog: React.FC<Props> = ({
             ))}
           </ToggleButtonGroup>
         </Box>
+
+        <Section title={t("Instant replay")}>
+          <Button
+            data-ga-click="stream_replay"
+            variant="contained"
+            disableElevation
+            fullWidth
+            startIcon={<ReplayRounded />}
+            onClick={() => send("replay", t("Replay"))}
+            sx={{ ...pillSx, background: "#b71c1c", color: "#fff", "&:hover": { background: "#8e1414" } }}
+          >
+            {t("Show the last ball again")}
+          </Button>
+          <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+            {t("Tap right after the ball. The Android phone that films plays its last 10 seconds in slow motion. In OBS only the REPLAY graphic shows: start the replay itself in OBS.")}
+          </Typography>
+        </Section>
+
+        {onBar && onTheme && (
+          <Section title={t("Ready-made designs")}>
+            <StreamDesignPicker
+              bar={bar}
+              theme={theme}
+              onPick={(nextBar, nextTheme) => {
+                onBar(nextBar);
+                onTheme(nextTheme);
+              }}
+            />
+          </Section>
+        )}
+
+        {onBar && (
+          <Section title={t("Score bar design")}>
+            <StreamBarPicker value={bar} onChange={onBar} theme={theme} />
+            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+              {t("Works with every theme. Upright videos keep the stacked score bar.")}
+            </Typography>
+          </Section>
+        )}
 
         {onTheme && (
           <Section title={t("Theme")}>

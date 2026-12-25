@@ -1,0 +1,343 @@
+import React from "react";
+import { createPortal } from "react-dom";
+import { Helmet } from "react-helmet";
+import { useTranslation } from "react-i18next";
+import { useLocation, useParams } from "react-router-dom";
+import { API_ROOT_URL } from "../services/AuthService";
+import WebSocketService from "../services/WebSocketService";
+import type { ScoreState } from "../types/cricket";
+import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
+import { normalizeGameId } from "../utils/gameId";
+import { createInningsKeeper } from "../utils/keptInnings";
+import { useOverlayChannel } from "../utils/overlayChannel";
+import { assignPanelKey, defaultPanelKeys, keyName, loadPanelKeys, PANEL_ACTIONS, savePanelKeys, type PanelAction } from "../utils/panelKeys";
+import { decodeScoreStateWire, type ScoreStateWirePayload } from "../utils/scoreStateWire";
+import type { OverlayPlayerPick, OverlaySceneExtra } from "../utils/streamOverlay";
+
+/**
+ * /panel/<code>?key=… and /panel/my?key=… — a small control panel for the
+ * computer that streams: buttons and single keys that put cards on the stream.
+ * Fits a small window or an OBS dock (Docks → Custom browser docks), and
+ * "Keep on top" floats it over other programs where the browser can.
+ *
+ * The match's private overlay key is what allows it (OVERLAY_SCENE_SET). Plain
+ * styles instead of MUI: the floating window is a separate document, where
+ * MUI's styles don't arrive.
+ */
+const DURATIONS = [
+  { seconds: 10, label: "10s" },
+  { seconds: 20, label: "20s" },
+  { seconds: 30, label: "30s" },
+  { seconds: 3600, label: "Stay" },
+];
+const GROUPS: { id: PanelAction["group"]; label: string }[] = [
+  { id: "main", label: "Match" },
+  { id: "players", label: "Players" },
+  { id: "innings", label: "Innings" },
+  { id: "graphs", label: "Graphs" },
+  { id: "tournament", label: "Tournament" },
+];
+
+type PipApi = { requestWindow: (size: { width: number; height: number }) => Promise<Window> };
+const pipApi = (): PipApi | undefined => (window as unknown as { documentPictureInPicture?: PipApi }).documentPictureInPicture;
+
+/** What a button needs from the score, or null when there is nothing to show yet. */
+export const panelExtra = (action: PanelAction, state: ScoreState | null): OverlaySceneExtra | null => {
+  const [first = "", second = ""] = state?.teams ?? [];
+  const batting = state?.targetScore ? second : first;
+  const bowling = state?.targetScore ? first : second;
+  const on = state?.activePlayers;
+  const pick = (name: string | undefined, team: string): OverlayPlayerPick | null => (name ? { name, team } : null);
+  const striker = pick(on?.striker, batting);
+  const bowler = pick(on?.bowler, bowling);
+  switch (action.who) {
+    case "striker":
+      return striker && { player: striker };
+    case "nonStriker": {
+      const player = pick(on?.nonStriker, batting);
+      return player && { player };
+    }
+    case "bowler":
+      return bowler && { player: bowler };
+    case "batters":
+      return striker && bowler && { players: [striker, bowler] };
+    case "team1":
+      return first ? { team: first } : null;
+    case "team2":
+      return second && state?.targetScore ? { team: second } : null;
+    default:
+      return action.message ? { message: { title: action.message, detail: "" } } : {};
+  }
+};
+
+const Panel: React.FC<{ code: string; matchKey: string }> = ({ code, matchKey }) => {
+  const { t } = useTranslation();
+  const [state, setState] = React.useState<ScoreState | null>(null);
+  const [online, setOnline] = React.useState(false);
+  const [seconds, setSeconds] = React.useState(20);
+  const [keys, setKeys] = React.useState(loadPanelKeys);
+  /** "Change keys": the button waiting for its new key ("" = none yet), or null. */
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [sent, setSent] = React.useState("");
+  const [floating, setFloating] = React.useState<Window | null>(null);
+  const socket = React.useMemo(() => new WebSocketService(), []);
+  React.useEffect(() => () => socket.close(), [socket]);
+
+  React.useEffect(() => {
+    const keeper = createInningsKeeper();
+    const onScore = (data: unknown) => {
+      try {
+        const payload = keeper.fill((typeof data === "string" ? JSON.parse(data) : data) as ScoreStateWirePayload);
+        if (!payload) {
+          socket.send(SocketIOClientEvents.GAME_JOIN, code);
+          return;
+        }
+        setState(decodeScoreStateWire(payload) as ScoreState);
+        setOnline(true);
+      } catch {
+        // keep the last good score
+      }
+    };
+    const onStatus = (data: unknown) => {
+      try {
+        const p = (typeof data === "string" ? JSON.parse(data) : data) as { gameId?: string; status?: string };
+        if (p?.status && (!p.gameId || p.gameId === code)) setOnline(p.status === "live");
+      } catch {
+        // ignore
+      }
+    };
+    socket.startListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
+    socket.startListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+    socket.sendOnEveryConnect(SocketIOClientEvents.KEEPS_INNINGS, code);
+    socket.sendOnEveryConnect(SocketIOClientEvents.GAME_JOIN, code);
+    return () => {
+      socket.stopListening(SocketIOServerEvents.GAME_SCORE_UPDATED, onScore);
+      socket.stopListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+    };
+  }, [code, socket]);
+
+  React.useEffect(() => {
+    if (!sent) return undefined;
+    const timer = window.setTimeout(() => setSent(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
+
+  const isTournament = /^T[A-Z0-9]{6}$/.test(code);
+  const actions = PANEL_ACTIONS.filter((a) => a.group !== "tournament" || isTournament);
+
+  const press = (action: PanelAction) => {
+    const extra = panelExtra(action, state);
+    if (!extra) {
+      setSent(t("{{card}}: nothing to show yet", { card: t(action.label) }));
+      return;
+    }
+    if (!socket.isConnected()) {
+      setSent(t("No connection. Try again in a moment."));
+      return;
+    }
+    socket.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId: code, key: matchKey, kind: action.kind, seconds, ...extra });
+    setSent(action.kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: t(action.label) }));
+  };
+
+  // One listener, always with the latest state.
+  const onKeyRef = React.useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (e) => {
+    if (e.repeat) return;
+    const name = keyName(e);
+    if (!name) return;
+    if (editing !== null) {
+      // Tab and Enter still move around and press buttons.
+      if (!editing || name === "Tab") return;
+      e.preventDefault();
+      if (name !== "Escape") {
+        const next = assignPanelKey(keys, editing, name === "Backspace" || name === "Delete" ? "" : name);
+        setKeys(next);
+        savePanelKeys(next);
+      }
+      setEditing("");
+      return;
+    }
+    const action = actions.find((a) => keys[a.id] === name);
+    if (!action) return;
+    e.preventDefault();
+    press(action);
+  };
+  React.useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKeyRef.current(e);
+    const targets = [window, floating].filter((w): w is Window => Boolean(w));
+    targets.forEach((w) => w.addEventListener("keydown", listener));
+    return () => targets.forEach((w) => w.removeEventListener("keydown", listener));
+  }, [floating]);
+
+  const float = async () => {
+    const api = pipApi();
+    if (!api) return;
+    try {
+      const win = await api.requestWindow({ width: 340, height: 560 });
+      win.document.title = t("Stream control panel");
+      win.document.body.style.margin = "0";
+      win.addEventListener("pagehide", () => setFloating(null));
+      setFloating(win);
+    } catch {
+      setSent(t("Couldn't open the floating panel."));
+    }
+  };
+  React.useEffect(() => () => floating?.close(), [floating]);
+
+  const chip = (on: boolean): React.CSSProperties => ({
+    border: "1px solid rgba(255,255,255,0.25)",
+    borderRadius: 99,
+    padding: "5px 11px",
+    font: "inherit",
+    fontSize: 12.5,
+    fontWeight: 800,
+    cursor: "pointer",
+    background: on ? "#D9B45A" : "transparent",
+    color: on ? "#0F2E25" : "#fff",
+  });
+  const score = state ? `${state.score ?? 0}/${state.wickets ?? 0} (${state.currentOver ?? 0}.${state.currentBallOfOver ?? 0})` : "";
+
+  const content = (
+    <div style={{ minHeight: "100vh", boxSizing: "border-box", padding: 10, background: "#0b1f19", color: "#fff", fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ width: 9, height: 9, flex: "none", borderRadius: 9, background: online ? "#43e08a" : "#ff8a65" }} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 800, overflowWrap: "anywhere" }}>
+          {state ? `${state.teams?.[0]} v ${state.teams?.[1]} · ${score}` : t("Waiting for match {{code}}", { code })}
+        </span>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+        {DURATIONS.map((x) => (
+          <button key={x.seconds} type="button" aria-pressed={seconds === x.seconds} onClick={() => setSeconds(x.seconds)} style={chip(seconds === x.seconds)}>
+            {t(x.label)}
+          </button>
+        ))}
+        {pipApi() && !floating && (
+          <button type="button" onClick={float} style={chip(false)}>
+            {t("Keep on top")}
+          </button>
+        )}
+        <button type="button" aria-pressed={editing !== null} onClick={() => setEditing((e) => (e === null ? "" : null))} style={chip(editing !== null)}>
+          {editing === null ? t("Change keys") : t("Done")}
+        </button>
+        {editing !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              setKeys(defaultPanelKeys());
+              savePanelKeys(defaultPanelKeys());
+              setEditing("");
+            }}
+            style={chip(false)}
+          >
+            {t("Reset keys")}
+          </button>
+        )}
+      </div>
+      <div role="status" style={{ minHeight: 18, margin: "7px 0 2px", fontSize: 12.5, fontWeight: 700, color: "#F1D68A" }}>
+        {editing ? t("Press the new key. Backspace removes it, Esc cancels.") : editing === "" ? t("Click a button, then press its new key.") : sent}
+      </div>
+      {GROUPS.map((g) => {
+        const own = actions.filter((a) => a.group === g.id);
+        return own.length ? (
+          <div key={g.id} role="group" aria-label={t(g.label)} style={{ marginTop: 6 }}>
+            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)", marginBottom: 4 }}>{t(g.label)}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6 }}>
+              {own.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => (editing === null ? press(a) : setEditing(a.id))}
+                  style={{
+                    minHeight: 46,
+                    padding: "5px 6px",
+                    border: editing === a.id ? "2px solid #F1D68A" : "1px solid rgba(255,255,255,0.16)",
+                    borderRadius: 9,
+                    font: "inherit",
+                    fontSize: 12.5,
+                    lineHeight: 1.15,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    color: "#fff",
+                    background: a.id === "replay" ? "#b71c1c" : a.id === "hide" ? "#24584a" : "#163a2f",
+                  }}
+                >
+                  {t(a.label)}
+                  <span style={{ display: "block", marginTop: 3, fontSize: 11, fontWeight: 700, color: "#F1D68A" }}>{editing === a.id ? "…" : keys[a.id] || "–"}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null;
+      })}
+      <div style={{ marginTop: 10, fontSize: 11.5, fontWeight: 600, lineHeight: 1.35, color: "rgba(255,255,255,0.75)" }}>
+        {t("The keys work while this panel is the active window. In OBS: Docks → Custom browser docks, and paste this page's address.")}
+      </div>
+    </div>
+  );
+
+  if (!floating) return content;
+  return (
+    <>
+      {createPortal(content, floating.document.body)}
+      <PanelNote>
+        {t("The control panel is floating on top.")}
+        <br />
+        <button type="button" onClick={() => floating.close()} style={{ ...chip(true), marginTop: 12 }}>
+          {t("Bring it back")}
+        </button>
+      </PanelNote>
+    </>
+  );
+};
+
+const PanelNote: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ minHeight: "100vh", boxSizing: "border-box", padding: 20, display: "grid", placeItems: "center", textAlign: "center", background: "#0b1f19", color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
+    <div>{children}</div>
+  </div>
+);
+
+const StreamPanel: React.FC = () => {
+  const { t } = useTranslation();
+  const { gameId: raw = "" } = useParams();
+  const key = new URLSearchParams(useLocation().search).get("key") ?? "";
+  const every = raw.toLowerCase() === "my";
+  const channel = useOverlayChannel(every ? key : "");
+  const code = every ? "" : normalizeGameId(raw);
+  const [valid, setValid] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    if (every) return undefined;
+    let cancelled = false;
+    fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(code)}/overlay-key/check?key=${encodeURIComponent(key)}`)
+      .then((res) => res.json())
+      .then((data: { valid?: boolean }) => !cancelled && setValid(Boolean(data.valid)))
+      // Offline: show the panel, the server checks every press anyway.
+      .catch(() => !cancelled && setValid(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [every, code, key]);
+
+  const match = every ? channel.match : valid ? { code, key } : null;
+  const wrong = every ? !channel.valid : valid === false;
+  return (
+    <>
+      <Helmet>
+        <title>{t("Stream control panel")}</title>
+        <meta name="robots" content="noindex,nofollow" />
+      </Helmet>
+      {match ? (
+        <Panel key={match.code} code={match.code} matchKey={match.key} />
+      ) : (
+        <PanelNote>
+          {wrong
+            ? t("This link isn't valid. Copy it again from Share → \"Show score on your live stream\".")
+            : every
+              ? t("The panel opens when you start scoring a match.")
+              : t("Loading…")}
+        </PanelNote>
+      )}
+    </>
+  );
+};
+
+export default StreamPanel;

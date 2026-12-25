@@ -13,9 +13,13 @@ import {
   IconButton,
   Typography,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import {
   CheckRounded,
+  ImageRounded,
+  KeyboardRounded,
   VideocamRounded,
   CloseRounded,
   ContentCopyRounded,
@@ -32,10 +36,11 @@ import { APP_URL } from "../../utils/constant";
 import { useTranslation } from "react-i18next";
 import { canShareNatively, copyText, shareNative } from "../../utils/share";
 import StreamOverlayEditor from "./StreamOverlayEditor";
-import { requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
+import { requestChannelLink, requestOverlayLink, type OverlayLinkResult } from "../../utils/overlayLink";
 import { hasNewAppFeatures } from "../../utils/platform";
-import { cameraLinkFrom, canGoLiveFromPhone, openGoLive } from "../../utils/liveStream";
+import { cameraLinkFrom, canGoLiveFromPhone, openGoLive, panelLinkFrom } from "../../utils/liveStream";
 import QrCode from "./QrCode";
+import ThumbnailDialog from "./ThumbnailDialog";
 import { AuthService } from "../../services/AuthService";
 
 export interface ShareSheetProps {
@@ -68,6 +73,8 @@ export interface ShareSheetProps {
    * full screen, for anyone watching (any match, no sign-in).
    */
   tvGameId?: string;
+  /** Team names, batting side first, for the YouTube thumbnail. */
+  teams?: string[];
   /** Opened on the scoring screen: this phone keeps scoring, another one films. */
   scoringHere?: boolean;
 }
@@ -114,7 +121,7 @@ export const getYouTubeVideoId = (raw: string): string | null => {
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId, scoringHere = false }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId, teams, scoringHere = false }) => {
   const navigate = useNavigate();
   const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
   const [youtubeLink, setYoutubeLink] = React.useState("");
@@ -127,6 +134,11 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
   const overlayEnabled = Boolean(streamOverlayGameId);
   const [overlayLink, setOverlayLink] = React.useState<OverlayLinkResult | { status: "loading" } | null>(null);
   const streamOverlayUrl = overlayLink?.status === "ready" ? overlayLink.url : undefined;
+  // One link for all matches this account scores; "" until (or unless) the server gives it.
+  const [channelUrl, setChannelUrl] = React.useState("");
+  const [everyMatch, setEveryMatch] = React.useState(false);
+  /** The link shown, copied and adjusted. */
+  const chosenOverlayUrl = everyMatch && channelUrl ? channelUrl : streamOverlayUrl;
   const aspect = imageAspect ?? { w: 9, h: 16 };
   const landscape = aspect.w > aspect.h;
   const { t } = useTranslation();
@@ -138,6 +150,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
   const [overlayCopied, setOverlayCopied] = React.useState(false);
   const [overlayHelpOpen, setOverlayHelpOpen] = React.useState(false);
   const [overlayEditorOpen, setOverlayEditorOpen] = React.useState(false);
+  const [thumbnailOpen, setThumbnailOpen] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const native = Capacitor.isNativePlatform();
   const hasSheet = canShareNatively();
@@ -235,6 +248,16 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     };
   }, [open, overlayEnabled, loadOverlayLink]);
 
+  const hasOverlayLink = Boolean(streamOverlayUrl);
+  React.useEffect(() => {
+    if (!open || !hasOverlayLink) return undefined;
+    let cancelled = false;
+    requestChannelLink().then((link) => !cancelled && setChannelUrl(link));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, hasOverlayLink]);
+
   const goLive = async () => {
     if (!streamOverlayUrl) return;
     try {
@@ -257,9 +280,23 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
     else setMessage(t("Couldn't copy the camera link."));
   };
 
+  const [panelCopied, setPanelCopied] = React.useState(false);
+  const panelLink = chosenOverlayUrl ? panelLinkFrom(chosenOverlayUrl) : "";
+  // A computer opens it in a small window; a phone sends the link to the computer.
+  const canOpenPanel = !native && window.matchMedia?.("(pointer: fine)")?.matches;
+  const openPanel = async () => {
+    if (canOpenPanel) {
+      window.open(panelLink, "csc-stream-panel", "popup,width=360,height=680");
+      return;
+    }
+    const ok = await copyText(panelLink);
+    setPanelCopied(ok);
+    if (ok) window.setTimeout(() => setPanelCopied(false), 1800);
+  };
+
   const copyOverlay = async () => {
-    if (!streamOverlayUrl) return;
-    const ok = await copyText(streamOverlayUrl);
+    if (!chosenOverlayUrl) return;
+    const ok = await copyText(chosenOverlayUrl);
     setOverlayCopied(ok);
     if (ok) window.setTimeout(() => setOverlayCopied(false), 1800);
     else setMessage(t("Couldn't copy. Long-press the overlay link to copy it."));
@@ -565,12 +602,36 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 </Typography>
               </Box>
             )}
-            {streamOverlayUrl && (
+            {streamOverlayUrl && chosenOverlayUrl && (
             <>
+            {channelUrl && (
+              <Box sx={{ mt: 1.25 }}>
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  fullWidth
+                  value={everyMatch}
+                  onChange={(_, v: boolean | null) => v !== null && setEveryMatch(v)}
+                  aria-label={t("Overlay link for")}
+                >
+                  <ToggleButton value={false} data-ga-click="stream_overlay_this_match" sx={{ textTransform: "none", fontWeight: 800, lineHeight: 1.2 }}>
+                    {t("This match")}
+                  </ToggleButton>
+                  <ToggleButton value data-ga-click="stream_overlay_every_match" sx={{ textTransform: "none", fontWeight: 800, lineHeight: 1.2 }}>
+                    {t("Every match I score")}
+                  </ToggleButton>
+                </ToggleButtonGroup>
+                {everyMatch && (
+                  <Typography sx={{ mt: 0.75, fontWeight: 600, fontSize: 12.5, color: "#3d4b5a !important" }}>
+                    {t("Set this link up once. It always shows the match you are scoring with this account, and moves to your next match by itself.")}
+                  </Typography>
+                )}
+              </Box>
+            )}
             <Typography
               sx={{ mt: 1, fontWeight: 700, fontSize: 13, color: "#0c3558 !important", whiteSpace: "normal", overflowWrap: "break-word", userSelect: "all" }}
             >
-              {streamOverlayUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\?key=.*$/, "?key=••••••")}
+              {chosenOverlayUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\?key=.*$/, "?key=••••••")}
             </Typography>
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
               <Button
@@ -603,6 +664,31 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 {overlayHelpOpen ? t("Hide steps") : t("How to set it up")}
               </Button>
             </Box>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
+              <Button
+                data-ga-click="stream_thumbnail"
+                onClick={() => setThumbnailOpen(true)}
+                size="small"
+                variant="outlined"
+                startIcon={<ImageRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+              >
+                {t("YouTube thumbnail")}
+              </Button>
+              <Button
+                data-ga-click="stream_panel"
+                onClick={openPanel}
+                size="small"
+                variant="outlined"
+                startIcon={panelCopied ? <CheckRounded /> : <KeyboardRounded />}
+                sx={{ borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+              >
+                {canOpenPanel ? t("Control panel") : panelCopied ? t("Copied") : t("Copy control panel link")}
+              </Button>
+            </Box>
+            <Typography sx={{ mt: 0.75, fontWeight: 600, fontSize: 12.5, color: "#526274 !important" }}>
+              {t("The control panel puts cards on the stream from the computer, with buttons and single keys. Keep its link private.")}
+            </Typography>
             {overlayHelpOpen && (
               <Box component="ol" sx={{ m: 0, mt: 1, pl: 2.5, color: "#3d4b5a", fontSize: 13, fontWeight: 600, "& li": { mb: 0.5 } }}>
                 <li>{t("Copy the overlay link above and send it to the device that runs your stream. Keep it private: anyone with this link can show your match's score.")}</li>
@@ -619,11 +705,16 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
           </Box>
         )}
 
+        {streamOverlayGameId && (
+          <ThumbnailDialog open={thumbnailOpen} onClose={() => setThumbnailOpen(false)} gameId={streamOverlayGameId} teams={teams} />
+        )}
+
         {streamOverlayUrl && (
           <StreamOverlayEditor
             open={overlayEditorOpen}
             onClose={() => setOverlayEditorOpen(false)}
-            overlayUrl={streamOverlayUrl}
+            overlayUrl={chosenOverlayUrl ?? streamOverlayUrl}
+            previewUrl={streamOverlayUrl}
           />
         )}
 

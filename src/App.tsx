@@ -102,6 +102,8 @@ const ViewCricketScorer = lazy(loadViewCricketScorer);
 // Live-stream scorebug (OBS / Streamlabs browser source). Not preloaded:
 // it opens a socket on mount and is only ever loaded by streaming software.
 const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
+const StreamPanel = lazy(() => import("./components/StreamPanel"));
+const OverlayChannel = lazy(() => import("./components/OverlayChannel"));
 const CameraPage = lazy(() => import("./components/CameraPage"));
 const ScoreHerePage = lazy(() => import("./components/scorer/ScoreHerePage"));
 const ScorerInvitePage = lazy(() => import("./components/scorer/ScorerInvitePage"));
@@ -505,14 +507,16 @@ const App = () => {
   // TV view (/tv/:code) is the same broadcast look on its own full-screen
   // stage, for anyone watching: no app shell and no ads either. The camera
   // page (/camera/:code) is what the phone that films opens.
-  if (/^\/(overlay|tv|camera)\//.test(pathname)) {
+  if (/^\/(overlay|tv|camera|panel)\//.test(pathname)) {
     return (
       <Suspense fallback={null}>
         {/* Removes the apps' AdMob banner on these routes. */}
         <AdBannerController />
         <Routes>
+          <Route path="/overlay/my" element={<OverlayChannel />} />
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
+          <Route path="/panel/:gameId" element={<StreamPanel />} />
           <Route path="/camera/:gameId" element={<CameraPage />} />
         </Routes>
       </Suspense>

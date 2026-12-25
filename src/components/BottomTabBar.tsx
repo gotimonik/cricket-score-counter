@@ -3,6 +3,7 @@ import { Link as RouterLink, useLocation } from "react-router-dom";
 import { Box } from "@mui/material";
 import { EmojiEventsRounded, HomeRounded, PersonRounded, PodcastsRounded, SportsCricketRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import { isAuctionRoom } from "../utils/adRules";
 import { BOARD } from "../utils/brand";
 
 const TABS = [
@@ -15,7 +16,7 @@ const TABS = [
 
 /** Scoring needs the whole screen; signing in is one task to finish. */
 const WITHOUT = /^\/(create-game|score-here|login|signup|reset-password)(\/|$)/;
-export const hasTabBar = (pathname: string) => !WITHOUT.test(pathname);
+export const hasTabBar = (pathname: string) => !WITHOUT.test(pathname) && !isAuctionRoom(pathname);
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/.test(el.type));

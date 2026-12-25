@@ -14,7 +14,10 @@ export const adsAllowed = (): boolean => !isAdFree();
  */
 const WITHOUT = /^\/(create-game|overlay|tv|camera|score-here|scorer-invite|admin)(\/|$)/;
 
-export const hasAds = (pathname: string): boolean => adsAllowed() && !WITHOUT.test(pathname);
+/** Where an auction is run or bid in: every tap counts there, and they need the whole screen. */
+export const isAuctionRoom = (pathname: string): boolean => /^\/auction\/(new|[^/]+\/(desk|team|join|screen|overlay))(\/|$)/.test(pathname);
+
+export const hasAds = (pathname: string): boolean => adsAllowed() && !WITHOUT.test(pathname) && !isAuctionRoom(pathname);
 
 /** The match being watched (live page or TV view), or "". */
 export const watchedMatch = (pathname: string): string => pathname.match(/^\/(?:join-game|tv)\/([^/]+)/)?.[1] ?? "";

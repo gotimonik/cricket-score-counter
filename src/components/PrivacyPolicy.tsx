@@ -177,6 +177,14 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+              {t("Player Auctions")}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "If you put your name in for a player auction, the organizer and the helpers they choose see everything you fill in, including your phone number, your answers and your payment reference. Once the organizer accepts you, anyone who can open the auction sees your name, photo, city or area, playing details and the price you were sold for, also on the big screen and on live video. Your phone number is never shown there. Entry fees are paid directly to the organizer; we do not process or receive the money. If you guess prices while watching, the name you enter is shown on the list of best guessers. The organizer can remove you at any time, and deleting an auction deletes its players and their details. When you delete your account, your phone number, photo and details are removed from auctions you entered while signed in, and only your name and result remain.",
+              )}
+            </Typography>
+            <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Cookies and Ads")}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>

@@ -108,6 +108,13 @@ const TermsOfUse: React.FC = () => {
             </Typography>
 
             <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>
+              Player auctions
+            </Typography>
+            <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
+              Player auctions share out the players of a tournament between its teams. Amounts are only counted: no money moves through Cricket Score Counter, and we are not part of any agreement or payment between organizers, teams and players. Guessing prices is a free game without prizes from us. Do not use auctions for gambling. Organizers are responsible for having the permission of the players they add, and of a parent or guardian for anyone under 18.
+            </Typography>
+
+            <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>
               Moderation
             </Typography>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>

@@ -24,7 +24,7 @@ import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
-import { hasAds } from "./utils/adRules";
+import { hasAds, isAuctionRoom } from "./utils/adRules";
 import AdFreeDialog from "./components/AdFreeDialog";
 import PageBottomAd from "./components/PageBottomAd";
 import GetAppRedirect from "./components/GetAppRedirect";
@@ -123,6 +123,14 @@ const MePage = lazy(loadMePage);
 const PublicPlayerPage = lazy(loadPublicPlayerPage);
 const ExplorePage = lazy(loadExplorePage);
 const LeaderboardsPage = lazy(() => import("./components/LeaderboardsPage"));
+// Player auctions: their own look and their own bar on top (components/auction/kit.tsx).
+const AuctionHome = lazy(() => import("./components/auction/AuctionHome"));
+const NewAuctionPage = lazy(() => import("./components/auction/NewAuctionPage"));
+const AuctionPage = lazy(() => import("./components/auction/AuctionPage"));
+const AuctionDeskPage = lazy(() => import("./components/auction/DeskPage"));
+const AuctionTeamPage = lazy(() => import("./components/auction/TeamPage"));
+const AuctionRegisterPage = lazy(() => import("./components/auction/RegisterPage"));
+const AuctionScreenPage = lazy(() => import("./components/auction/ScreenPage"));
 const LookingPage = lazy(() => import("./components/looking/LookingPage"));
 const PlayerComparePage = lazy(() => import("./components/PlayerComparePage"));
 const PublicTournamentPage = lazy(loadPublicTournamentPage);
@@ -499,7 +507,7 @@ const App = () => {
   }, [scoring]);
 
   const hideFooter =
-    pathname.startsWith("/create-game") || pathname.startsWith("/join-game");
+    pathname.startsWith("/create-game") || pathname.startsWith("/join-game") || isAuctionRoom(pathname);
 
   // Stream overlay: a transparent scorebug that OBS/Streamlabs layers over
   // the camera video, so none of the app shell (background, ads, modals,
@@ -507,6 +515,18 @@ const App = () => {
   // TV view (/tv/:code) is the same broadcast look on its own full-screen
   // stage, for anyone watching: no app shell and no ads either. The camera
   // page (/camera/:code) is what the phone that films opens.
+  // An auction has the same two: a big screen for the hall and a layer for a video.
+  if (/^\/auction\/[^/]+\/(screen|overlay)\/?$/.test(pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <AdBannerController />
+        <Routes>
+          <Route path="/auction/:code/screen" element={<AuctionScreenPage />} />
+          <Route path="/auction/:code/overlay" element={<AuctionScreenPage overlay />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   if (/^\/(overlay|tv|camera|panel)\//.test(pathname)) {
     return (
       <Suspense fallback={null}>
@@ -627,6 +647,12 @@ const App = () => {
                 <Route path="/explore/live" element={<ExplorePage />} />
                 <Route path="/explore/leaderboards" element={<LeaderboardsPage />} />
                 <Route path="/looking" element={<LookingPage />} />
+                <Route path="/auction" element={<AuctionHome />} />
+                <Route path="/auction/new" element={<NewAuctionPage />} />
+                <Route path="/auction/:code" element={<AuctionPage />} />
+                <Route path="/auction/:code/desk" element={<AuctionDeskPage />} />
+                <Route path="/auction/:code/team" element={<AuctionTeamPage />} />
+                <Route path="/auction/:code/join" element={<AuctionRegisterPage />} />
                 <Route path="/t/:tournamentId" element={<PublicTournamentPage />} />
                 <Route path="/site-map" element={<SiteMapPage />} />
                 <Route path="/support" element={<SupportPage />} />

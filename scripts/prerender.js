@@ -57,6 +57,7 @@ const APP_ROUTES = [
   "/reset-password",
   "/signup",
   "/tournaments",
+  "/auction",
 ];
 
 const ROUTES = [...CONTENT_ROUTES, ...APP_ROUTES];

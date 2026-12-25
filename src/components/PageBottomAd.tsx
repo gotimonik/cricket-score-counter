@@ -44,6 +44,7 @@ const USER_CONTENT_ROUTES = [
   "/players",
   "/explore",
   "/looking",
+  "/auction",
   "/join-game",
   "/tournaments",
   "/match-history",

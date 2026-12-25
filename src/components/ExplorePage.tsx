@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { EmojiEventsRounded, CampaignRounded, LeaderboardRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
 import AppBar from "./AppBar";
+import LiveAuctions, { useLiveAuctions } from "./auction/LiveAuctions";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
 import ExploreService, { tournamentWhen, type LiveMatchSummary, type PageMeta, type PublicTournamentSummary, type TournamentWhen } from "../services/ExploreService";
@@ -268,7 +269,9 @@ const ExplorePage: React.FC = () => {
       [m.team1Name, m.team2Name, m.tournament?.name ?? "", m.tournament?.location ?? ""].some((v) => v.toLowerCase().includes(needle)),
     );
   }, [liveMatches, q]);
-  const liveCount = liveMatches?.length ?? 0;
+  const liveAuctions = useLiveAuctions(kind === "live");
+  const auctionsFound = q.length >= 2 ? liveAuctions.filter((a) => [a.name, a.city, ...a.teams.map((x) => x.name)].some((v) => v.toLowerCase().includes(q.toLowerCase()))) : liveAuctions;
+  const liveCount = (liveMatches?.length ?? 0) + liveAuctions.length;
   const showSections = kind === "tournaments" && !status && q.length < 2;
   const sectionItems = React.useMemo(
     () => (sections ? [...sections.live.items, ...sections.upcoming.items, ...sections.recent.items] : []),
@@ -433,6 +436,8 @@ const ExplorePage: React.FC = () => {
               {error}
             </Alert>
           )}
+
+          {kind === "live" && <LiveAuctions auctions={auctionsFound} titleColor={ink} />}
 
           {loading && list.length === 0 ? (
             // First load for this tab: placeholders in the same grid as the

@@ -37,6 +37,7 @@ import {
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
+  GavelRounded,
   PersonSearchRounded,
 } from "@mui/icons-material";
 import {
@@ -687,6 +688,19 @@ export default function AppBar({
         >
           <Box className="profile-menu-icon" sx={profileIconSx}><PersonSearchRounded /></Box>
           {t("Find players, teams & umpires")}
+        </MenuItem>
+        <MenuItem
+          className="profile-menu-left"
+          data-ga-click="open_auction_from_profile"
+          selected={location.pathname.startsWith("/auction")}
+          onClick={() => {
+            handleProfileClose();
+            go("/auction");
+          }}
+          sx={profileRowSx}
+        >
+          <Box className="profile-menu-icon" sx={profileIconSx}><GavelRounded /></Box>
+          {t("Player auction")}
         </MenuItem>
 
         <ListSubheader disableSticky sx={profileSectionSx}>

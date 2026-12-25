@@ -3,6 +3,7 @@ import AdSenseBanner from "./AdSenseBanner";
 import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
+import { HomeLiveAuctions } from "./auction/LiveAuctions";
 import HomePlayerPromo from "./home/HomePlayerPromo";
 import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
@@ -742,6 +743,7 @@ const Home: React.FC = () => {
           <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
+          {showLiveSections ? <HomeLiveAuctions /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}

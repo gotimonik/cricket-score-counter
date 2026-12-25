@@ -1,17 +1,18 @@
 import React from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Alert, Box, Button, IconButton, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Button, Tab, Typography } from "@mui/material";
 import { CheckCircleRounded, RadioButtonUncheckedRounded, RecordVoiceOverRounded, TvRounded, VoiceOverOffRounded } from "@mui/icons-material";
 import AuctionService, { type AuctionPlayer } from "../../services/AuctionService";
 import useAuction, { rememberKey } from "../../hooks/useAuction";
 import useUrlTab from "../../hooks/useUrlTab";
 import { auctionSounds, speak, unlockSound } from "../../utils/auctionSound";
 import AppSpinner from "../AppSpinner";
+import SlideTabs from "../ui/SlideTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import MetaHelmet from "../MetaHelmet";
 import DeskStage from "./DeskStage";
 import { ShareLink } from "./fields";
-import { A, AuctionFrame, Empty, LinkButton, Note, Panel, useDo, inAuction } from "./kit";
+import { A, AuctionFrame, Empty, LinkButton, Note, Panel, useDo, inAuction, RoundButton } from "./kit";
 import PlayersDesk from "./PlayersDesk";
 import { Downloads, Results, SoldCardDialog, TournamentPanel } from "./Results";
 import SettingsDesk from "./SettingsDesk";
@@ -19,6 +20,7 @@ import { teamById } from "./Stage";
 import TeamsDesk from "./TeamsDesk";
 import { announce, callText, keepSound, readSound } from "./voice";
 
+const STATUS_TEXT = { setup: "Getting ready", live: "Live now", paused: "On a break", done: "Finished" } as const;
 const TABS = ["auction", "players", "teams", "share", "settings"] as const;
 
 /** /auction/:code/desk -- the organizer's side, and with ?key= the helper's. */
@@ -73,15 +75,16 @@ const DeskPage: React.FC = () => {
       <AuctionFrame
         wide
         title={auction.name}
-        actions={<><IconButton aria-label={voice ? "Voice is on: turn it off" : "Voice is off: turn it on"} title="Reads each player's name aloud" aria-pressed={voice} onClick={() => { unlockSound(); if (voice) speak(""); else speak((state.live?.phase === "bidding" && callText(state)) || "The voice is on."); keepSound("desk", !voice); setVoice(!voice); }} sx={{ color: "#fff", width: 44, height: 44 }}>{voice ? <RecordVoiceOverRounded /> : <VoiceOverOffRounded />}</IconButton><Button component="a" href={`/auction/${code}/screen`} target="_blank" rel="noopener" startIcon={<TvRounded />} sx={{ color: "#fff", flex: "none", display: { xs: "none", sm: "inline-flex" } }}>Big screen</Button></>}
+        line={<Note>{[STATUS_TEXT[status], auction.city, state.players.length ? `${state.players.filter((p) => p.status === "sold").length} of ${state.players.length} sold` : ""].filter(Boolean).join(", ")}</Note>}
+        actions={<><RoundButton aria-label={voice ? "Voice is on: turn it off" : "Voice is off: turn it on"} title="Reads each player's name aloud" aria-pressed={voice} onClick={() => { unlockSound(); if (voice) speak(""); else speak((state.live?.phase === "bidding" && callText(state)) || "The voice is on."); keepSound("desk", !voice); setVoice(!voice); }}>{voice ? <RecordVoiceOverRounded /> : <VoiceOverOffRounded />}</RoundButton><Button component="a" href={`/auction/${code}/screen`} target="_blank" rel="noopener" variant="outlined" startIcon={<TvRounded />} sx={{ flex: "none", display: { xs: "none", sm: "inline-flex" } }}>Big screen</Button></>}
       >
-        <Tabs value={tab} onChange={(_, t) => setTab(t)} variant="scrollable" scrollButtons={false} aria-label="Auction desk" sx={{ mt: { xs: -1, sm: -1.5 }, mb: 2, borderBottom: `1px solid ${A.line}`, "& .MuiTab-root": { minWidth: 0, px: 1.75 }, "& .MuiTabs-indicator": { height: 3 } }}>
+        <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Auction desk" fill sx={{ mb: 2 }}>
           <Tab value="auction" label="Auction" />
           <Tab value="players" label={state.pending ? `Players (${state.pending} new)` : "Players"} />
           <Tab value="teams" label={state.manage.trades.some((t) => t.status === "accepted") ? "Teams (1 trade)" : "Teams"} />
           <Tab value="share" label="Links" />
           <Tab value="settings" label="Settings" />
-        </Tabs>
+        </SlideTabs>
         {!online && <Alert severity="warning" sx={{ mb: 2 }}>No connection. Trying again; bids are safe on the server.</Alert>}
 
         {tab === "auction" && (status === "live" || status === "paused") && <DeskStage state={state} offset={offset} act={act} busy={busy} onDone={() => setEnding(true)} />}
@@ -91,7 +94,7 @@ const DeskPage: React.FC = () => {
               <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
                 {ready.map((r) => (
                   <Box component="li" key={r.tab} sx={{ display: "flex", alignItems: "center", gap: 1.25, py: 1.25, borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0 } }}>
-                    {r.ok ? <CheckCircleRounded sx={{ color: A.sold }} /> : <RadioButtonUncheckedRounded sx={{ color: "#a48f9e" }} />}
+                    {r.ok ? <CheckCircleRounded sx={{ color: A.sold }} /> : <RadioButtonUncheckedRounded sx={{ color: "#8d9b95" }} />}
                     <Box sx={{ flex: 1, minWidth: 0 }}><Typography sx={{ fontWeight: 750 }}>{r.title}</Typography>{!r.ok && <Note>{r.todo}</Note>}</Box>
                     <Button variant={r.ok ? "text" : "outlined"} onClick={() => setTab(r.tab)}>{r.ok ? "Change" : "Open"}</Button>
                   </Box>

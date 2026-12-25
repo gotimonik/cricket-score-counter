@@ -49,7 +49,7 @@ export const CheerCloud: React.FC<{ onCheers: (f: (counts: number[]) => void) =>
 export const CheerBar: React.FC<{ cheer: (n: number) => void }> = ({ cheer }) => (
   <Box role="group" aria-label="Cheer" sx={{ display: "flex", justifyContent: "space-between", gap: 0.75 }}>
     {CHEERS.map(([emoji, label], i) => (
-      <ButtonBase key={label} aria-label={label} onClick={() => cheer(i)} sx={{ flex: 1, minHeight: 50, borderRadius: "12px", fontSize: 25, background: "#fff", border: `1px solid ${A.line}`, transition: "transform 120ms", "&:active": { transform: "scale(1.2)" }, "&.Mui-focusVisible": { outline: `3px solid ${A.marigoldDeep}` } }}>{emoji}</ButtonBase>
+      <ButtonBase key={label} aria-label={label} onClick={() => cheer(i)} sx={{ flex: 1, minHeight: 50, borderRadius: "12px", fontSize: 25, background: "#fff", border: `1px solid ${A.line}`, transition: "transform 120ms", "&:active": { transform: "scale(1.2)" }, "&.Mui-focusVisible": { outline: `3px solid ${A.goldDeep}` } }}>{emoji}</ButtonBase>
     ))}
   </Box>
 );

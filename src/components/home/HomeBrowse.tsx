@@ -65,7 +65,7 @@ const HomeBrowse: React.FC<{ onMyCard: () => void }> = ({ onMyCard }) => {
                 textDecoration: "none",
                 fontFamily: "inherit",
                 color: "#fff",
-                background: place.wide ? "radial-gradient(90% 200% at 100% 0%, #6b2453 0%, #4a1238 55%, #2f0a24 100%)" : shirtBackground(place.shirt),
+                background: shirtBackground(place.shirt),
                 boxShadow: "0 6px 16px rgba(0,0,0,0.35)",
                 transition: "transform 150ms ease, box-shadow 150ms ease",
                 "&:hover": { transform: "translateY(-3px)", boxShadow: "0 12px 26px rgba(0,0,0,0.45)" },

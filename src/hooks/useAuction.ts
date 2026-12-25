@@ -100,6 +100,11 @@ export default function useAuction(code: string, { key = "", onEvent }: Options 
         timer = window.setTimeout(load, now.me.host || now.me.teamId ? 0 : Math.random() * 1200);
         if (update.refresh) return;
       }
+      // Someone put their name in: only the organizer's own list has them, and that isn't sent around.
+      if (now.manage && update.pending !== now.pending) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(load, 0);
+      }
       const next = mergeUpdate(now, update);
       show(next);
       if (update.event) onEventRef.current?.(update.event, next);

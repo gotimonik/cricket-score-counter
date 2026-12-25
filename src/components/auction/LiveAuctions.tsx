@@ -3,7 +3,8 @@ import { Link as RouterLink } from "react-router-dom";
 import { Box, Typography } from "@mui/material";
 import AuctionService, { type LiveAuction } from "../../services/AuctionService";
 import { amountText } from "../../utils/auctionMoney";
-import { A, AuctionTheme, FONT, Paddle, PlayerPhoto, poster } from "./kit";
+import { A, AuctionTheme, FONT, Paddle, PlayerPhoto, poster, goldSurface } from "./kit";
+import { darkBoardBackground } from "../ui/Pavilion";
 
 const REFRESH_MS = 10_000;
 
@@ -36,14 +37,14 @@ const Card: React.FC<{ a: LiveAuction }> = ({ a }) => {
       component={RouterLink}
       to={`/auction/${a.code}`}
       data-ga-click="live_auction_open"
-      sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1.25, p: 1.5, borderRadius: "14px", color: "#fff", textDecoration: "none", fontFamily: FONT, background: `radial-gradient(110% 120% at 100% 0%, ${A.velvetLight} 0%, ${A.velvet} 50%, ${A.velvetDeep} 100%)`, "&:focus-visible": { outline: `3px solid ${A.marigold}`, outlineOffset: 2 } }}
+      sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1.25, p: 1.5, borderRadius: "14px", color: "#fff", textDecoration: "none", fontFamily: FONT, background: darkBoardBackground, "&:focus-visible": { outline: `3px solid ${A.gold}`, outlineOffset: 2 } }}
     >
       <Box>
         <Typography sx={{ fontFamily: FONT, fontWeight: 800, fontSize: 16.5, lineHeight: 1.2, color: "#fff !important", overflowWrap: "anywhere" }}>{a.name}</Typography>
         <Typography sx={{ fontFamily: FONT, fontSize: 13.5, color: "rgba(255,255,255,.85) !important" }}>{[a.status === "paused" ? "On a break" : "", a.city, `${a.sold} of ${a.players} sold`].filter(Boolean).join(", ")}</Typography>
       </Box>
       {s ? (
-        <Box sx={{ mt: "auto", display: "flex", alignItems: "center", gap: 1.25, p: 1, borderRadius: "10px", color: A.ink, background: s.phase === "sold" ? "#fff" : A.marigold }}>
+        <Box sx={{ mt: "auto", display: "flex", alignItems: "center", gap: 1.25, p: 1, borderRadius: "10px", color: A.ink, background: s.phase === "sold" ? "#fff" : goldSurface }}>
           <PlayerPhoto player={{ name: s.player, photoUrl: s.photoUrl }} sx={{ width: 54, height: 54, borderRadius: "8px" }} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography sx={{ fontFamily: FONT, fontWeight: 800, fontSize: 15.5, lineHeight: 1.2, color: `${A.ink} !important`, overflowWrap: "anywhere" }}>{s.player}</Typography>
@@ -53,7 +54,7 @@ const Card: React.FC<{ a: LiveAuction }> = ({ a }) => {
           {s.team && <Paddle team={s.team} size={36} />}
         </Box>
       ) : <Typography sx={{ mt: "auto", fontFamily: FONT, fontSize: 14.5, color: "#fff !important" }}>The next player is coming</Typography>}
-      <Typography sx={{ fontFamily: FONT, fontWeight: 750, fontSize: 14.5, color: `${A.marigold} !important` }}>Watch live</Typography>
+      <Typography sx={{ fontFamily: FONT, fontWeight: 750, fontSize: 14.5, color: `${A.gold} !important` }}>Watch live</Typography>
     </Box>
   );
 };

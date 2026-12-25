@@ -129,7 +129,7 @@ export const Results: React.FC<{ state: AuctionState; onPlayer: (p: AuctionPlaye
 
 export const Downloads: React.FC<{ state: AuctionState }> = ({ state }) => (
   <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-    <PdfButton make={async () => (await import("../../utils/auctionPdf")).auctionPdf(state)} fileName={pdfFileName(state.auction.name, "squads")} url={`${APP_URL}/auction/${state.code}`} event="auction_pdf" sx={{ background: "#fff", color: A.ink, border: "1px solid #cdb9c8", "&:hover": { background: "#faf5f9" }, borderRadius: "10px", minHeight: 46, "& .MuiButton-startIcon": { color: A.velvet } }}>Squads as PDF</PdfButton>
+    <PdfButton make={async () => (await import("../../utils/auctionPdf")).auctionPdf(state)} fileName={pdfFileName(state.auction.name, "squads")} url={`${APP_URL}/auction/${state.code}`} event="auction_pdf">Squads as PDF</PdfButton>
     <Button variant="outlined" startIcon={<DownloadRounded />} onClick={() => void savePdf(new Blob([auctionCsv(state)], { type: "text/csv" }), pdfFileName(state.auction.name, "squads").replace(/pdf$/, "csv"), APP_URL)}>Squads for Excel</Button>
   </Box>
 );

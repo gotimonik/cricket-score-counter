@@ -39,7 +39,7 @@ const TeamDialog: React.FC<Props & { team: AuctionTeam | null; onClose: () => vo
           <Paddle team={{ name: name || "?", color, logoUrl }} size={64} />
           <Box role="group" aria-label="Paddle colour" sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
             {TEAM_COLORS.map((c) => (
-              <Box key={c} component="button" type="button" aria-label={`Colour ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} sx={{ width: 40, height: 40, borderRadius: "10px", border: "none", cursor: "pointer", color: "#fff", background: c, display: "grid", placeItems: "center", "&:focus-visible": { outline: `3px solid ${A.marigoldDeep}`, outlineOffset: 2 } }}>{c === color && <CheckRounded />}</Box>
+              <Box key={c} component="button" type="button" aria-label={`Colour ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} sx={{ width: 40, height: 40, borderRadius: "10px", border: "none", cursor: "pointer", color: "#fff", background: c, display: "grid", placeItems: "center", "&:focus-visible": { outline: `3px solid ${A.goldDeep}`, outlineOffset: 2 } }}>{c === color && <CheckRounded />}</Box>
             ))}
           </Box>
         </Box>

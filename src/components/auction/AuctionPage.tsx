@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams } from "react-router-dom";
-import { Alert, Box, Button, IconButton, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Button, Tab, Typography } from "@mui/material";
 import { IosShareRounded, VolumeOffRounded, VolumeUpRounded } from "@mui/icons-material";
 import useSWR from "swr";
 import AuctionService, { type AuctionLogRow, type AuctionPlayer, type AuctionState } from "../../services/AuctionService";
@@ -13,9 +13,10 @@ import { copyText, shareNative } from "../../utils/share";
 import { readSponsors } from "../../utils/sponsors";
 import SponsorStrip from "../tournament/SponsorStrip";
 import AppSpinner from "../AppSpinner";
+import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
 import { CheerBar, CheerCloud, GuessGame } from "./FanCorner";
-import { A, AuctionFrame, Empty, LinkButton, Note, Panel, poster, useDo, whenText, inAuction } from "./kit";
+import { A, AuctionFrame, Empty, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
 import { Downloads, Results, SoldCardDialog } from "./Results";
 import Stage from "./Stage";
 import { PlayersList, TeamsList } from "./Squads";
@@ -102,14 +103,14 @@ const AuctionPage: React.FC = () => {
       <MetaHelmet pageTitle={`${auction.name}: live player auction`} description={`Live bids, squads and results of ${auction.name}${auction.city ? ` in ${auction.city}` : ""}.`} canonical={`/auction/${code}`} robots={auction.visibility === "public" && !auction.practice ? "index,follow" : "noindex,nofollow"} />
       <AuctionFrame
         title={auction.name}
+        line={<Note>{[auction.city, auction.organizerName ? `by ${auction.organizerName}` : "", status === "setup" ? "" : `${sold} of ${state.players.length} sold`, watching > 1 ? `${watching} watching` : ""].filter(Boolean).join(", ")}</Note>}
         actions={
           <>
-            <IconButton aria-label={sound ? "Sound off" : "Sound on"} onClick={switchSound} sx={{ color: "#fff", width: 44, height: 44 }}>{sound ? <VolumeUpRounded /> : <VolumeOffRounded />}</IconButton>
-            <IconButton aria-label="Share" onClick={share} sx={{ color: "#fff", width: 44, height: 44 }}><IosShareRounded /></IconButton>
+            <RoundButton aria-label={sound ? "Sound off" : "Sound on"} onClick={switchSound}>{sound ? <VolumeUpRounded /> : <VolumeOffRounded />}</RoundButton>
+            <RoundButton aria-label="Share" onClick={share}><IosShareRounded /></RoundButton>
           </>
         }
       >
-        <Note sx={{ mb: 1 }}>{[auction.city, auction.organizerName ? `by ${auction.organizerName}` : "", status === "setup" ? "" : `${sold} of ${state.players.length} sold`, watching > 1 ? `${watching} watching` : ""].filter(Boolean).join(", ")}</Note>
         {(state.me.host || (auction.registration && status !== "done")) && (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 1.5 }}>
             {state.me.host && <LinkButton to={`/auction/${code}/desk`} variant="contained">Open the auction desk</LinkButton>}
@@ -117,12 +118,12 @@ const AuctionPage: React.FC = () => {
           </Box>
         )}
         {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
-        <Tabs value={tab} onChange={(_, t) => setTab(t)} variant="scrollable" scrollButtons={false} aria-label="Auction" sx={{ mb: 2, borderBottom: `1px solid ${A.line}`, "& .MuiTab-root": { minWidth: 0, px: 1.75 }, "& .MuiTabs-indicator": { height: 3 } }}>
+        <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Auction" fill sx={{ mb: 2 }}>
           <Tab value="live" label={status === "done" ? "Result" : "Live"} />
           <Tab value="teams" label="Teams" />
           <Tab value="players" label="Players" />
           <Tab value="record" label="Record" />
-        </Tabs>
+        </SlideTabs>
         {tab === "live" && (
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0,1fr)", md: status === "done" ? "minmax(0,1fr)" : "minmax(0,1.5fr) minmax(0,1fr)" }, alignItems: "start" }}>
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "minmax(0,1fr)" }}>

@@ -31,7 +31,7 @@ export const missingText = (state: AuctionState, team: AuctionTeam): string => {
 
 /** How much of the purse is gone. */
 export const PurseBar: React.FC<{ team: AuctionTeam; onDark?: boolean }> = ({ team, onDark }) => (
-  <Box aria-hidden sx={{ height: 7, borderRadius: 9, overflow: "hidden", background: onDark ? "rgba(255,255,255,.2)" : "#ece2ea" }}>
+  <Box aria-hidden sx={{ height: 7, borderRadius: 9, overflow: "hidden", background: onDark ? "rgba(255,255,255,.2)" : "#e3ece8" }}>
     <Box sx={{ height: "100%", width: `${team.purse ? Math.max(0, Math.min(100, (team.left / team.purse) * 100)) : 0}%`, background: team.color, transition: "width 400ms ease" }} />
   </Box>
 );
@@ -56,7 +56,7 @@ export const PlayerRow: React.FC<{ state: AuctionState; player: AuctionPlayer; o
   const sx = { width: "100%", display: "flex", alignItems: "center", gap: 1.25, py: 1.1, textAlign: "left", fontFamily: "inherit" } as const;
   return (
     <Box component="li" sx={{ display: "flex", alignItems: "center", gap: 0.5, borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0 } }}>
-      {onClick ? <ButtonBase onClick={onClick} sx={{ ...sx, borderRadius: "8px", "&.Mui-focusVisible": { outline: `3px solid ${A.marigoldDeep}` } }}>{inside}</ButtonBase> : <Box sx={sx}>{inside}</Box>}
+      {onClick ? <ButtonBase onClick={onClick} sx={{ ...sx, borderRadius: "8px", "&.Mui-focusVisible": { outline: `3px solid ${A.goldDeep}` } }}>{inside}</ButtonBase> : <Box sx={sx}>{inside}</Box>}
       {aside}
     </Box>
   );
@@ -112,7 +112,7 @@ export function PlayersList<P extends AuctionPlayer>({ state, players, onPlayer,
       <TextField size="small" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search name, role, city or team" inputProps={{ "aria-label": "Search players", maxLength: 60 }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment> }} />
       <Box role="group" aria-label="Show" sx={{ my: 1.25, display: "flex", flexWrap: "wrap", gap: 0.5 }}>
         {filters.map(([f, label]) => (
-          <Button key={f} size="small" aria-pressed={f === filter} onClick={() => setFilter(f)} sx={{ minHeight: 40, px: 1.5, color: f === filter ? "#fff" : A.ink, background: f === filter ? A.velvet : "transparent", "&:hover": { background: f === filter ? A.velvetLight : "#efe6ed" } }}>{label} {count(f)}</Button>
+          <Button key={f} size="small" aria-pressed={f === filter} onClick={() => setFilter(f)} sx={{ minHeight: 40, px: 1.5, color: f === filter ? "#fff" : A.ink, background: f === filter ? A.board : "transparent", "&:hover": { background: f === filter ? A.boardLight : "#eff5f2" } }}>{label} {count(f)}</Button>
         ))}
       </Box>
       <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>{found.slice(0, many).map((p) => <PlayerRow key={p.id} state={state} player={p} onClick={onPlayer && (() => onPlayer(p))} aside={aside?.(p)} />)}</Box>

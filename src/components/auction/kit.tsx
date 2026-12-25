@@ -1,120 +1,115 @@
 import React from "react";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
-import { Alert, Box, Button, GlobalStyles, IconButton, Snackbar, ThemeProvider, Typography, createTheme, type SxProps, type Theme } from "@mui/material";
-import { ArrowBackRounded } from "@mui/icons-material";
+import { Link as RouterLink } from "react-router-dom";
+import { Alert, Box, Button, IconButton, Snackbar, ThemeProvider, Typography, createTheme, type SxProps, type Theme } from "@mui/material";
 import type { AuctionPlayer, AuctionTeam } from "../../services/AuctionService";
+import { theme as appTheme } from "../../theme";
+import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
+import AppBar from "../AppBar";
+import PageTitleWithBack from "../PageTitleWithBack";
+import { INK, SOFT, softCardSx } from "../tournament/softCard";
+import { ghostIconButtonSx, pavilionPageSx } from "../ui/Pavilion";
 
 /*
- * The look of Auction: a velvet auction room, marigold for what counts now,
- * and each team's paddle, which goes up when it bids. It is its own brand
- * inside the app, so nothing here uses the green and gold of the other pages.
+ * Auction in the app's own look: the same header, green and gold, buttons,
+ * cards and pop-ups as every other page. Only the paddles have colours of
+ * their own: each team's shirt.
  */
 export const A = {
-  velvet: "#4a1238",
-  velvetDeep: "#2f0a24",
-  velvetLight: "#6b2453",
-  marigold: "#ffb51c",
-  marigoldDeep: "#c97f00",
-  page: "#f5f1f6",
-  ink: "#2a1025",
-  text: "#65505f",
-  line: "#e4dae3",
-  sold: "#0b7a55",
-  stop: "#b3261e",
+  board: BOARD.green,
+  boardDeep: BOARD.greenDeep,
+  boardLight: "#1d4b3b",
+  gold: BOARD.goldLight,
+  goldDeep: "#a87a16",
+  page: "#f3f7f5",
+  ink: INK,
+  text: SOFT,
+  line: "#dfe8e4",
+  sold: "#1f7a55",
+  stop: "#b42318",
 } as const;
 
-export const FONT = `"Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif`;
-/** Names and figures on the stage: the same letters, narrow and heavy. */
-export const poster = { fontFamily: FONT, fontWeight: 850, fontStretch: "80%", letterSpacing: "-0.01em", lineHeight: 1.02 } as const;
-export const figures = { fontFamily: FONT, fontWeight: 800, fontVariantNumeric: "tabular-nums" } as const;
+export const FONT = appTheme.typography.fontFamily as string;
+/** Names and figures on the stage: large and heavy. */
+export const poster = { fontWeight: 900, letterSpacing: "-0.015em", lineHeight: 1.06 } as const;
+export const figures = { fontWeight: 800, fontVariantNumeric: "tabular-nums" } as const;
+/** The big gold panel with the price. */
+export const goldSurface = `linear-gradient(180deg, #F8E4A6 0%, ${BOARD.goldLight} 35%, ${BOARD.gold} 100%)`;
 
-export const auctionFontStyles = (
-  <GlobalStyles
-    styles={[
-      { "@font-face": { fontFamily: "Archivo", src: 'url("/fonts/archivo.woff2") format("woff2")', fontWeight: "100 900", fontStretch: "62% 125%", fontDisplay: "swap", unicodeRange: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215" } },
-      { "@font-face": { fontFamily: "Archivo", src: 'url("/fonts/archivo-ext.woff2") format("woff2")', fontWeight: "100 900", fontStretch: "62% 125%", fontDisplay: "swap", unicodeRange: "U+0100-02BA,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0" } },
-      // global.css paints every pop-up green and gold; the ones of an auction keep its own colours.
-      {
-        ".auction-pop.auction-pop .MuiDialog-paper": { background: "#fff !important", color: A.ink, boxShadow: "0 24px 60px rgba(47,10,36,.4) !important" },
-        ".auction-pop.auction-pop .MuiDialog-paper > .MuiDialogTitle-root": { background: `${A.velvet} !important`, borderBottom: "none", fontWeight: "800 !important", fontSize: "20px !important", overflowWrap: "anywhere" },
-        ".auction-pop.auction-pop .MuiDialog-paper > .MuiDialogActions-root": { borderTopColor: A.line },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiInputBase-root.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: `${A.velvet} !important` },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-contained": { background: `${A.velvet} !important`, boxShadow: "none !important" },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-contained:hover": { background: `${A.velvetLight} !important` },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-containedSecondary": { background: `${A.marigold} !important`, color: `${A.ink} !important` },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-containedSecondary:hover": { background: "#ffc64d !important" },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-containedSuccess": { background: `${A.sold} !important` },
-        ".auction-pop.auction-pop .MuiDialog-paper .MuiButton-contained.Mui-disabled": { background: "#8d7a87 !important", color: "#fff !important" },
-        ".auction-pop.auction-pop .MuiMenu-paper, .auction-pop.auction-pop .MuiPopover-paper": { background: "#fff !important", boxShadow: "0 18px 48px rgba(47,10,36,.3) !important" },
-      },
-    ]}
-  />
-);
+const focus = { outline: `3px solid ${BOARD.gold}`, outlineOffset: 2 } as const;
 
-const focus = { outline: `3px solid ${A.marigoldDeep}`, outlineOffset: 2 } as const;
-
+/** The app's theme; its buttons are the Pavilion ones (ui/Pavilion.tsx) without every button having to say so. */
 const auctionTheme = createTheme({
-  palette: { primary: { main: A.velvet }, secondary: { main: A.marigold }, success: { main: A.sold }, error: { main: A.stop }, text: { primary: A.ink, secondary: A.text } },
-  typography: { fontFamily: FONT, button: { textTransform: "none", fontWeight: 750 } },
-  shape: { borderRadius: 10 },
+  palette: { primary: { main: A.board }, secondary: { main: A.gold }, success: { main: A.sold }, error: { main: A.stop }, text: { primary: A.ink, secondary: A.text } },
+  typography: { fontFamily: FONT, button: { textTransform: "none", fontWeight: 800 } },
   components: {
+    ...appTheme.components,
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: { minHeight: 46, paddingInline: 18, borderRadius: 10, lineHeight: 1.2, "&.Mui-focusVisible": focus },
-        containedPrimary: { color: "#fff", "&:hover": { background: A.velvetLight } },
-        containedSecondary: { color: A.ink, "&:hover": { background: "#ffc64d" } },
-        outlinedPrimary: { background: "#fff", borderColor: "#cdb9c8" },
+        root: { minHeight: 44, paddingInline: 18, borderRadius: 99, lineHeight: 1.2, "&.Mui-focusVisible": focus },
+        containedPrimary: {
+          color: "#fff", border: "1px solid rgba(217,180,90,0.35)", background: `linear-gradient(150deg, ${A.boardLight} 0%, ${BOARD.green} 60%, ${BOARD.greenDeep} 100%)`,
+          "&:hover": { background: `linear-gradient(150deg, #245a47 0%, #13392d 60%, ${BOARD.greenDeep} 100%)` },
+          "&.Mui-disabled": { color: "rgba(255,255,255,0.75)", opacity: 0.6 },
+          "& .MuiButton-startIcon": { color: BOARD.goldLight },
+        },
+        containedSecondary: {
+          color: "#2a1f05", fontWeight: 900, border: "1px solid rgba(255,240,200,0.7)", background: goldSurface,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 0 rgba(120,85,10,0.25), 0 6px 16px rgba(217,180,90,0.35)",
+          "&:hover": { background: `linear-gradient(180deg, #FCEBB8 0%, #F5DD98 35%, ${BOARD.gold} 100%)` },
+          "&.Mui-disabled": { color: "rgba(42,31,5,0.55)", opacity: 0.7, filter: "grayscale(0.5)" },
+        },
+        containedSuccess: { color: "#fff", "&:hover": { background: "#19664a" } },
+        outlinedPrimary: { color: A.ink, background: "#fff", borderColor: "rgba(15,46,37,0.22)", "&:hover": { background: "#fff", borderColor: BOARD.gold } },
       },
     },
-    MuiIconButton: { styleOverrides: { root: { "&.Mui-focusVisible": focus } } },
     MuiTextField: { defaultProps: { fullWidth: true } },
-    MuiOutlinedInput: { styleOverrides: { root: { background: "#fff" }, input: { fontSize: 16 } } },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: { background: "#fff", borderRadius: 12 },
+        // iPhones give date boxes a width of their own, wider than a narrow screen allows.
+        input: { '&[type="date"], &[type="datetime-local"]': { WebkitAppearance: "none", appearance: "none", minWidth: 0, minHeight: "1.4375em", textAlign: "left", "&::-webkit-date-and-time-value": { textAlign: "left", margin: 0 } } },
+      },
+    },
     MuiInputLabel: { styleOverrides: { root: { color: A.text } } },
-    MuiModal: { defaultProps: { className: "auction-pop" } },
-    MuiMenu: { defaultProps: { className: "auction-pop" } },
-    MuiDialog: { defaultProps: { className: "auction-pop", fullWidth: true, maxWidth: "xs" }, styleOverrides: { paper: { borderRadius: 16, color: A.ink } } },
-    MuiDialogTitle: { styleOverrides: { root: { color: `${A.ink} !important`, fontWeight: 800, fontSize: 21, lineHeight: 1.2 } } },
-    MuiDialogContent: { styleOverrides: { root: { color: `${A.ink} !important` } } },
-    MuiDialogActions: { styleOverrides: { root: { padding: "12px 20px 20px", gap: 6 } } },
-    MuiTab: { styleOverrides: { root: { textTransform: "none", fontWeight: 700, minHeight: 50, fontSize: 15 } } },
+    MuiDialog: { defaultProps: { fullWidth: true, maxWidth: "xs" } },
   },
 });
 
 /** The auction's theme, for pages and for full-screen views. See `inAuction` for whole pages. */
-export const AuctionTheme: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ThemeProvider theme={auctionTheme}>
-    {auctionFontStyles}
-    {children}
-  </ThemeProvider>
-);
+export const AuctionTheme: React.FC<{ children: React.ReactNode }> = ({ children }) => <ThemeProvider theme={auctionTheme}>{children}</ThemeProvider>;
 
-/** Gives a page the auction's look, its pop-ups and messages included. */
+/** Gives a page the auction's buttons and fields, its pop-ups included. */
 export const inAuction = <P extends object>(Page: React.ComponentType<P>): React.FC<P> => {
   const Dressed: React.FC<P> = (props) => <AuctionTheme><Page {...props} /></AuctionTheme>;
   return Dressed;
 };
 
-/** A page of Auction: its own bar on top, then the content. */
-export const AuctionFrame: React.FC<{ title?: string; back?: string; actions?: React.ReactNode; wide?: boolean; bare?: boolean; children: React.ReactNode }> = ({ title, back = "/auction", actions, wide, bare, children }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  return (
-      <Box sx={{ flex: "1 0 auto", display: "flex", flexDirection: "column", background: A.page, color: A.ink, fontFamily: FONT }}>
-        <Box component="header" sx={{ background: A.velvet, color: "#fff", pt: "var(--app-safe-top, 0px)", ".ios &": { pt: 0 } }}>
-          <Box sx={{ maxWidth: wide ? 1240 : 1000, mx: "auto", px: { xs: 1, sm: 2.5 }, minHeight: 60, display: "flex", alignItems: "center", gap: 1 }}>
-            <IconButton aria-label="Back" onClick={() => (location.key !== "default" ? navigate(-1) : navigate(back, { replace: true }))} sx={{ color: "#fff", width: 44, height: 44 }}>
-              <ArrowBackRounded />
-            </IconButton>
-            <Typography component="h1" sx={{ flex: 1, minWidth: 0, py: 1, overflowWrap: "anywhere", color: "#fff", ...poster, lineHeight: 1.12, fontSize: { xs: 21, sm: 25 } }}>{title ?? "Auction"}</Typography>
+/** A round button beside the title (sound, share). */
+export const RoundButton: React.FC<React.ComponentProps<typeof IconButton>> = (props) => <IconButton {...props} sx={{ ...ghostIconButtonSx, width: 44, height: 44 }} />;
+
+/**
+ * A page of Auction in the app's frame: the app's header, the title with its
+ * back button (phones: in the header), then `line` and `actions` in one row.
+ */
+export const AuctionFrame: React.FC<{ title?: string; back?: string; line?: React.ReactNode; actions?: React.ReactNode; wide?: boolean; children: React.ReactNode }> = ({ title, back = "/auction", line, actions, wide, children }) => (
+  <>
+    <AppBar showHomeMenuItem />
+    <Box sx={{ ...pavilionPageSx, color: A.ink, minWidth: 0 }}>
+      <Box sx={{ width: "100%", maxWidth: wide ? 1240 : 1000, mx: "auto", px: { xs: 1.5, sm: 2.5 }, pt: 2, pb: 6, boxSizing: "border-box" }}>
+        <PageTitleWithBack fallbackTo={back} titleSx={{ fontWeight: 900, fontSize: "calc(30px * var(--app-font-scale, 1))" }}>{title ?? "Player auction"}</PageTitleWithBack>
+        {(line || actions) && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>{line}</Box>
             {actions}
           </Box>
-        </Box>
-        {bare ? children : <Box sx={{ width: "100%", maxWidth: wide ? 1240 : 1000, mx: "auto", px: { xs: 1.75, sm: 2.5 }, pt: { xs: 2, sm: 3 }, pb: 6, boxSizing: "border-box" }}>{children}</Box>}
+        )}
+        {children}
       </Box>
-  );
-};
+    </Box>
+  </>
+);
 
 const letters = (name: string) => {
   const words = name.split(/\s+/).filter(Boolean);
@@ -139,28 +134,28 @@ export const Paddle: React.FC<{ team: Pick<AuctionTeam, "name" | "color" | "logo
         <image href={resolveApiMediaUrl(team.logoUrl)} x="13" y="12" width="34" height="34" preserveAspectRatio="xMidYMid meet" />
       </>
     ) : (
-      <text x="30" y="30" textAnchor="middle" dominantBaseline="central" fill="#fff" style={{ fontFamily: FONT, fontWeight: 850, fontStretch: "78%", fontSize: letters(team.name).length > 2 ? 20 : 25 }}>{letters(team.name)}</text>
+      <text x="30" y="30" textAnchor="middle" dominantBaseline="central" fill="#fff" style={{ fontFamily: FONT, fontWeight: 900, fontSize: letters(team.name).length > 2 ? 17 : 23 }}>{letters(team.name)}</text>
     )}
   </Box>
 );
 
-/** A player's photo, or a drawn batter's helmet on the velvet when there is none. */
+/** A player's photo, or a drawn batter's helmet on the board when there is none. */
 export const PlayerPhoto: React.FC<{ player: Pick<AuctionPlayer, "name" | "photoUrl">; sx?: SxProps<Theme>; plain?: boolean }> = ({ player, sx, plain }) => {
   const [broken, setBroken] = React.useState(false);
   React.useEffect(() => setBroken(false), [player.photoUrl]);
   const src = !broken && player.photoUrl ? resolveApiMediaUrl(player.photoUrl) : "";
   return (
-    <Box sx={[{ position: "relative", overflow: "hidden", flex: "none", background: plain ? "#eadfe8" : A.velvetLight, display: "grid", placeItems: "center" }, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Box sx={[{ position: "relative", overflow: "hidden", flex: "none", background: plain ? "#e3ece8" : A.boardLight, display: "grid", placeItems: "center" }, ...(Array.isArray(sx) ? sx : [sx])]}>
       {src ? (
         <Box component="img" src={src} alt={player.name} onError={() => setBroken(true)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 20%" }} />
       ) : (
         <Box component="svg" aria-hidden viewBox="0 0 100 100" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-          <g fill={plain ? "#b89fb3" : "#9a4d80"}>
+          <g fill={plain ? "#a9bfb6" : "#3d7a65"}>
             <path d="M12 104c2-20 18-29 38-29s36 9 38 29z" />
             <path d="M31 47c0-15 8-25 20-25 13 0 21 10 21 24v5c0 13-9 23-20 23-12 0-21-10-21-23z" />
           </g>
-          <path d="M24 45c0-18 11-30 27-30 15 0 26 10 27 25l12 4c2 1 2 4 0 4H38l-3 13c-7-2-11-8-11-16z" fill={plain ? "#8f6f88" : A.velvetDeep} />
-          <path d="M42 53h36M41 60h34M43 67h27M56 49l-1 20M68 49l-3 20" stroke={plain ? "#8f6f88" : A.velvetDeep} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <path d="M24 45c0-18 11-30 27-30 15 0 26 10 27 25l12 4c2 1 2 4 0 4H38l-3 13c-7-2-11-8-11-16z" fill={plain ? "#6d8a7f" : A.boardDeep} />
+          <path d="M42 53h36M41 60h34M43 67h27M56 49l-1 20M68 49l-3 20" stroke={plain ? "#6d8a7f" : A.boardDeep} strokeWidth="2.2" fill="none" strokeLinecap="round" />
         </Box>
       )}
     </Box>
@@ -168,7 +163,7 @@ export const PlayerPhoto: React.FC<{ player: Pick<AuctionPlayer, "name" | "photo
 };
 
 export const Panel: React.FC<{ title?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; sx?: SxProps<Theme> }> = ({ title, aside, children, sx }) => (
-  <Box component="section" sx={[{ background: "#fff", border: `1px solid ${A.line}`, borderRadius: "14px", p: { xs: 1.75, sm: 2.25 }, minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+  <Box component="section" sx={[{ ...softCardSx, p: { xs: 1.75, sm: 2.25 } }, ...(Array.isArray(sx) ? sx : [sx])]}>
     {(title || aside) && (
       <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, mb: 1.5 }}>
         <Typography component="h2" sx={{ flex: 1, minWidth: 140, fontWeight: 800, fontSize: 18.5, lineHeight: 1.2, color: A.ink }}>{title}</Typography>
@@ -185,7 +180,7 @@ export const Note: React.FC<{ children: React.ReactNode; sx?: SxProps<Theme> }> 
 
 /** Nothing here yet, and what to do about it. */
 export const Empty: React.FC<{ title: string; text: string; children?: React.ReactNode }> = ({ title, text, children }) => (
-  <Box sx={{ py: 3, px: 2, textAlign: "center", border: `1.5px dashed #cdb9c8`, borderRadius: "14px" }}>
+  <Box sx={{ py: 3, px: 2, textAlign: "center", border: `1.5px dashed #c3d2cb`, borderRadius: "14px" }}>
     <Typography sx={{ fontWeight: 800, fontSize: 17 }}>{title}</Typography>
     <Note sx={{ mt: 0.5, mb: children ? 1.75 : 0 }}>{text}</Note>
     {children}
@@ -214,7 +209,7 @@ export const useDo = () => {
   const say = React.useCallback((text: string, bad = false) => setMessage({ text, bad }), []);
   const toast = (
     <Snackbar open={Boolean(message)} autoHideDuration={message?.bad ? 6000 : 3500} onClose={(_, why) => why !== "clickaway" && setMessage(null)} anchorOrigin={{ vertical: "top", horizontal: "center" }}>
-      <Alert severity={message?.bad ? "error" : "success"} variant="filled" onClose={() => setMessage(null)} sx={{ fontWeight: 650, color: "#fff", alignItems: "center" }}>{message?.text}</Alert>
+      <Alert severity={message?.bad ? "error" : "success"} variant="filled" onClose={() => setMessage(null)} >{message?.text}</Alert>
     </Snackbar>
   );
   return { busy, run, say, toast };

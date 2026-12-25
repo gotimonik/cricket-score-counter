@@ -95,14 +95,14 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
                     title={no}
                     aria-label={`${team.name} bids ${amountText(next, auction.unit)}${no ? `. ${no}` : ""}`}
                     onClick={() => act("bid", { teamId: team.id, amount: next })}
-                    sx={{ justifyContent: "flex-start", gap: { xs: 1, sm: 1.25 }, minHeight: 72, p: { xs: 1, sm: 1.25 }, borderRadius: "12px", fontFamily: "inherit", textAlign: "left", border: `2px solid ${up ? team.color : A.line}`, background: up ? "#fff4d6" : "#fff", "&:hover": { background: "#faf3f8" }, "&:active": { transform: "scale(.98)" }, "&.Mui-focusVisible": { outline: `3px solid ${A.marigoldDeep}` } }}
+                    sx={{ justifyContent: "flex-start", gap: { xs: 1, sm: 1.25 }, minHeight: 72, p: { xs: 1, sm: 1.25 }, borderRadius: "12px", fontFamily: "inherit", textAlign: "left", border: `2px solid ${up ? team.color : A.line}`, background: up ? "#fdf6e0" : "#fff", "&:hover": { background: "#f3f7f5" }, "&:active": { transform: "scale(.98)" }, "&.Mui-focusVisible": { outline: `3px solid ${A.goldDeep}` } }}
                   >
                     <Paddle team={team} size={34} dim={Boolean(no) && !up} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography sx={{ fontWeight: 750, fontSize: 15, lineHeight: 1.2, overflowWrap: "anywhere", color: A.ink }}>{team.name}</Typography>
                       <Typography sx={{ ...figures, mt: 0.25, fontWeight: up ? 750 : 600, fontSize: 14, lineHeight: 1.25, color: up ? A.ink : A.text }}>{up ? "Highest bid" : amountText(team.left, auction.unit)}</Typography>
                     </Box>
-                    {i < 9 && <Box aria-hidden sx={{ display: { xs: "none", md: "grid" }, placeItems: "center", flex: "none", width: 24, height: 24, borderRadius: "6px", border: "1px solid #cdb9c8", fontSize: 13, fontWeight: 650, color: A.text }}>{i + 1}</Box>}
+                    {i < 9 && <Box aria-hidden sx={{ display: { xs: "none", md: "grid" }, placeItems: "center", flex: "none", width: 24, height: 24, borderRadius: "6px", border: "1px solid #c3d2cb", fontSize: 13, fontWeight: 650, color: A.text }}>{i + 1}</Box>}
                   </ButtonBase>
                 );
               })}

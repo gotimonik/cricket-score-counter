@@ -173,6 +173,16 @@
     <meta charset="utf-8" />
     <link rel="icon" type="image/png" href="/images/new_logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+    <!-- iPhone browsers hide their own bar on scrolling, and the page then runs
+         down to the edge of the screen. Only with viewport-fit=cover do they
+         say how much room the home line needs (env(safe-area-inset-bottom)).
+         Upright only: on its side the page would go under the camera. The
+         apps keep their own room (global.css) and are left alone. -->
+    <script>(function(w,d){if(w.Capacitor&&w.Capacitor.isNativePlatform&&w.Capacitor.isNativePlatform())return;
+    if(!/iPhone|iPod/.test(navigator.userAgent)||!w.matchMedia)return;
+    var m=d.querySelector('meta[name="viewport"]'),a=m.content,b=a+', viewport-fit=cover',q=w.matchMedia('(orientation: portrait)');
+    function f(){if(m.content===a||m.content===b)m.content=q.matches?b:a}
+    f();if(q.addEventListener)q.addEventListener('change',f);})(window,document);</script>
     <meta name="theme-color" content="#0F2E25" />
     <meta name="robots" content="index,follow" data-react-helmet="true" />
     <meta name="google-adsense-account" content="ca-pub-6031242056409187" />

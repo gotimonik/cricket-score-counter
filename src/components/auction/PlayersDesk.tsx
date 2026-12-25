@@ -131,7 +131,7 @@ const AddDialog: React.FC<Props & { onClose: () => void }> = ({ state, code, aut
       <DialogContent sx={{ display: "grid", gap: 1.75, gridTemplateColumns: "minmax(0,1fr)" }}>
         {fromFile ? <Button sx={{ justifySelf: "start" }} onClick={() => setFromFile(null)}>Choose something else</Button> : (
           <>
-            <TextField autoFocus multiline minRows={5} maxRows={12} label="One player on each line" placeholder={"Rohan Pillai, Wicketkeeper, 98765 43210\nArjun Rawat, Batter\nKabir Shaikh, Bowler, 2000"} value={text} onChange={(e) => setText(e.target.value)} helperText="Role, phone, base price and category are found by themselves. You can also copy rows out of Excel or Google Sheets and paste them here." />
+            <TextField multiline minRows={5} maxRows={12} label="One player on each line" placeholder={"Rohan Pillai, Wicketkeeper, 98765 43210\nArjun Rawat, Batter\nKabir Shaikh, Bowler, 2000"} value={text} onChange={(e) => setText(e.target.value)} helperText="Role, phone, base price and category are found by themselves. You can also copy rows out of Excel or Google Sheets and paste them here." />
             <Button variant="outlined" startIcon={<UploadFileRounded />} onClick={() => file.current?.click()} sx={{ justifySelf: "start" }}>Open an Excel or CSV file</Button>
             <input ref={file} hidden type="file" accept=".xlsx,.csv,.tsv,.txt,.xls" onChange={(e) => void pick(e.target.files?.[0])} />
           </>

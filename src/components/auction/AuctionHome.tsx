@@ -9,6 +9,7 @@ import AppSpinner from "../AppSpinner";
 import MetaHelmet from "../MetaHelmet";
 import { A, AuctionFrame, LinkButton, Note, Paddle, Panel, poster, useDo, whenText, inAuction } from "./kit";
 import { TEAM_COLORS } from "./demo";
+import { darkBoardBackground } from "../ui/Pavilion";
 
 const DEMO_TEAMS = ["Harbour Hawks", "Mango City XI", "Night Riders", "Royal Strikers", "Coastal Kings"].map((name, i) => ({ name, color: TEAM_COLORS[i], logoUrl: "" }));
 
@@ -27,7 +28,7 @@ const DemoRoom: React.FC = () => {
   }, []);
   return (
     <Box aria-hidden>
-      <Typography sx={{ ...poster, color: A.marigold, fontVariantNumeric: "tabular-nums", fontSize: { xs: 50, sm: 74 } }}>{amountText(bid.amount, "pts")}</Typography>
+      <Typography sx={{ ...poster, color: A.gold, fontVariantNumeric: "tabular-nums", fontSize: { xs: 40, sm: 58 } }}>{amountText(bid.amount, "pts")}</Typography>
       <Typography sx={{ mt: 0.5, color: "#fff", fontWeight: 700, fontSize: { xs: 17, sm: 20 } }}>{DEMO_TEAMS[bid.team].name}</Typography>
       <Box sx={{ mt: { xs: 3, sm: 4 }, display: "flex", justifyContent: "space-between", gap: 1, maxWidth: 460 }}>
         {DEMO_TEAMS.map((t, i) => <Paddle key={t.name} team={t} size="17%" up={i === bid.team} />)}
@@ -44,7 +45,7 @@ const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean }> = ({ card, min
     <Box
       component={RouterLink}
       to={`/auction/${card.code}${mine ? "/desk" : ""}`}
-      sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.5, color: A.ink, textDecoration: "none", borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0, pt: 0 }, "&:last-of-type": { pb: 0 }, "&:focus-visible": { outline: `3px solid ${A.marigoldDeep}`, outlineOffset: 2 } }}
+      sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.5, color: A.ink, textDecoration: "none", borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0, pt: 0 }, "&:last-of-type": { pb: 0 }, "&:focus-visible": { outline: `3px solid ${A.goldDeep}`, outlineOffset: 2 } }}
     >
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.name}</Typography>
@@ -108,11 +109,11 @@ const AuctionHome: React.FC = () => {
         description="Hold a cricket player auction online. Teams bid from their phones, purses are kept for you, with a big screen, a YouTube overlay and squads that go straight into your tournament. Free."
         canonical="/auction"
       />
-      <AuctionFrame back="/" bare>
-        <Box sx={{ background: A.velvet, color: "#fff" }}>
-          <Box sx={{ maxWidth: 1000, mx: "auto", px: { xs: 1.75, sm: 2.5 }, pt: { xs: 2.5, sm: 5 }, pb: { xs: 3.5, sm: 6 }, display: "grid", gap: { xs: 4, md: 6 }, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "minmax(0,1.1fr) minmax(0,1fr)" }, alignItems: "center" }}>
+      <AuctionFrame back="/">
+        <Box sx={{ background: darkBoardBackground, color: "#fff", borderRadius: { xs: "18px", sm: "22px" }, mb: 2 }}>
+          <Box sx={{ px: { xs: 2, sm: 4 }, pt: { xs: 3, sm: 5 }, pb: { xs: 3, sm: 5 }, display: "grid", gap: { xs: 4, md: 6 }, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "minmax(0,1.1fr) minmax(0,1fr)" }, alignItems: "center" }}>
             <Box>
-              <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: 40, sm: 60 } }}>Your players go under the hammer</Typography>
+              <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: 31, sm: 46 } }}>Your players go under the hammer</Typography>
               <Typography sx={{ mt: 1.75, maxWidth: 460, fontSize: { xs: 16.5, sm: 18.5 }, lineHeight: 1.45, color: "rgba(255,255,255,.9)" }}>Add your teams and players, press start, and let them bid. Free for every tournament, with any number of teams up to 40.</Typography>
               <Box sx={{ mt: 2.75, display: "flex", flexWrap: "wrap", gap: 1.25 }}>
                 <Button variant="contained" color="secondary" size="large" onClick={() => (signedIn ? navigate("/auction/new") : navigate("/login", { state: { next_redirect: "/auction/new" } }))} data-ga-click="auction_new" sx={{ minHeight: 54, fontSize: 17 }}>Create an auction</Button>
@@ -122,7 +123,7 @@ const AuctionHome: React.FC = () => {
             <DemoRoom />
           </Box>
         </Box>
-        <Box sx={{ width: "100%", maxWidth: 1000, mx: "auto", px: { xs: 1.75, sm: 2.5 }, py: { xs: 2.5, sm: 4 }, boxSizing: "border-box", display: "grid", gap: 2, gridTemplateColumns: "minmax(0,1fr)" }}>
+        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "minmax(0,1fr)" }}>
           {!data && !error && <Box sx={{ display: "grid", placeItems: "center", py: 3 }}><AppSpinner size={30} /></Box>}
           {error && <Note>The list of auctions couldn't be loaded. Check your connection and reload the page.</Note>}
           {list("Your auctions", data?.mine, true)}
@@ -136,7 +137,7 @@ const AuctionHome: React.FC = () => {
           </Panel>
           {list("Finished", data?.done)}
           <Box component="section" sx={{ pt: 2 }}>
-            <Typography component="h2" sx={{ ...poster, fontSize: { xs: 28, sm: 36 }, mb: 2 }}>What you get</Typography>
+            <Typography component="h2" sx={{ ...poster, fontSize: { xs: 23, sm: 28 }, mb: 2 }}>What you get</Typography>
             <Box component="dl" sx={{ m: 0, display: "grid", columnGap: 5, rowGap: 2.25, gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2, minmax(0,1fr))" } }}>
               {CAN.map(([title, text]) => (
                 <Box key={title}>

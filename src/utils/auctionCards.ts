@@ -8,7 +8,7 @@ import { resolveApiMediaUrl } from "./mediaUrl";
  */
 const W = 1080;
 const H = 1350;
-const FONT = `"Archivo", -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif`;
+const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif`;
 
 const load = (src: string): Promise<HTMLImageElement | null> =>
   new Promise((resolve) => {
@@ -22,7 +22,7 @@ const load = (src: string): Promise<HTMLImageElement | null> =>
   });
 
 /** Text in as many lines as it needs, made smaller until it fits. Returns where it ended. */
-const block = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, lines: number, size: number, weight = 850) => {
+const block = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, lines: number, size: number, weight = 900) => {
   let s = size;
   let rows: string[] = [];
   for (; s > 22; s -= 4) {
@@ -55,7 +55,6 @@ export const drawSoldCard = async (player: AuctionPlayer, team: AuctionTeam, auc
     load(player.photoUrl),
     load(team.logoUrl),
     ...auction.sponsors.slice(0, 4).map((s) => load(s.logoUrl)),
-    document.fonts?.load(`850 80px "Archivo"`).catch(() => undefined),
   ] as Array<Promise<HTMLImageElement | null>>);
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -63,7 +62,6 @@ export const drawSoldCard = async (player: AuctionPlayer, team: AuctionTeam, auc
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This phone or browser can't make the picture.");
   ctx.textBaseline = "alphabetic";
-  if ("fontStretch" in ctx) (ctx as unknown as { fontStretch: string }).fontStretch = "condensed";
 
   ctx.fillStyle = team.color;
   ctx.fillRect(0, 0, W, H);
@@ -97,13 +95,13 @@ export const drawSoldCard = async (player: AuctionPlayer, team: AuctionTeam, auc
   ctx.save();
   ctx.translate(W - 240, 130);
   ctx.rotate(0.1);
-  ctx.fillStyle = "#ffb51c";
+  ctx.fillStyle = "#F1D68A";
   ctx.beginPath();
   ctx.roundRect?.(-190, -82, 380, 164, 26);
   ctx.fill();
-  ctx.fillStyle = "#2a1025";
+  ctx.fillStyle = "#0F2E25";
   ctx.textAlign = "center";
-  ctx.font = `850 124px ${FONT}`;
+  ctx.font = `900 124px ${FONT}`;
   ctx.fillText(player.retained ? "Kept" : "Sold", 0, 44);
   ctx.restore();
 
@@ -120,7 +118,7 @@ export const drawSoldCard = async (player: AuctionPlayer, team: AuctionTeam, auc
     ctx.drawImage(logo, W - 64 - logo.naturalWidth * scale, band + 100 - (logo.naturalHeight * scale) / 2, logo.naturalWidth * scale, logo.naturalHeight * scale);
   }
   const room = W - 128 - (logo ? 180 : 0);
-  ctx.fillStyle = "#2a1025";
+  ctx.fillStyle = "#0F2E25";
   const after = block(ctx, player.price || !player.retained ? amountText(player.price, auction.unit) : "Stays with the team", 64, band + 24, room, 1, 92);
   block(ctx, team.name, 64, Math.max(after, band + 116), room, 1, 48, 750);
 

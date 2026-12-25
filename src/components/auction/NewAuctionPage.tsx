@@ -7,6 +7,7 @@ import AuthService from "../../services/AuthService";
 import { amountText } from "../../utils/auctionMoney";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField, Choice, Toggle } from "./fields";
+import { softCardSx } from "../tournament/softCard";
 import { suggestSteps, TEAM_COLORS } from "./demo";
 import { A, AuctionFrame, Note, Paddle, poster, useDo, inAuction } from "./kit";
 
@@ -59,22 +60,22 @@ const NewAuctionPage: React.FC = () => {
     <>
       <MetaHelmet pageTitle="Create a cricket player auction" canonical="/auction/new" robots="noindex,follow" />
       <AuctionFrame title="New auction">
-        <Box component="form" onSubmit={next} sx={{ maxWidth: 560, mx: "auto" }}>
+        <Box component="form" onSubmit={next} sx={{ ...softCardSx, maxWidth: 560, mx: "auto", p: { xs: 2, sm: 3 } }}>
           <Box role="img" aria-label={`Step ${step + 1} of 3: ${STEPS[step]}`} sx={{ display: "flex", gap: 0.75, mb: 2.5 }}>
-            {STEPS.map((s, i) => <Box key={s} sx={{ flex: 1, height: 6, borderRadius: 9, background: i <= step ? A.velvet : "#dccfd9" }} />)}
+            {STEPS.map((s, i) => <Box key={s} sx={{ flex: 1, height: 6, borderRadius: 9, minWidth: 0, background: i <= step ? A.board : "#d3dfd9" }} />)}
           </Box>
-          <Typography component="h2" sx={{ ...poster, fontSize: 32, mb: 2.5 }}>{STEPS[step]}</Typography>
+          <Typography component="h2" sx={{ ...poster, fontSize: 25, mb: 2 }}>{STEPS[step]}</Typography>
 
           {step === 0 && (
-            <Box sx={{ display: "grid", gap: 2.25 }}>
-              <TextField autoFocus label="Name of the tournament or auction" value={name} onChange={(e) => setName(e.target.value)} inputProps={{ maxLength: 80 }} />
+            <Box sx={{ display: "grid", gap: 2.25, gridTemplateColumns: "minmax(0,1fr)" }}>
+              <TextField label="Name of the tournament or auction" value={name} onChange={(e) => setName(e.target.value)} inputProps={{ maxLength: 80 }} />
               <TextField label="City or place (if you like)" value={city} onChange={(e) => setCity(e.target.value)} inputProps={{ maxLength: 80 }} />
-              <TextField label="Date and time (if you know it)" type="datetime-local" InputLabelProps={{ shrink: true }} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+              <TextField label="Date and time (if you know it)" type="datetime-local" InputLabelProps={{ shrink: true }} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} helperText="Tap the box to choose. You can add it later." />
             </Box>
           )}
 
           {step === 1 && (
-            <Box sx={{ display: "grid", gap: 1.25 }}>
+            <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: "minmax(0,1fr)" }}>
               <Note>Colours, logos and owners come later. Each team gets its own bidding link.</Note>
               {teams.map((team, i) => (
                 // eslint-disable-next-line react/no-array-index-key
@@ -89,16 +90,16 @@ const NewAuctionPage: React.FC = () => {
           )}
 
           {step === 2 && (
-            <Box sx={{ display: "grid", gap: 2.25 }}>
+            <Box sx={{ display: "grid", gap: 2.25, gridTemplateColumns: "minmax(0,1fr)" }}>
               <Choice label="Teams pay with" options={UNITS} value={unit as "pts"} onPick={setUnit} />
               <AmountField label="Each team can spend" value={purse} onChange={setPurse} />
               <AmountField label="Base price of a player" value={base} onChange={setBase} helperText="Where the bidding starts. Players and categories can have their own." />
-              <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5 }}>
-                <TextField label="Fewest players in a squad" type="number" value={min} onChange={(e) => setMin(e.target.value)} inputProps={{ min: 1, max: 100 }} />
-                <TextField label="Most players in a squad" type="number" value={max} onChange={(e) => setMax(e.target.value)} inputProps={{ min: 1, max: 100 }} />
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 1.5 }}>
+                <TextField label="Fewest players" type="number" value={min} onChange={(e) => setMin(e.target.value)} inputProps={{ min: 1, max: 100 }} />
+                <TextField label="Most players" type="number" value={max} onChange={(e) => setMax(e.target.value)} inputProps={{ min: 1, max: 100 }} />
               </Box>
               <Toggle label="Teams bid from their phones" hint="Off: everyone sits in one room and you enter the bids." checked={phoneBids} onChange={setPhoneBids} />
-              {purse && base && Number(min) > 0 ? <Note>Every team keeps {amountText(base, unit)} back for each place it still has to fill, so its first bid can go up to {amountText(Math.max(purse - (Number(min) - 1) * base, 0), unit)}.</Note> : null}
+              {purse && base && Number(min) > 0 ? <Note>A squad has {min} to {max} players. Every team keeps {amountText(base, unit)} back for each place it still has to fill, so its first bid can go up to {amountText(Math.max(purse - (Number(min) - 1) * base, 0), unit)}.</Note> : null}
             </Box>
           )}
 

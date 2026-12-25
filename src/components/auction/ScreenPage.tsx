@@ -11,7 +11,8 @@ import { readSponsors } from "../../utils/sponsors";
 import QrCode from "../share/QrCode";
 import SponsorLogo from "../tournament/SponsorLogo";
 import { CheerCloud } from "./FanCorner";
-import { A, AuctionTheme, FONT, Paddle, PlayerPhoto, poster, whenText } from "./kit";
+import { A, AuctionTheme, FONT, Paddle, PlayerPhoto, poster, whenText, goldSurface } from "./kit";
+import { darkBoardBackground } from "../ui/Pavilion";
 import { careerParts, categoryOf, Clock, detailsOf, leaderOf, playerOnStage, Stamp, teamById, useCareer } from "./Stage";
 import { announce, callText } from "./voice";
 
@@ -22,7 +23,7 @@ import { announce, callText } from "./voice";
  */
 const u = (n: number) => `calc(var(--u) * ${n})`;
 const Confetti: React.FC<{ color: string }> = ({ color }) => {
-  const pieces = React.useMemo(() => Array.from({ length: 70 }, (_, i) => ({ left: Math.random() * 100, wait: Math.random() * 0.7, time: 2 + Math.random() * 1.8, turn: Math.random() * 900, color: [color, A.marigold, "#fff"][i % 3] })), [color]);
+  const pieces = React.useMemo(() => Array.from({ length: 70 }, (_, i) => ({ left: Math.random() * 100, wait: Math.random() * 0.7, time: 2 + Math.random() * 1.8, turn: Math.random() * 900, color: [color, A.gold, "#fff"][i % 3] })), [color]);
   return (
     <Box aria-hidden sx={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 3, "@keyframes auctionConfetti": { from: { transform: "translateY(-10vh) rotate(0)" }, to: { transform: "translateY(110vh) rotate(var(--turn))" } }, "@media (prefers-reduced-motion: reduce)": { display: "none" } }}>
       {/* eslint-disable-next-line react/no-array-index-key */}
@@ -58,7 +59,7 @@ const PaddleRow: React.FC<{ state: AuctionState }> = ({ state }) => {
           <Box key={t.id} sx={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: u(0.35), textAlign: "center", opacity: leader && !up ? 0.78 : 1 }}>
             <Paddle team={t} size={u(size)} up={up} />
             {rows === 1 && <Box sx={{ fontWeight: 700, fontSize: u(Math.min(1.15, 11 / each)), lineHeight: 1.1, overflowWrap: "anywhere" }}>{t.name}</Box>}
-            <Box sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, fontSize: u(Math.min(1.15, 11 / each)), color: A.marigold }}>{amountText(t.left, state.auction.unit)}</Box>
+            <Box sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, fontSize: u(Math.min(1.15, 11 / each)), color: A.gold }}>{amountText(t.left, state.auction.unit)}</Box>
           </Box>
         );
       })}
@@ -95,12 +96,12 @@ const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ state, o
                 <Box sx={{ fontSize: u(1.6), fontWeight: 600, color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}</Box>
                 <Box sx={{ ...poster, fontSize: u(player.name.length > 24 ? 4.4 : player.name.length > 16 ? 5.6 : 6.8), mt: u(0.4), overflowWrap: "anywhere" }}>{player.name}</Box>
                 <Box sx={{ mt: u(0.9), fontSize: u(1.75), lineHeight: 1.3 }}>{detailsOf(player)}</Box>
-                {player.about && <Box sx={{ mt: u(0.4), fontSize: u(1.75), lineHeight: 1.3, color: "#ffd98a" }}>{player.about}</Box>}
+                {player.about && <Box sx={{ mt: u(0.4), fontSize: u(1.75), lineHeight: 1.3, color: "#f1d68a" }}>{player.about}</Box>}
                 {career && <Box sx={{ mt: u(0.8), display: "flex", flexWrap: "wrap", columnGap: u(2) }}>{careerParts(career).map(([l, v]) => <Box key={l} sx={{ fontSize: u(1.5) }}>{l} <Box component="b" sx={{ fontSize: u(2.1), fontVariantNumeric: "tabular-nums" }}>{v}</Box></Box>)}</Box>}
               </Box>
               <Clock endsAt={live.endsAt} offset={offset} total={auction.clock || 15} size={u(9)} />
             </Box>
-            <Box sx={{ mt: "auto", p: `${u(1.5)} ${u(2.2)}`, borderRadius: u(1.4), color: A.ink, background: sold ? "#fff" : A.marigold, display: "flex", alignItems: "center", gap: u(2) }}>
+            <Box sx={{ mt: "auto", p: `${u(1.5)} ${u(2.2)}`, borderRadius: u(1.4), color: A.ink, background: sold ? "#fff" : goldSurface, display: "flex", alignItems: "center", gap: u(2) }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ fontSize: u(1.6), fontWeight: 700 }}>{sold ? (live.usedRtm ? "Matched for" : "Sold for") : live.phase === "rtm" ? `${teamById(state, live.rtmTeamId)?.name} may match` : top ? "Highest bid" : "Base price"}</Box>
                 <Box sx={{ ...poster, fontVariantNumeric: "tabular-nums", fontSize: u(7.4) }}>{amountText(live.price ?? top?.amount ?? live.base, auction.unit)}</Box>
@@ -136,7 +137,7 @@ const Overlay: React.FC<{ state: AuctionState; offset: number }> = ({ state, off
   return (
     <Box sx={{ position: "absolute", left: u(3), right: u(3), bottom: u(3), fontFamily: FONT, color: "#fff" }}>
       <Box sx={{ position: "absolute", right: 0, bottom: `calc(100% + ${u(1)})` }}><SponsorTurn state={state} height={64} /></Box>
-      <Box sx={{ display: "flex", alignItems: "stretch", borderRadius: u(1.1), overflow: "hidden", background: A.velvet, minHeight: u(11), boxShadow: "0 10px 40px rgba(0,0,0,.4)" }}>
+      <Box sx={{ display: "flex", alignItems: "stretch", borderRadius: u(1.1), overflow: "hidden", background: A.board, minHeight: u(11), boxShadow: "0 10px 40px rgba(0,0,0,.4)" }}>
         <PlayerPhoto key={player.id} player={player} sx={{ width: u(11) }} />
         <Box sx={{ flex: 1, minWidth: 0, p: `${u(1.2)} ${u(1.8)}`, display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <Box sx={{ fontSize: u(1.25), color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}</Box>
@@ -144,7 +145,7 @@ const Overlay: React.FC<{ state: AuctionState; offset: number }> = ({ state, off
           <Box sx={{ mt: u(0.4), fontSize: u(1.3), lineHeight: 1.3 }}>{detailsOf(player)}</Box>
         </Box>
         {live.endsAt && <Box sx={{ display: "grid", placeItems: "center", pr: u(1.6) }}><Clock endsAt={live.endsAt} offset={offset} total={auction.clock || 15} size={u(6)} /></Box>}
-        <Box sx={{ flex: "none", minWidth: u(33), maxWidth: u(42), display: "flex", alignItems: "center", gap: u(1.4), p: `${u(1)} ${u(1.8)}`, color: A.ink, background: live.phase === "sold" ? "#fff" : A.marigold }}>
+        <Box sx={{ flex: "none", minWidth: u(33), maxWidth: u(42), display: "flex", alignItems: "center", gap: u(1.4), p: `${u(1)} ${u(1.8)}`, color: A.ink, background: live.phase === "sold" ? "#fff" : goldSurface }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box sx={{ fontSize: u(1.25), fontWeight: 700 }}>{live.phase === "sold" ? "Sold for" : top ? "Highest bid" : "Base price"}</Box>
             <Box sx={{ ...poster, fontVariantNumeric: "tabular-nums", fontSize: u(4) }}>{amountText(live.price ?? top?.amount ?? live.base, auction.unit)}</Box>
@@ -167,7 +168,7 @@ const ScreenPage: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
   const [idle, setIdle] = React.useState(false);
   const { state, problem, offset, onCheers } = useAuction(code, {
     onEvent: (event, now) => {
-      if (event.kind === "sold") setParty({ id: `${event.playerId}-${now.rev}`, color: teamById(now, event.teamId)?.color ?? A.velvet });
+      if (event.kind === "sold") setParty({ id: `${event.playerId}-${now.rev}`, color: teamById(now, event.teamId)?.color ?? A.board });
       if (event.kind === "open" || event.kind === "undo") setParty(null);
       if (sound) {
         if (event.kind === "bid") auctionSounds.bid();
@@ -183,8 +184,8 @@ const ScreenPage: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
     const root = document.documentElement;
     const before = [root.style.background, document.body.style.background];
     root.setAttribute("data-fixed-text", "on");
-    root.style.background = overlay ? "transparent" : A.velvetDeep;
-    document.body.style.background = overlay ? "transparent" : A.velvetDeep;
+    root.style.background = overlay ? "transparent" : A.boardDeep;
+    document.body.style.background = overlay ? "transparent" : A.boardDeep;
     return () => {
       root.removeAttribute("data-fixed-text");
       [root.style.background, document.body.style.background] = before;
@@ -225,10 +226,10 @@ const ScreenPage: React.FC<{ overlay?: boolean }> = ({ overlay }) => {
 
   const frame = { position: "fixed", inset: 0, overflow: "hidden", "--u": "min(1vw, 1.7778vh)" } as const;
   if (overlay) return <AuctionTheme><Box sx={frame}>{state && <Overlay state={state} offset={offset} />}</Box></AuctionTheme>;
-  const button = { color: "#fff", background: "#1d0716", border: "1px solid rgba(255,255,255,.35)", "&:hover": { background: "#3a1530" } } as const;
+  const button = { color: "#fff", background: "#0A1F1A", border: "1px solid rgba(255,255,255,.35)", "&:hover": { background: "#1d4b3b" } } as const;
   return (
     <AuctionTheme>
-      <Box sx={{ ...frame, display: "grid", placeItems: "center", cursor: idle ? "none" : "auto", background: `radial-gradient(90% 100% at 80% 0%, ${A.velvetLight} 0%, ${A.velvet} 45%, ${A.velvetDeep} 100%)` }}>
+      <Box sx={{ ...frame, display: "grid", placeItems: "center", cursor: idle ? "none" : "auto", background: darkBoardBackground }}>
         {state ? <BigScreen state={state} offset={offset} /> : <Typography sx={{ color: "#fff", fontSize: 22 }}>{problem || "Opening the auction"}</Typography>}
         <CheerCloud onCheers={onCheers} size={u(3.4)} />
         {party && <Confetti key={party.id} color={party.color} />}

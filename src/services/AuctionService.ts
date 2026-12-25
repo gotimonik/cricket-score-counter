@@ -1,4 +1,4 @@
-import AuthService from "./AuthService";
+import AuthService, { ApiError } from "./AuthService";
 import type { AuctionRules, TeamMoney } from "../utils/auctionRules";
 import type { Sponsor } from "../utils/sponsors";
 
@@ -166,8 +166,15 @@ export interface AuctionLogRow {
 export type PlayerDraft = Partial<Omit<ManagedPlayer, "base" | "id">> & { basePrice?: number | string };
 type Json = Record<string, unknown>;
 
-const send = <T,>(path: string, method = "GET", body?: unknown) =>
-  AuthService.request<T>(`/auctions${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const send = async <T,>(path: string, method = "GET", body?: unknown): Promise<T> => {
+  try {
+    return await AuthService.request<T>(`/auctions${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  } catch (error) {
+    // The server's own answers always say what is wrong. A bare "not found" comes from one that is older than this app.
+    if (error instanceof ApiError && error.status === 404 && !error.data.message) throw new Error("Auctions aren't ready on the server yet. Please try again later.");
+    throw error;
+  }
+};
 const at = (code: string, rest = "") => `/${encodeURIComponent(code)}${rest}`;
 
 const AuctionService = {

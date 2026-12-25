@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Alert, Box, Button, IconButton, Typography } from "@mui/material";
+import { Alert, Box, Button, IconButton, Tab, Typography } from "@mui/material";
 import { StarBorderRounded, StarRounded, VolumeOffRounded, VolumeUpRounded } from "@mui/icons-material";
 import AuctionService, { type AuctionPlayer } from "../../services/AuctionService";
 import useAuction, { rememberKey, useSecondsLeft } from "../../hooks/useAuction";
@@ -9,11 +9,12 @@ import { amountText } from "../../utils/auctionMoney";
 import { bidProblem, nextBid } from "../../utils/auctionRules";
 import { auctionSounds, speak, unlockSound } from "../../utils/auctionSound";
 import AppSpinner from "../AppSpinner";
+import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField } from "./fields";
-import { A, AuctionFrame, Empty, figures, LinkButton, Note, Paddle, Panel, poster, useDo, inAuction } from "./kit";
+import { A, AuctionFrame, Empty, figures, LinkButton, Note, Paddle, Panel, poster, useDo, inAuction, RoundButton } from "./kit";
 import Stage, { leaderOf, playerOnStage, teamById } from "./Stage";
-import { balanceText, missingText, PlayerRow, PlayersList, PurseBar, squadOf, TeamsList } from "./Squads";
+import { balanceText, missingText, PlayerRow, PlayersList, squadOf, TeamsList } from "./Squads";
 import { TeamTrades } from "./Trades";
 import { announce, callText, keepSound, readSound } from "./voice";
 
@@ -117,34 +118,37 @@ const TeamPage: React.FC = () => {
   const missing = status === "done" ? "" : missingText(state, me);
   const star = (p: AuctionPlayer) => (
     <IconButton aria-label={wishes.includes(p.id) ? `Take ${p.name} off your wish list` : `Put ${p.name} on your wish list`} aria-pressed={wishes.includes(p.id)} onClick={() => toggle(p.id)} sx={{ width: 44, height: 44 }}>
-      {wishes.includes(p.id) ? <StarRounded sx={{ color: A.marigoldDeep }} /> : <StarBorderRounded />}
+      {wishes.includes(p.id) ? <StarRounded sx={{ color: A.goldDeep }} /> : <StarBorderRounded />}
     </IconButton>
   );
-  const button = { width: "100%", minHeight: { xs: 78, sm: 86 }, borderRadius: "14px", ...poster, fontSize: { xs: 27, sm: 34 } } as const;
+  const button = { width: "100%", minHeight: { xs: 62, sm: 86 }, borderRadius: "18px", ...poster, fontSize: { xs: 24, sm: 32 } } as const;
 
   const wishList = state.players.filter((p) => wishes.includes(p.id));
   return (
     <>
       <MetaHelmet pageTitle={`${me.name} in ${auction.name}`} canonical={`/auction/${code}`} robots="noindex,nofollow" />
-      <AuctionFrame title={me.name} back={`/auction/${code}`} actions={<IconButton aria-label={sound ? "Sound off" : "Sound on"} onClick={() => { unlockSound(); if (sound) speak(""); else if (live?.phase === "bidding") speak(callText(state)); keepSound("team", !sound); setSound(!sound); }} sx={{ color: "#fff", width: 44, height: 44 }}>{sound ? <VolumeUpRounded /> : <VolumeOffRounded />}</IconButton>}>
-        {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
-        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mb: 1.75 }}>
-          <Paddle team={me} size={44} up={Boolean(bidding && leading)} />
+      <AuctionFrame title={me.name} back={`/auction/${code}`} line={(
+        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
+          <Paddle team={me} size={40} up={Boolean(bidding && leading)} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={{ fontSize: 15.5 }}><Box component="b" sx={{ ...figures, fontSize: 21 }}>{amountText(me.left, unit)}</Box> left, {squad.length} of {auction.maxSquad} players</Typography>
-            <Box sx={{ my: 0.5 }}><PurseBar team={me} /></Box>
+            <Typography sx={{ fontSize: 15, lineHeight: 1.35 }}><Box component="b" sx={{ ...figures, fontSize: 20 }}>{amountText(me.left, unit)}</Box> left, {squad.length} of {auction.maxSquad} players</Typography>
             <Note>{me.maxBid ? `Highest bid you can make: ${amountText(me.maxBid, unit)}` : "Your squad is full"}</Note>
           </Box>
         </Box>
-        <Box role="group" aria-label="Show" sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 0.5, mb: 1.75, p: 0.5, borderRadius: "12px", background: "#e9dfe7" }}>
-          {([["bid", "Bid"], ["players", "Players"], ["teams", "Teams"]] as const).map(([t, label]) => <Button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} sx={{ minHeight: 42, px: 0.5, background: tab === t ? "#fff" : "transparent", color: A.ink, "&:hover": { background: tab === t ? "#fff" : "#f1e9ef" } }}>{label}</Button>)}
-        </Box>
+      )} actions={<RoundButton aria-label={sound ? "Sound off" : "Sound on"} onClick={() => { unlockSound(); if (sound) speak(""); else if (live?.phase === "bidding") speak(callText(state)); keepSound("team", !sound); setSound(!sound); }}>{sound ? <VolumeUpRounded /> : <VolumeOffRounded />}</RoundButton>}>
+        {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
+        <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Show" fill sx={{ mb: 1.5 }}>
+          <Tab value="bid" label="Bid" />
+          <Tab value="players" label="Players" />
+          <Tab value="teams" label="Teams" />
+        </SlideTabs>
 
         {tab === "bid" && (
           <Box sx={{ display: "grid", gap: 1.75, gridTemplateColumns: "minmax(0,1fr)" }}>
             <Stage
               state={state}
               offset={offset}
+              compact
               idle={<Box><Typography sx={{ ...poster, color: "#fff", fontSize: 28 }}>{status === "setup" ? "The auction hasn't started" : status === "done" ? "The auction is over" : status === "paused" ? "A short break" : "The next player is coming"}</Typography><Typography sx={{ mt: 1, color: "rgba(255,255,255,.88)" }}>{status === "setup" ? "Look at the players and put a star on the ones you want." : status === "done" ? "Your squad is below." : "Keep this page open."}</Typography></Box>}
             />
             {status === "live" && live?.phase === "rtm" && live.rtmTeamId === me.id && (
@@ -161,13 +165,13 @@ const TeamPage: React.FC = () => {
             {bidding && !auction.phoneBids && <Alert severity="info">Raise your hand to bid. The auctioneer enters it.</Alert>}
             {bidding && auction.phoneBids && (
               // Within reach of the thumb, whatever the size of the phone.
-              <Box sx={{ position: "sticky", bottom: "calc(var(--app-bottom-inset, 0px) + 8px)", zIndex: 4, display: "grid", gap: 1, p: 1, m: -1, borderRadius: "18px", background: "rgba(245,241,246,.94)" }}>
+              <Box sx={{ position: "sticky", bottom: "calc(var(--app-bottom-inset, 0px) + 8px)", zIndex: 4, display: "grid", gap: 1, p: 1, m: -1, borderRadius: "18px", background: "rgba(243,247,245,.95)" }}>
                 {leading ? (
                   <Box role="status" sx={{ ...button, display: "grid", placeItems: "center", textAlign: "center", color: "#fff", background: A.sold }}>You have the highest bid</Box>
                 ) : no ? (
-                  <Box role="status" sx={{ ...button, fontSize: 19, fontWeight: 750, fontStretch: "100%", lineHeight: 1.25, px: 2, display: "grid", placeItems: "center", textAlign: "center", color: A.ink, background: "#e0d3dd", boxSizing: "border-box" }}>{no}</Box>
+                  <Box role="status" sx={{ ...button, fontSize: 19, fontWeight: 750, lineHeight: 1.25, px: 2, display: "grid", placeItems: "center", textAlign: "center", color: A.ink, background: "#dfe8e4", boxSizing: "border-box" }}>{no}</Box>
                 ) : (
-                  <Button variant="contained" color="secondary" disabled={busy || timeUp} onClick={() => bid(next)} data-ga-click="auction_bid" sx={{ ...button, boxShadow: "0 5px 0 #c97f00", "&:active": { transform: "translateY(4px)", boxShadow: "0 1px 0 #c97f00" } }}>{timeUp ? "Time is up" : `Bid ${amountText(next, unit)}`}</Button>
+                  <Button variant="contained" color="secondary" disabled={busy || timeUp} onClick={() => bid(next)} data-ga-click="auction_bid" sx={{ ...button, "&:active": { transform: "scale(.98)" } }}>{timeUp ? "Time is up" : `Bid ${amountText(next, unit)}`}</Button>
                 )}
                 {(jumps.length > 0 || !no) && !timeUp && (
                   <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
@@ -188,7 +192,7 @@ const TeamPage: React.FC = () => {
               </Box>
             )}
             <TeamTrades state={state} code={code} authKey={authKey} show={show} doing={doing} />
-            <Panel title="My squad">
+            <Panel title={`My squad in ${auction.name}`}>
               {squad.length ? (
                 <>
                   <Note>{[balanceText(squad), missing].filter(Boolean).join(". ")}</Note>

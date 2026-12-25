@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import { Capacitor } from "@capacitor/core";
+import { hasAds } from "../utils/adRules";
 import { useAdSensePush } from "../hooks/useAdSensePush";
 import { useTranslation } from "react-i18next";
 
@@ -52,9 +53,7 @@ const AdSenseBanner: React.FC<AdSenseBannerProps> = ({
   const pathname =
     typeof window !== "undefined" ? window.location.pathname : "";
 
-  const isBlockedUtilityRoute = [
-    "/create-game",
-  ].includes(pathname);
+  const isBlockedUtilityRoute = !hasAds(pathname);
 
   const shouldRender =
     adsEnabled &&

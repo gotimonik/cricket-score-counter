@@ -69,6 +69,9 @@ body,
 
 html {
   font-size: var(--app-font-size, 16px);
+  /* What the browser scrolls to (a field, a link in the page) stops above
+   * the bottom menu and the ad instead of behind them. */
+  scroll-padding-bottom: calc(max(var(--app-ad-banner-height, 0px), var(--app-tabbar-space, 0px)) + 8px);
 }
 
 html,
@@ -408,7 +411,7 @@ html[data-compact-mode="true"] .app-home-shell {
 
 html[data-compact-mode="true"] .app-score-shell {
   margin-top: calc(9px * var(--app-space-scale, 1)) !important;
-  padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: calc(176px + var(--app-bottom-inset, 0px)) !important;
 }
 
 html[data-compact-mode="true"] .app-score-block {
@@ -420,7 +423,7 @@ html[data-compact-mode="true"] .app-recent-events-block {
 }
 
 html[data-compact-mode="true"] .app-keypad-dock {
-  bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
+  bottom: max(6px, var(--app-bottom-inset, 0px)) !important;
 }
 
 html[data-compact-mode="true"] .app-scoring-keypad {

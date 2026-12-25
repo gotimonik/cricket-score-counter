@@ -1,3 +1,4 @@
+import InlineAd from "./InlineAd";
 import { formatText } from "../utils/matchFormats";
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -559,10 +560,25 @@ const ExplorePage: React.FC = () => {
               </Stack>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: kind === "tournaments" ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))" }, gap: 1.25 }}>
                 {kind === "players"
-                  ? players.map((p) => <PlayerCard key={p.id} p={p} onOpen={() => navigate(`/players/${p.id}`)} />)
+                  ? players.map((p, i) => (
+                      <React.Fragment key={p.id}>
+                        <PlayerCard p={p} onOpen={() => navigate(`/players/${p.id}`)} />
+                        <InlineAd index={i} count={players.length} />
+                      </React.Fragment>
+                    ))
                   : kind === "live"
-                    ? liveFiltered.map((m) => <LiveMatchCard key={m.code} m={m} onOpen={() => navigate(`/join-game/${m.code}`, { state: { backLabel: "Live matches" } })} />)
-                    : tournaments.map((t) => <TournamentCard key={t.id} t={t} onOpen={() => navigate(`/t/${t.id}`)} />)}
+                    ? liveFiltered.map((m, i) => (
+                      <React.Fragment key={m.code}>
+                        <LiveMatchCard m={m} onOpen={() => navigate(`/join-game/${m.code}`, { state: { backLabel: "Live matches" } })} />
+                        <InlineAd index={i} count={liveFiltered.length} />
+                      </React.Fragment>
+                    ))
+                    : tournaments.map((t, i) => (
+                      <React.Fragment key={t.id}>
+                        <TournamentCard t={t} onOpen={() => navigate(`/t/${t.id}`)} />
+                        <InlineAd index={i} count={tournaments.length} />
+                      </React.Fragment>
+                    ))}
               </Box>
               {meta?.hasMore && (
                 <Box sx={{ textAlign: "center", mt: 2 }}>

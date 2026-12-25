@@ -64,7 +64,7 @@ const PushHandler: React.FC = () => {
       autoHideDuration={6000}
       onClose={(_, reason) => reason !== "clickaway" && setShown(null)}
       anchorOrigin={{ vertical: "top", horizontal: "center" }}
-      sx={{ top: "calc(env(safe-area-inset-top, 0px) + 12px) !important" }}
+      sx={{ top: "calc(var(--app-top-inset, 0px) + 12px) !important" }}
       message={shown?.text}
       action={
         shown?.link ? (

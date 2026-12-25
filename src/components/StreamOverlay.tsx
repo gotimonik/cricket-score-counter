@@ -569,8 +569,13 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const [rotated, setRotated] = useState(false);
   const screenSize = useViewportSize(!tv);
   useFixedPageScale(!tv);
-  const insets = useSafeInsets(tv);
+  const edges = useSafeInsets(tv);
   const viewport = tv && rotated ? { w: screenSize.h, h: screenSize.w } : screenSize;
+  // Turned by a quarter: the phone's top (island) is the stage's left side.
+  const insets = tv && rotated ? { top: edges.right, right: edges.bottom, bottom: edges.left, left: edges.top } : edges;
+  /** Width between the island and the home bar. */
+  const usableW = viewport.w - insets.left - insets.right;
+  const tvTop = TV_TOP - TV_EDGE + Math.max(insets.top, TV_EDGE);
   const fromRotate = Boolean((routeState as { fromRotate?: boolean } | null)?.fromRotate);
   const fromViewer = Boolean((routeState as { from?: string } | null)?.from === "viewer");
   const closeTv = () => {
@@ -627,10 +632,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   const videoLayout =
     tv && validYoutubeVideoId
       ? tvVideoLayout({
-          width: viewport.w,
+          width: usableW,
           height: viewport.h,
-          top: 52 + Math.max(insets.top, 12),
-          bottom: rotated ? 0 : insets.bottom,
+          top: tvTop - TV_EDGE,
+          bottom: insets.bottom,
           stacked,
           barWidth: stacked ? STACKED_W : WIDE_W,
           barHeight: graphicsInVideo ? 0 : barOnlyH,
@@ -651,9 +656,9 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
   // one piece, so the bar never changes size between balls and looks the
   // same at 720p, 1080p, 4K or on a phone-sized source.
   // Wide: the full width, or 80% when moved. Stacked: fills ~92% of a portrait width.
-  const fit = (viewport.w * 0.96) / designW;
-  const base = stacked ? (viewport.w * 0.92) / designW : viewport.w / 1920;
-  const tvRoom = Math.max(viewport.h - TV_TOP - 2 * Math.round(Math.min(viewport.w, viewport.h) * 0.025), 100);
+  const fit = (usableW * 0.96) / designW;
+  const base = stacked ? (usableW * 0.92) / designW : usableW / 1920;
+  const tvRoom = Math.max(viewport.h - tvTop - insets.bottom - 2 * Math.round(Math.min(viewport.w, viewport.h) * 0.025), 100);
   const scale = videoLayout
     ? // A moment (FOUR, WICKET, ...) on a wide screen takes the bar's place, so
       // it's fitted to the bar's height instead of growing over the video.
@@ -716,8 +721,8 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
     const gap = 12;
     const below = Math.max(margin, 14) + (tvBarHidden ? 0 : barH * scale + gap);
     const area = videoLayout?.card;
-    const room = area ? area.height : Math.max(viewport.h - TV_TOP - below - gap, 100);
-    const width = area ? area.width : Math.min(viewport.w * 0.92, Math.max(viewport.w * 0.46, TV_CARD_MIN_W));
+    const room = area ? area.height : Math.max(viewport.h - tvTop - insets.bottom - below - gap, 100);
+    const width = area ? area.width : Math.min(usableW * 0.92, Math.max(usableW * 0.46, TV_CARD_MIN_W));
     const cardScale = Math.min(width / cardW, room / Math.max(tvCardH, 1), 1.6);
     const w = cardW * cardScale;
     const h = tvCardH * cardScale;
@@ -728,10 +733,10 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
         style={{
           position: "fixed",
           ...(area
-            ? { left: area.left + (area.width - w) / 2, top: area.top + (stacked ? 0 : lift) }
+            ? { left: insets.left + area.left + (area.width - w) / 2, top: area.top + (stacked ? 0 : lift) }
             : {
-                left: (viewport.w - w) / 2,
-                bottom: rotated ? below + lift : `calc(${below + lift}px + env(safe-area-inset-bottom))`,
+                left: insets.left + (usableW - w) / 2,
+                bottom: below + lift + insets.bottom,
               }),
           width: w,
           height: h,
@@ -767,6 +772,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
           subtitle={tournamentName}
           state={!shownState ? "waiting" : shownState.winningTeam ? "result" : "live"}
           rotated={rotated}
+          insets={insets}
           canFullscreen={canFullscreen}
           onClose={closeTv}
           onRotate={() => setRotated((r) => !r)}
@@ -788,6 +794,7 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             style={{
               position: "fixed",
               ...videoLayout.video,
+              left: insets.left + videoLayout.video.left,
               border: 0,
               borderRadius: stacked ? 0 : 10,
               background: "#000",
@@ -834,18 +841,16 @@ const StreamOverlay: React.FC<{ tv?: boolean }> = ({ tv = false }) => {
             }
           : {
               position: "fixed",
-              left: 0,
-              right: 0,
-              // TV view: stay clear of the phone's home indicator.
+              left: insets.left,
+              right: insets.right,
+              // TV view: stay clear of the island and the home bar.
               [barOnTop ? "top" : "bottom"]:
                 videoLayout
                   ? stacked
                     ? videoLayout.bar.top
-                    : 14 + (rotated ? 0 : insets.bottom)
-                  : tv && !rotated
-                  ? `calc(${Math.max(margin, 14)}px + env(safe-area-inset-bottom))`
+                    : 14 + insets.bottom
                   : tv
-                    ? Math.max(margin, 14)
+                    ? Math.max(margin, 14) + insets.bottom
                     : flush
                     ? 0
                     : margin,
@@ -1800,6 +1805,8 @@ const barName = (name: string): string => {
 const WIDE_W = 1600;
 /** TV view: room the stage's buttons take at the top. */
 const TV_TOP = 64;
+/** The buttons' distance from an edge without an island. */
+const TV_EDGE = 12;
 /** TV view: smallest widths (screen px) of the bar and a card, room permitting. */
 const TV_BAR_MIN_W = 760;
 const TV_CARD_MIN_W = 620;
@@ -1888,18 +1895,26 @@ function useFixedPageScale(enabled: boolean) {
   }, [enabled]);
 }
 
-/** Notch / home indicator sizes in px (TV view lays the video out in numbers). */
+/**
+ * Island and home bar in px (TV view lays things out in numbers). From the
+ * app's own values: env(safe-area-inset-...) is 0 in the iPhone app.
+ */
 function useSafeInsets(enabled: boolean) {
-  const [insets, setInsets] = useState({ top: 0, bottom: 0 });
+  const [insets, setInsets] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
   useLayoutEffect(() => {
     if (!enabled) return undefined;
     const probe = document.createElement("div");
     probe.style.cssText =
-      "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+      "position:fixed;visibility:hidden;pointer-events:none;padding:var(--app-top-inset,0px) env(safe-area-inset-right,0px) var(--app-bottom-inset,0px) env(safe-area-inset-left,0px)";
     document.body.appendChild(probe);
     const read = () => {
       const css = window.getComputedStyle(probe);
-      setInsets({ top: parseFloat(css.paddingTop) || 0, bottom: parseFloat(css.paddingBottom) || 0 });
+      setInsets({
+        top: parseFloat(css.paddingTop) || 0,
+        right: parseFloat(css.paddingRight) || 0,
+        bottom: parseFloat(css.paddingBottom) || 0,
+        left: parseFloat(css.paddingLeft) || 0,
+      });
     };
     read();
     window.addEventListener("resize", read);

@@ -49,11 +49,11 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ open, onClose, shareUrl
           alignItems: "center",
           justifyContent: "center",
           p: {
-            xs: "max(10px, var(--app-safe-top, env(safe-area-inset-top, 0px)))",
+            xs: "max(10px, var(--app-top-inset, 0px))",
             sm: 2,
           },
           pb: {
-            xs: "calc(max(10px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) + var(--app-ad-banner-height, 0px))",
+            xs: "calc(max(10px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))",
             sm: 2,
           },
         }}

@@ -416,7 +416,7 @@ const MainScoreSection: React.FC<{
       style={
         keypadHeight > 0
           ? {
-              paddingBottom: `calc(${keypadHeight}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+              paddingBottom: `calc(${keypadHeight}px + 24px + max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))`,
             }
           : undefined
       }
@@ -426,13 +426,13 @@ const MainScoreSection: React.FC<{
         px: { xs: 1, sm: 2 },
         mt: 1,
         pb: {
-          xs: "calc(205px + env(safe-area-inset-bottom, 0px))",
+          xs: "calc(205px + var(--app-bottom-inset, 0px))",
           sm: 20,
         },
         // Keypad is shorter on small phones (see ScoringKeypad SMALL_SCREEN),
         // so reserve less space under the scorecard for it.
         "@media (max-width: 400px), (max-height: 760px)": {
-          pb: "calc(178px + env(safe-area-inset-bottom, 0px))",
+          pb: "calc(178px + var(--app-bottom-inset, 0px))",
         },
         flex: 1,
         display: "flex",
@@ -496,7 +496,7 @@ const MainScoreSection: React.FC<{
             "& > *": { pointerEvents: "auto" },
           }}
           style={{
-            bottom: `calc(${keypadHeight || 200}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+            bottom: `calc(${keypadHeight || 200}px + 24px + max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))`,
           }}
         >
           {previewSlot}
@@ -513,7 +513,7 @@ const MainScoreSection: React.FC<{
           // Also lift above a Google anchor ad, or the native AdMob banner,
           // if one is ever on screen.
           bottom: {
-            xs: "calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))",
+            xs: "calc(max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))",
           },
           transform: "translateX(-50%)",
           zIndex: 1200,

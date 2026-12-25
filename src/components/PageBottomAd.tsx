@@ -1,5 +1,6 @@
 import React from "react";
 import { Box } from "@mui/material";
+import { hasAds } from "../utils/adRules";
 import AdSenseBanner from "./AdSenseBanner";
 
 /**
@@ -7,7 +8,7 @@ import AdSenseBanner from "./AdSenseBanner";
  * FAQ, How It Works, Support, About, calculators...), just above the footer.
  *
  * Every page gets one except the scoring screen, the stream overlay and
- * admin (NO_AD_ROUTES). It is an in-flow box with reserved height, so it
+ * admin (utils/adRules.ts). It is an in-flow box with reserved height, so it
  * never covers anything. Pages without much text of their own (login, a
  * form) only show it once the page has enough content, because AdSense
  * treats ads on screens without content as a policy risk.
@@ -50,14 +51,6 @@ const USER_CONTENT_ROUTES = [
   "/me",
 ];
 
-/**
- * No ad at all: the scoring screen (people are tapping the keypad), the
- * stream overlay (drawn over someone's video), the TV view, and admin tools (only the
- * site owner sees them; clicks there would count as invalid traffic).
- * The match-history list has its own banner under the list.
- */
-const NO_AD_ROUTES = ["/create-game", "/overlay", "/tv", "/camera", "/admin", "/score-here", "/scorer-invite"];
-
 const matches = (routes: string[], path: string) =>
   routes.some((route) => path === route || path.startsWith(`${route}/`));
 
@@ -69,7 +62,7 @@ const normalize = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
  */
 const adKindFor = (pathname: string): "content" | "user" | "other" | null => {
   const path = normalize(pathname);
-  if (matches(NO_AD_ROUTES, path)) return null;
+  if (!hasAds(path)) return null;
   // Home has its own in-content slots; the list page has one under the list.
   if (path === "/" || path === "/match-history") return null;
   if (matches(CONTENT_ROUTES, path)) return "content";

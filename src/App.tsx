@@ -24,6 +24,8 @@ import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
+import { hasAds } from "./utils/adRules";
+import AdFreeDialog from "./components/AdFreeDialog";
 import PageBottomAd from "./components/PageBottomAd";
 import GetAppRedirect from "./components/GetAppRedirect";
 import ScrollToTop from "./components/ScrollToTop";
@@ -326,6 +328,8 @@ const App = () => {
   // inside that gap and changed the route's DOM before React hydrated it:
   // errors #418 + #422 on every refresh, and the route re-drawn from scratch.
   const [routeContentReady, setRouteContentReady] = React.useState(false);
+  // Loaded on the first page that has ads, whichever page people start on.
+  const adsHere = hasAds(location.pathname);
   const handleRouteContentReady = React.useCallback(
     () => setRouteContentReady(true),
     [],
@@ -341,8 +345,8 @@ const App = () => {
     if (Capacitor.isNativePlatform()) {
       return;
     }
-    // Stream overlay (drawn on top of someone's live video) and TV view: no ads.
-    if (/^\/(overlay|tv|camera)\//.test(window.location.pathname)) {
+    // Stream overlay (drawn on top of someone's live video), TV view, scoring...
+    if (!adsHere) {
       return;
     }
     if (document.getElementById("adsbygoogle-loader")) {
@@ -354,7 +358,7 @@ const App = () => {
     adsenseScript.src =
       "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6031242056409187";
     document.head.appendChild(adsenseScript);
-  }, [isPrerenderUserAgent, routeContentReady]);
+  }, [isPrerenderUserAgent, routeContentReady, adsHere]);
   React.useEffect(() => {
     const preventDefault = (event: Event) => {
       event.preventDefault();
@@ -548,6 +552,7 @@ const App = () => {
           <DeepLinkHandler />
           <PushHandler />
           <AppUpdatePrompt />
+          {Capacitor.isNativePlatform() && <AdFreeDialog />}
           <Box
             component="main"
             sx={{

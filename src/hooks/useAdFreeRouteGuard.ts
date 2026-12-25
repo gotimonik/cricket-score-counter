@@ -14,7 +14,7 @@ import { Capacitor } from "@capacitor/core";
  * page and applies the exclusion. React Router keeps its navigation state in
  * history.state, which survives the reload.
  */
-const AD_FREE_ROUTES = ["/create-game", "/match-history", "/join-game"];
+const AD_FREE_ROUTES = ["/create-game", "/match-history", "/join-game", "/tv", "/overlay", "/camera"];
 
 const isAdFreeRoute = (pathname: string) =>
   AD_FREE_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));

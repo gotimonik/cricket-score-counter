@@ -5,15 +5,13 @@ import {
   AccountTreeRounded,
   CampaignRounded,
   ChevronRightRounded,
-  GroupAddRounded,
-  HandshakeRounded,
+  GavelRounded,
   LiveTvRounded,
   NotificationsActiveRounded,
   PersonSearchRounded,
   WaterDropRounded,
 } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
-import { hasNewAppFeatures } from "../../utils/platform";
 import { BOARD } from "../../utils/brand";
 import { scoreboardBackground, shirtBackground, type Shirt } from "./sporty";
 
@@ -27,14 +25,12 @@ export const LIVE_STREAMING_ID = "live-streaming";
  * (FirstVisitModal, new ANNOUNCEMENT_ID) name the first one in their own words.
  */
 const NEWS: Array<{ title: string; body: string; to: string; icon: React.ReactNode; shirt: Shirt; ga: string }> = [
+  { title: "Hold a player auction", body: "Teams bid live from their phones. Squads go straight into your tournament.", to: "/auction", icon: <GavelRounded />, shirt: "purple", ga: "home_new_auction" },
   { title: "Find players, a team or an umpire", body: "Post what you need. People near you reply.", to: "/looking", icon: <PersonSearchRounded />, shirt: "teal", ga: "home_new_looking" },
   { title: "Live score on your video", body: "Put your score on a YouTube or Facebook stream.", to: `/#${LIVE_STREAMING_ID}`, icon: <LiveTvRounded />, shirt: "red", ga: "home_new_stream" },
   { title: "Follow matches and players", body: "Get told when they play and who won.", to: "/explore/live", icon: <NotificationsActiveRounded />, shirt: "blue", ga: "home_new_follow" },
   { title: "Rain? Get the new target", body: "Overs cut short: the app works out the score to win.", to: "/create-game", icon: <WaterDropRounded />, shirt: "steel", ga: "home_new_rain" },
   { title: "Groups, quarter-finals and finals", body: "Tables fill in by themselves. See who can still qualify.", to: "/tournaments", icon: <AccountTreeRounded />, shirt: "amber", ga: "home_new_groups" },
-  hasNewAppFeatures()
-    ? { title: "More scorers and your sponsors", body: "Let others score your tournament, and show sponsor logos.", to: "/tournaments", icon: <GroupAddRounded />, shirt: "purple", ga: "home_new_scorers" }
-    : { title: "Show your sponsors", body: "Their logos on your tournament page and your live video.", to: "/tournaments", icon: <HandshakeRounded />, shirt: "purple", ga: "home_new_sponsors" },
 ];
 
 /** One line at the top of the hero, so the newest thing is seen without scrolling. */
@@ -68,7 +64,7 @@ export const HomeNewLine: React.FC = () => {
       <Box component="span" sx={{ flex: "none", px: 1, py: 0.3, borderRadius: 99, fontWeight: 900, fontSize: 13, color: "#fff", background: BOARD.green }}>
         {t("New")}
       </Box>
-      <Box component="span" sx={{ minWidth: 0, fontWeight: 800, fontSize: 14.5, lineHeight: 1.25 }}>{t("Find players or an umpire")}</Box>
+      <Box component="span" sx={{ minWidth: 0, fontWeight: 800, fontSize: 14.5, lineHeight: 1.25 }}>{t("Hold a player auction")}</Box>
       <ChevronRightRounded aria-hidden sx={{ flex: "none", fontSize: 20 }} />
     </Box>
   );

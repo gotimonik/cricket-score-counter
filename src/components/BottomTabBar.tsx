@@ -9,12 +9,12 @@ const TABS = [
   { label: "Home", to: "/", icon: <HomeRounded />, on: /^\/$/ },
   { label: "Live", to: "/explore/live", icon: <PodcastsRounded />, on: /^\/(explore\/live|join-game)(\/|$)/ },
   { label: "Score", to: "/create-game", icon: <SportsCricketRounded />, on: /^\/create-game/ },
-  { label: "Tournaments", to: "/tournaments", icon: <EmojiEventsRounded />, on: /^\/(tournaments|t|explore\/tournaments)(\/|$)/ },
+  { label: "Tournaments", to: "/tournaments", icon: <EmojiEventsRounded />, on: /^\/(tournaments|t|auction|explore\/tournaments)(\/|$)/ },
   { label: "Me", to: "/me", icon: <PersonRounded />, on: /^\/(me|account|my-teams|match-history|app-preferences)(\/|$)/ },
 ] as const;
 
-/** Scoring needs the whole screen; signing in is one task to finish. */
-const WITHOUT = /^\/(create-game|score-here|login|signup|reset-password)(\/|$)/;
+/** Scoring and bidding need the whole screen; signing in is one task to finish. */
+const WITHOUT = /^\/(create-game|score-here|login|signup|reset-password|auction\/[^/]+\/(desk|team))(\/|$)/;
 export const hasTabBar = (pathname: string) => !WITHOUT.test(pathname);
 
 const isTyping = (el: EventTarget | null) =>

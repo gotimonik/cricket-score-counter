@@ -31,6 +31,8 @@ type Flash = { bg: string; word: string; wordInk: string; ink: string; rule: str
 const flashLook = (kind: string, colors: Colors): Flash => {
   if (kind === "four") return { bg: ACCENT, word: "FOUR", wordInk: "#fff", ink: "#fff", rule: HI };
   if (kind === "wicket") return { bg: redInto(colors.panel), word: "WICKET", wordInk: "#fff", ink: colors.ink, rule: HI };
+  if (kind === "noBall") return { bg: redInto(ACCENT), word: "NO BALL", wordInk: "#fff", ink: "#fff", rule: HI };
+  if (kind === "replay") return { bg: HI_BAR, word: "REPLAY", wordInk: ON_HI, ink: ON_HI, rule: ON_HI };
   if (kind === "freeHit") return { bg: colors.panel, word: "FREE HIT", wordInk: HI_INK, ink: colors.ink, rule: HI };
   return { bg: HI_BAR, word: kind === "six" ? "SIX" : "", wordInk: ON_HI, ink: ON_HI, rule: ON_HI };
 };
@@ -163,16 +165,22 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
     moment.kind === "six" ||
     moment.kind === "wicket" ||
     moment.kind === "milestone" ||
+    moment.kind === "noBall" ||
+    moment.kind === "replay" ||
     moment.kind === "freeHit"
   ) {
     const look = flashLook(moment.kind, colors);
-    const word = moment.kind === "milestone" ? moment.title : look.word;
-    const name = moment.kind === "milestone" ? moment.name : moment.batter;
+    const word = moment.kind === "milestone" ? moment.title : moment.kind === "wicket" && moment.runOut ? "RUN OUT" : look.word;
+    const name = moment.kind === "milestone" ? moment.name : moment.kind === "replay" ? "Watch it again" : moment.kind === "noBall" ? `Bowler ${moment.bowler}`.trim() : moment.batter;
     const detail =
       moment.kind === "milestone"
         ? moment.detail
         : moment.kind === "wicket"
           ? moment.how
+          : moment.kind === "replay"
+            ? ""
+            : moment.kind === "noBall"
+              ? moment.detail
           : moment.kind === "freeHit"
             ? "Next ball"
             : [moment.batterLine, moment.noBall ? "off a no-ball" : "", moment.bowler ? `bowler ${moment.bowler}` : ""]
@@ -233,7 +241,7 @@ export const MomentView: React.FC<{ moment: Moment; colors: Colors; squads: Squa
                 }}
               >
                 {word}
-                {moment.kind !== "milestone" && moment.kind !== "freeHit" && "!"}
+                {moment.kind !== "milestone" && moment.kind !== "freeHit" && moment.kind !== "replay" && "!"}
               </span>
               <span
                 style={{

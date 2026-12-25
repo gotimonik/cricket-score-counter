@@ -42,8 +42,8 @@ const AppLoader: React.FC<AppLoaderProps> = ({
       gap: 1.5,
       // Keep the indicator centred in the visible area on iOS, where the
       // web view extends under the status bar and home indicator.
-      pt: "env(safe-area-inset-top, 0px)",
-      pb: "env(safe-area-inset-bottom, 0px)",
+      pt: "var(--app-top-inset, 0px)",
+      pb: "var(--app-bottom-inset, 0px)",
       background:
         variant === "page"
           ? "var(--app-page-gradient, linear-gradient(135deg, #43cea2 0%, #185a9d 100%))"

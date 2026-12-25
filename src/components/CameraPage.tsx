@@ -61,10 +61,11 @@ const CameraPage: React.FC = () => {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        minHeight: "calc(100dvh - var(--app-root-offset, 0px))",
         boxSizing: "border-box",
         px: 3,
-        py: "max(env(safe-area-inset-top), 24px)",
+        pt: "max(var(--app-safe-top, 0px), 24px)",
+        pb: "max(var(--app-bottom-inset, 0px), 24px)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",

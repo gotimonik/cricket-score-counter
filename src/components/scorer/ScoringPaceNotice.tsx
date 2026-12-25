@@ -27,7 +27,7 @@ const ScoringPaceNotice: React.FC<{
         onClose={(_e, reason) => reason !== "clickaway" && onClose()}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         // Just above the scoring buttons: the score it asks about stays in view.
-        sx={{ "&.MuiSnackbar-root": { bottom: "calc(196px + env(safe-area-inset-bottom, 0px) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px)) !important" } }}
+        sx={{ "&.MuiSnackbar-root": { bottom: "calc(196px + var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px)) !important" } }}
       >
         <Alert
           severity="warning"

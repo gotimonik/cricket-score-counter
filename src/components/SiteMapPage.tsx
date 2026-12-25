@@ -25,6 +25,11 @@ const publicLinks = [
     description: "Enter a match code to follow a live scoreboard.",
   },
   {
+    href: "/auction",
+    title: "Player Auction",
+    description: "Hold a live player auction for your tournament, or watch one.",
+  },
+  {
     href: "/looking",
     title: "Looking For",
     description: "Find players, a team, an opponent, an umpire or a scorer near you.",

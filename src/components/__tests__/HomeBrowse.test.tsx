@@ -14,7 +14,7 @@ test("every place is one tap away, and my player card goes through sign-up", () 
   render(<HomeBrowse onMyCard={onMyCard} />);
   const menu = within(screen.getByRole("navigation", { name: "Where do you want to go?" }));
   expect(menu.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
-    "/explore/live", "/explore/tournaments", "/explore", "/explore/leaderboards", "/looking", "/match-history", "/my-teams",
+    "/auction", "/explore/live", "/explore/tournaments", "/explore", "/explore/leaderboards", "/looking", "/match-history", "/my-teams",
   ]);
   fireEvent.click(menu.getByRole("button", { name: "My player card" }));
   expect(onMyCard).toHaveBeenCalled();

@@ -19,6 +19,7 @@ import {
   LoginRounded,
   LogoutRounded,
   ManageAccountsRounded,
+  PlayCircleRounded,
   MenuBookRounded,
   MoreVert,
   PhonelinkRounded,
@@ -36,6 +37,7 @@ import {
   TimerRounded,
   TrackChangesRounded,
   TravelExploreRounded,
+  GavelRounded,
   PersonSearchRounded,
 } from "@mui/icons-material";
 import {
@@ -66,6 +68,8 @@ import AuthService from "../services/AuthService";
 import { BOARD } from "../utils/brand";
 import { setHeaderSlot } from "../utils/headerSlot";
 import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
+import { canEarnAdFree } from "../hooks/useAdMob";
+import { openAdFreeDialog } from "./AdFreeDialog";
 import AppLogo from "./AppLogo";
 import ConfirmDialog from "./ConfirmDialog";
 import NotificationBell from "./player/NotificationBell";
@@ -156,7 +160,7 @@ const profileSheetSx = {
   bottom: 0,
   width: "100%",
   maxWidth: "100%",
-  maxHeight: "calc(100% - 28px - var(--app-safe-top, env(safe-area-inset-top, 0px)))",
+  maxHeight: "calc(100% - 12px - max(16px, var(--app-top-inset, 0px)))",
   borderRadius: "22px 22px 0 0",
   pb: "calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px))",
   overscrollBehavior: "contain",
@@ -685,6 +689,19 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><PersonSearchRounded /></Box>
           {t("Find players, teams & umpires")}
         </MenuItem>
+        <MenuItem
+          className="profile-menu-left"
+          data-ga-click="open_auction_from_profile"
+          selected={location.pathname.startsWith("/auction")}
+          onClick={() => {
+            handleProfileClose();
+            go("/auction");
+          }}
+          sx={profileRowSx}
+        >
+          <Box className="profile-menu-icon" sx={profileIconSx}><GavelRounded /></Box>
+          {t("Player auction")}
+        </MenuItem>
 
         <ListSubheader disableSticky sx={profileSectionSx}>
           {t("More")}
@@ -702,6 +719,20 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><MenuBookRounded /></Box>
           {t("Learn Cricket")}
         </MenuItem>
+        {canEarnAdFree() && (
+          <MenuItem
+            className="profile-menu-right"
+            data-ga-click="open_ad_free_from_profile"
+            onClick={() => {
+              handleProfileClose();
+              openAdFreeDialog();
+            }}
+            sx={profileRowSx}
+          >
+            <Box className="profile-menu-icon" sx={profileIconSx}><PlayCircleRounded /></Box>
+            {t("No ads for 24 hours")}
+          </MenuItem>
+        )}
         {/* Phones have Home in the bottom bar. */}
         {!phone && (
         <MenuItem

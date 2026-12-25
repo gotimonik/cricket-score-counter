@@ -31,6 +31,7 @@ const STATIC_PAGES = [
   ["/how-it-works", "monthly", "0.7"],
   ["/faq", "monthly", "0.7"],
   ["/tournaments", "weekly", "0.7"],
+  ["/auction", "weekly", "0.8"],
   ["/download-app", "weekly", "0.6"],
   ["/about", "monthly", "0.6"],
   ["/support", "monthly", "0.6"],

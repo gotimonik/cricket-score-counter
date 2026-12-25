@@ -160,7 +160,12 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+                "If you choose to go live from the Android or iPhone app, it uses your camera and microphone while that screen is open. The video and sound go directly from your phone to the streaming service you chose, such as YouTube; we do not receive or store them. For an instant replay, the app keeps the last few seconds of the video on your phone and replaces them all the time. Your stream key stays on your phone and is only saved, encrypted, if you ask the app to remember it. Get permission from the people you film, and from a parent or guardian for children.",
+              )}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "In the Android app you can connect your Google account to go live on your YouTube channel without a stream key. This uses YouTube API Services. The app uses the access only to create the live stream you ask for, set its thumbnail, send your video to it, and end it; it does not read your other videos, subscribers or messages. Google gives the access directly to your phone, and we do not receive or store it on our servers. Your phone remembers which account you chose. You can take the access away at any time in your Google security settings: https://security.google.com/settings/security/permissions. The YouTube Terms of Service (https://www.youtube.com/t/terms) and the Google Privacy Policy (https://policies.google.com/privacy) apply.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
@@ -169,6 +174,14 @@ const PrivacyPolicy: React.FC = () => {
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
                 "If you post on the Looking for board, anyone can see the post, with your name, the city or area, and a link to your player profile if it isn't private. A phone number you add is never shown on the board: only people who reply to you can see it. Your reply, with your phone number if you add one, is shown only to the person who posted. When something is reported, our administrators can read the post, the reported reply and the accounts involved. Posts and their replies are deleted about 60 days after the post ends, when you delete the post, or when you delete your account. People you block are kept in your account until you unblock them.",
+              )}
+            </Typography>
+            <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+              {t("Player Auctions")}
+            </Typography>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "If you put your name in for a player auction, the organizer and the helpers they choose see everything you fill in, including your phone number, your answers and your payment reference. Once the organizer accepts you, anyone who can open the auction sees your name, photo, city or area, playing details and the price you were sold for, also on the big screen and on live video. Your phone number is never shown there. Entry fees are paid directly to the organizer; we do not process or receive the money. If you guess prices while watching, the name you enter is shown on the list of best guessers. The organizer can remove you at any time, and deleting an auction deletes its players and their details. When you delete your account, your phone number, photo and details are removed from auctions you entered while signed in, and only your name and result remain.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

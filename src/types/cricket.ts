@@ -190,6 +190,8 @@ export interface ScoreState {
   bowlerPick?: number;
   /** Colours of the stream overlay and TV view, picked by the scorer (utils/overlayThemes.ts). */
   overlayTheme?: string;
+  /** Shape of the score bar on the stream overlay and TV view (utils/overlayBars.ts). */
+  overlayBar?: string;
   /** The scorer records where each scoring shot went (wagon wheel). */
   shotTracking?: boolean;
   /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */

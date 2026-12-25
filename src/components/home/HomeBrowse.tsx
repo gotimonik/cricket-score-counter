@@ -4,6 +4,7 @@ import { Box, Typography } from "@mui/material";
 import {
   BadgeRounded,
   EmojiEventsRounded,
+  GavelRounded,
   GroupsRounded,
   HistoryRounded,
   LeaderboardRounded,
@@ -15,10 +16,11 @@ import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
 import { SHIRTS, shirtBackground, type Shirt } from "./sporty";
 
-type Place = { label: string; icon: React.ReactNode; shirt: Shirt; ga: string } & ({ to: string } | { mine: true });
+type Place = { label: string; icon: React.ReactNode; shirt: Shirt; ga: string; wide?: boolean } & ({ to: string } | { mine: true });
 
-/** Short names, one icon each. Eight fill the rows on phones (2 across) and computers (4 across). */
+/** Short names, one icon each. The first has a row of its own; the other eight fill the rows on phones (2 across) and computers (4 across). */
 const PLACES: Place[] = [
+  { label: "Player auction", to: "/auction", icon: <GavelRounded />, shirt: "purple", ga: "home_browse_auction", wide: true },
   { label: "Live matches", to: "/explore/live", icon: <PodcastsRounded />, shirt: "red", ga: "home_browse_live" },
   { label: "Tournaments", to: "/explore/tournaments", icon: <EmojiEventsRounded />, shirt: "amber", ga: "home_browse_tournaments" },
   { label: "Players", to: "/explore", icon: <SearchRounded />, shirt: "blue", ga: "home_browse_players" },
@@ -39,7 +41,7 @@ const HomeBrowse: React.FC<{ onMyCard: () => void }> = ({ onMyCard }) => {
       </Typography>
       <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: { xs: 1, sm: 1.25 }, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" } }}>
         {PLACES.map((place) => (
-          <Box component="li" key={place.label} sx={{ minWidth: 0, display: "flex" }}>
+          <Box component="li" key={place.label} sx={{ minWidth: 0, display: "flex", ...(place.wide ? { gridColumn: "1 / -1" } : {}) }}>
             <Box
               {...("to" in place ? { component: RouterLink, to: place.to } : { component: "button", type: "button", onClick: onMyCard })}
               data-ga-click={place.ga}
@@ -48,12 +50,12 @@ const HomeBrowse: React.FC<{ onMyCard: () => void }> = ({ onMyCard }) => {
                 overflow: "hidden",
                 flex: 1,
                 minWidth: 0,
-                minHeight: { xs: 112, sm: 118 },
+                minHeight: place.wide ? 74 : { xs: 112, sm: 118 },
                 boxSizing: "border-box",
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
+                flexDirection: place.wide ? "row" : "column",
+                alignItems: place.wide ? "center" : "flex-start",
+                justifyContent: place.wide ? "flex-start" : "space-between",
                 gap: 1,
                 p: { xs: 1.25, sm: 1.75 },
                 border: "1px solid rgba(255,255,255,0.22)",

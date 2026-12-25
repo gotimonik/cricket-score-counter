@@ -22,6 +22,8 @@ type Props = {
   subtitle: string;
   state: "live" | "result" | "waiting";
   rotated: boolean;
+  /** Room for the island and the home bar, as the stage lies. */
+  insets: { top: number; right: number; bottom: number; left: number };
   /** Web only: the browser's full-screen API. */
   canFullscreen: boolean;
   onClose: () => void;
@@ -54,7 +56,7 @@ const iconButton: React.CSSProperties = {
   flex: "none",
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFullscreen, onClose, onRotate, onFullscreen, quiet, compact, hasVideo }) => (
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, quiet, compact, hasVideo }) => (
   <div
     data-testid="tv-backdrop"
     style={{
@@ -88,8 +90,8 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
         position: "absolute",
         left: 0,
         right: 0,
-        top: "max(env(safe-area-inset-top), 12px)",
-        padding: "0 max(env(safe-area-inset-left), 14px) 0 max(env(safe-area-inset-right), 14px)",
+        top: Math.max(insets.top, 12),
+        padding: `0 ${Math.max(insets.right, 14)}px 0 ${Math.max(insets.left, 14)}px`,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
@@ -129,9 +131,10 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, canFulls
     <div
       style={{
         position: "absolute",
-        left: 0,
-        right: 0,
-        top: "14%",
+        left: insets.left,
+        right: insets.right,
+        // Always under the buttons (38px), also on small phones.
+        top: `max(14%, ${Math.max(insets.top, 12) + 38 + 20}px)`,
         padding: "0 6%",
         textAlign: "center",
         opacity: quiet ? 0 : 1,

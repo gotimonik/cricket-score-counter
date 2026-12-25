@@ -1,3 +1,4 @@
+import InlineAd from "./InlineAd";
 import { formatText } from "../utils/matchFormats";
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -16,6 +17,7 @@ import {
 } from "@mui/material";
 import { EmojiEventsRounded, CampaignRounded, LeaderboardRounded, RefreshRounded, PersonSearchRounded, PlaceRounded, SearchRounded } from "@mui/icons-material";
 import AppBar from "./AppBar";
+import LiveAuctions, { useLiveAuctions } from "./auction/LiveAuctions";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
 import ExploreService, { tournamentWhen, type LiveMatchSummary, type PageMeta, type PublicTournamentSummary, type TournamentWhen } from "../services/ExploreService";
@@ -267,7 +269,9 @@ const ExplorePage: React.FC = () => {
       [m.team1Name, m.team2Name, m.tournament?.name ?? "", m.tournament?.location ?? ""].some((v) => v.toLowerCase().includes(needle)),
     );
   }, [liveMatches, q]);
-  const liveCount = liveMatches?.length ?? 0;
+  const liveAuctions = useLiveAuctions(kind === "live");
+  const auctionsFound = q.length >= 2 ? liveAuctions.filter((a) => [a.name, a.city, ...a.teams.map((x) => x.name)].some((v) => v.toLowerCase().includes(q.toLowerCase()))) : liveAuctions;
+  const liveCount = (liveMatches?.length ?? 0) + liveAuctions.length;
   const showSections = kind === "tournaments" && !status && q.length < 2;
   const sectionItems = React.useMemo(
     () => (sections ? [...sections.live.items, ...sections.upcoming.items, ...sections.recent.items] : []),
@@ -433,6 +437,8 @@ const ExplorePage: React.FC = () => {
             </Alert>
           )}
 
+          {kind === "live" && <LiveAuctions auctions={auctionsFound} titleColor={ink} />}
+
           {loading && list.length === 0 ? (
             // First load for this tab: placeholders in the same grid as the
             // results, so the page keeps its shape.
@@ -559,10 +565,25 @@ const ExplorePage: React.FC = () => {
               </Stack>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: kind === "tournaments" ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))" }, gap: 1.25 }}>
                 {kind === "players"
-                  ? players.map((p) => <PlayerCard key={p.id} p={p} onOpen={() => navigate(`/players/${p.id}`)} />)
+                  ? players.map((p, i) => (
+                      <React.Fragment key={p.id}>
+                        <PlayerCard p={p} onOpen={() => navigate(`/players/${p.id}`)} />
+                        <InlineAd index={i} count={players.length} />
+                      </React.Fragment>
+                    ))
                   : kind === "live"
-                    ? liveFiltered.map((m) => <LiveMatchCard key={m.code} m={m} onOpen={() => navigate(`/join-game/${m.code}`, { state: { backLabel: "Live matches" } })} />)
-                    : tournaments.map((t) => <TournamentCard key={t.id} t={t} onOpen={() => navigate(`/t/${t.id}`)} />)}
+                    ? liveFiltered.map((m, i) => (
+                      <React.Fragment key={m.code}>
+                        <LiveMatchCard m={m} onOpen={() => navigate(`/join-game/${m.code}`, { state: { backLabel: "Live matches" } })} />
+                        <InlineAd index={i} count={liveFiltered.length} />
+                      </React.Fragment>
+                    ))
+                    : tournaments.map((t, i) => (
+                      <React.Fragment key={t.id}>
+                        <TournamentCard t={t} onOpen={() => navigate(`/t/${t.id}`)} />
+                        <InlineAd index={i} count={tournaments.length} />
+                      </React.Fragment>
+                    ))}
               </Box>
               {meta?.hasMore && (
                 <Box sx={{ textAlign: "center", mt: 2 }}>

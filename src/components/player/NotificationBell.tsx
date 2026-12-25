@@ -4,6 +4,7 @@ import { Badge, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } f
 import {
   NotificationsRounded,
   ForumRounded,
+  GavelRounded,
   GroupAddRounded,
   HowToRegRounded,
   PersonSearchRounded,
@@ -27,6 +28,7 @@ const ICONS: Record<AppNotification["type"], React.ReactNode> = {
   match_alert: <SportsCricketRounded />,
   scorer_joined: <HowToRegRounded />,
   looking_reply: <ForumRounded />,
+  auction: <GavelRounded />,
 };
 
 const timeAgo = (iso: string) => {

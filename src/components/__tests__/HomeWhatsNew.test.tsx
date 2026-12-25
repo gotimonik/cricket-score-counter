@@ -16,8 +16,8 @@ jest.mock(
 test("the newest feature is first in the list and in the line at the top", () => {
   render(<><HomeNewLine /><HomeWhatsNew /></>);
   const links = screen.getAllByRole("link");
-  expect(links[0]).toHaveAttribute("href", "/looking");
-  expect(links[1]).toHaveAttribute("href", "/looking");
+  expect(links[0]).toHaveAttribute("href", "/auction");
+  expect(links[1]).toHaveAttribute("href", "/auction");
   expect(links.length).toBeLessThanOrEqual(7);
 });
 

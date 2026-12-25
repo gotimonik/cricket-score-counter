@@ -1,6 +1,8 @@
 // Shared between the stream overlay page and its editor (kept separate so
 // the share sheet does not pull the overlay page into its bundle).
 
+import type { OverlayBar } from "./overlayBars";
+
 export type OverlayOptions = {
   x: number | null;
   y: number | null;
@@ -8,6 +10,8 @@ export type OverlayOptions = {
   top: boolean;
   /** Theme id, "#rrggbb", or "" to follow the scorer's choice (overlayThemes.ts). */
   theme: string;
+  /** Shape of the wide bar, or "" to follow the scorer's choice (overlayBars.ts). */
+  bar: OverlayBar | "";
   scale: number;
   bg: string;
   players: boolean;
@@ -26,6 +30,8 @@ export const OVERLAY_PREVIEW_READY = "csc-overlay-ready";
 
 /** Cards the scorer can put on the stream overlay and TV view ("hide" goes back to the bar). */
 export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership" | "next" | "fixtures" | "player" | "squads" | "squad" | "compare" | "hide"
+  // The last ball again: a ribbon here, the video itself on the phone that films (LiveStreamActivity)
+  | "replay"
   // Match analysis
   | "fow" | "overs" | "manhattan" | "worm" | "runrate" | "wagon" | "teams" | "equation" | "mvp"
   // Tournament, and a free message

@@ -3,6 +3,7 @@ import { Box, Typography } from "@mui/material";
 import { EmojiEventsRounded } from "@mui/icons-material";
 import { BOARD } from "../../utils/brand";
 import { scoreboardBackground } from "../home/sporty";
+import InlineAd from "../InlineAd";
 import PlayerAvatar from "../player/PlayerAvatar";
 
 export interface BoardEntry {
@@ -127,7 +128,12 @@ const BoardList: React.FC<{ entries: BoardEntry[]; unit: string }> = ({ entries,
       {podium && <Podium entries={entries.slice(0, 3)} unit={unit} />}
       {rest.length > 0 && (
         <Box component="ol" aria-label={podium ? "Fourth place and below" : "Ranking"} sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 0.75 }}>
-          {rest.map((entry) => <Row key={entry.id} entry={entry} unit={unit} />)}
+          {rest.map((entry, i) => (
+            <React.Fragment key={entry.id}>
+              <Row entry={entry} unit={unit} />
+              <InlineAd as="li" index={i} count={rest.length} />
+            </React.Fragment>
+          ))}
         </Box>
       )}
     </>

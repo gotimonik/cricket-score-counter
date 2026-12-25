@@ -1,7 +1,9 @@
 import React from "react";
 import { Box, Typography, Link } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { openAdFreeDialog } from "./AdFreeDialog";
 import {
+  canEarnAdFree,
   isPrivacyOptionsRequired,
   showPrivacyOptions,
   subscribePrivacyOptionsRequired,
@@ -71,6 +73,7 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/join-game", label: "Join a Match" },
       { href: "/tournaments", label: "Tournaments" },
       { href: "/explore", label: "Explore players & tournaments" },
+      { href: "/auction", label: "Player auction" },
       { href: "/looking", label: "Find players, teams & umpires" },
       { href: "/me", label: "Player Profile" },
       { href: "/download-app", label: "Download App" },
@@ -162,6 +165,11 @@ const Footer: React.FC = () => {
         {[["/privacy-policy", "Privacy"], ["/terms", "Terms"], ["/support", "Help"]].map(([href, label]) => (
           <Link key={href} href={href} underline="hover" sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 600, fontSize: 14 }}>{t(label)}</Link>
         ))}
+        {canEarnAdFree() && (
+          <Link component="button" type="button" underline="hover" onClick={openAdFreeDialog} data-ga-click="open_ad_free_from_footer" sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 800, fontSize: 14, fontFamily: "inherit" }}>
+            {t("No ads for 24 hours")}
+          </Link>
+        )}
         <Link component="button" type="button" underline="hover" aria-expanded={allLinks} aria-controls="footer-links" onClick={() => setAllLinks((open) => !open)} sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 800, fontSize: 14, fontFamily: "inherit" }}>
           {t(allLinks ? "Fewer links" : "All links")}
         </Link>

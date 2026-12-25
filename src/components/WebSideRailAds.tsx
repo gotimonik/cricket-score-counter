@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
+import { hasAds } from "../utils/adRules";
 import { useAdSensePush } from "../hooks/useAdSensePush";
 
 /**
@@ -29,11 +30,6 @@ const GAP = 24; // space between content and rail, and rail and window edge
 const TOP_OFFSET = 96; // below the app bar
 const MIN_VIEWPORT_WIDTH = CONTENT_MAX_WIDTH + 2 * (RAIL_WIDTH + GAP * 2);
 const MIN_VIEWPORT_HEIGHT = RAIL_HEIGHT + TOP_OFFSET + GAP;
-
-// The scoring screen (people are scoring: no distractions) and admin tools.
-// Every other page gets rails: they sit in the empty gutters, never on content.
-const BLOCKED_ROUTES = ["/create-game"];
-const BLOCKED_PREFIXES: string[] = ["/create-game/", "/admin/"];
 
 const hasRoomForRails = () =>
   typeof window !== "undefined" &&
@@ -87,9 +83,8 @@ function WebSideRailAds() {
     !Capacitor.isNativePlatform() &&
     !(typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap");
 
-  const blocked =
-    BLOCKED_ROUTES.includes(location.pathname) ||
-    BLOCKED_PREFIXES.some((p) => location.pathname.startsWith(p));
+  // They sit in the empty gutters, never on content.
+  const blocked = !hasAds(location.pathname);
 
   useEffect(() => {
     if (!adsEnabled) return;

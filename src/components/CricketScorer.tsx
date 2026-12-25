@@ -21,6 +21,7 @@ import { ballEffect, legalBallsIn } from "../utils/undoBall";
 import DroppedCatchModal from "../modals/DroppedCatchModal";
 import { buildScorecardsFromEvents, getEventTotalRuns, isLegalDelivery } from "../utils/scorecard";
 import { loadStreamTheme, saveStreamTheme } from "../utils/overlayThemes";
+import { loadStreamBar, parseOverlayBar, saveStreamBar } from "../utils/overlayBars";
 import { decodeScoreStateWire, encodeScoreStateForWire } from "../utils/scoreStateWire";
 import { splitInnings } from "../utils/keptInnings";
 import { dummyKindOf, dummyMatch } from "../utils/dummyMatch";
@@ -209,6 +210,8 @@ const AppBarSection: React.FC<{
   onShowPlayerPreferences?: () => void;
   onSaveMatch?: () => void;
   isShareModalOpen: boolean;
+  /** Team names for the YouTube thumbnail. */
+  shareTeams: string[];
   shareUrl: string;
   setShareModalOpen: (v: boolean) => void;
   /** Story image of the current score for the share sheet. */
@@ -237,6 +240,7 @@ const AppBarSection: React.FC<{
   onShowPlayerPreferences,
   onSaveMatch,
   isShareModalOpen,
+  shareTeams,
   shareUrl,
   setShareModalOpen,
   makeShareImage,
@@ -283,6 +287,7 @@ const AppBarSection: React.FC<{
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       tvGameId={gameId || undefined}
+      teams={shareTeams}
       scoringHere
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
@@ -416,7 +421,7 @@ const MainScoreSection: React.FC<{
       style={
         keypadHeight > 0
           ? {
-              paddingBottom: `calc(${keypadHeight}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+              paddingBottom: `calc(${keypadHeight}px + 24px + max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))`,
             }
           : undefined
       }
@@ -426,13 +431,13 @@ const MainScoreSection: React.FC<{
         px: { xs: 1, sm: 2 },
         mt: 1,
         pb: {
-          xs: "calc(205px + env(safe-area-inset-bottom, 0px))",
+          xs: "calc(205px + var(--app-bottom-inset, 0px))",
           sm: 20,
         },
         // Keypad is shorter on small phones (see ScoringKeypad SMALL_SCREEN),
         // so reserve less space under the scorecard for it.
         "@media (max-width: 400px), (max-height: 760px)": {
-          pb: "calc(178px + env(safe-area-inset-bottom, 0px))",
+          pb: "calc(178px + var(--app-bottom-inset, 0px))",
         },
         flex: 1,
         display: "flex",
@@ -496,7 +501,7 @@ const MainScoreSection: React.FC<{
             "& > *": { pointerEvents: "auto" },
           }}
           style={{
-            bottom: `calc(${keypadHeight || 200}px + 24px + max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))`,
+            bottom: `calc(${keypadHeight || 200}px + 24px + max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))`,
           }}
         >
           {previewSlot}
@@ -513,7 +518,7 @@ const MainScoreSection: React.FC<{
           // Also lift above a Google anchor ad, or the native AdMob banner,
           // if one is ever on screen.
           bottom: {
-            xs: "calc(max(8px, env(safe-area-inset-bottom, 0px)) + var(--web-anchor-ad-bottom, 0px) + var(--app-ad-banner-height, 0px))",
+            xs: "calc(max(8px, var(--app-bottom-inset, 0px)) + var(--app-ad-banner-height, 0px))",
           },
           transform: "translateX(-50%)",
           zIndex: 1200,
@@ -807,6 +812,7 @@ const CricketScorer: React.FC = () => {
   // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
   const [streamControlsOpen, setStreamControlsOpen] = useState(false);
   const [streamTheme, setStreamTheme] = useState(loadStreamTheme);
+  const [streamBar, setStreamBar] = useState(loadStreamBar);
   // Tell the live server which signed-in account is scoring: only that
   // account (on any device) can get this match's private overlay link.
   // Re-sent after reconnects, and when the user signs in or out.
@@ -2415,6 +2421,7 @@ const CricketScorer: React.FC = () => {
       const payload = {
         ...encodeScoreStateForWire(data),
         ...(streamTheme ? { overlayTheme: streamTheme } : {}),
+        ...(streamBar ? { overlayBar: streamBar } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
         ...(dummy ? { dummy: true } : {}),
         gameId,
@@ -2438,7 +2445,7 @@ const CricketScorer: React.FC = () => {
       }
       webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, full);
     },
-    [gameId, webSocketService, streamTheme, movedReason, dummy],
+    [gameId, webSocketService, streamTheme, streamBar, movedReason, dummy],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -2589,6 +2596,7 @@ const CricketScorer: React.FC = () => {
       tiedSuperOversRef.current = context ? [...context.completed] : [];
       setIsTieBreakerActive(Boolean(context));
       if (match.overlayTheme) setStreamTheme(match.overlayTheme);
+      if (match.overlayBar) setStreamBar(parseOverlayBar(match.overlayBar));
       applySnapshot(match);
 
       // A choice the other phone was still waiting for: ask it here.
@@ -3298,6 +3306,7 @@ const CricketScorer: React.FC = () => {
               : undefined
           }
           isShareModalOpen={isShareModalOpen}
+          shareTeams={teams}
           shareUrl={shareUrl}
           setShareModalOpen={setShareModalOpen}
           makeShareImage={() => {
@@ -4065,6 +4074,11 @@ const CricketScorer: React.FC = () => {
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
           theme={streamTheme}
+          bar={streamBar}
+          onBar={(bar) => {
+            setStreamBar(bar);
+            saveStreamBar(bar);
+          }}
           onTheme={(theme) => {
             setStreamTheme(theme);
             saveStreamTheme(theme);

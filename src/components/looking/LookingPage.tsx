@@ -8,6 +8,7 @@ import AuthService from "../../services/AuthService";
 import type { PageMeta } from "../../services/ExploreService";
 import LookingService, { LOOKING_KINDS, type LookingKind, type LookingPost, type MyLooking } from "../../services/LookingService";
 import PlayerAccountService from "../../services/PlayerAccountService";
+import InlineAd from "../InlineAd";
 import AppBar from "../AppBar";
 import ConfirmDialog from "../ConfirmDialog";
 import MetaHelmet from "../MetaHelmet";
@@ -219,16 +220,18 @@ const LookingPage: React.FC = () => {
           ) : (
             <>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>
-                {posts.map((post) => {
+                {posts.map((post, i) => {
                   const about: About = { postId: post.id, name: post.by.name };
                   return (
+                    <React.Fragment key={post.id}>
                     <PostCard
-                      key={post.id}
                       post={post}
                       onReply={() => (signedIn ? setReplyTo(post) : signIn(PATH))}
                       onReport={() => act(about, setReporting)}
                       onBlock={() => act(about, setBlocking)}
                     />
+                    <InlineAd index={i} count={posts.length} />
+                    </React.Fragment>
                   );
                 })}
               </Box>

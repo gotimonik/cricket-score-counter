@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useRef } from "react";
 import {
   AdMob,
   BannerAdPosition,
   BannerAdPluginEvents,
   BannerAdSize,
   InterstitialAdPluginEvents,
+  RewardAdPluginEvents,
   MaxAdContentRating,
   AdmobConsentStatus,
   type AdMobError,
 } from "@capacitor-community/admob";
-import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
+import { Capacitor } from "@capacitor/core";
 import {
   ADMOB_BANNER_AD_ID,
   ADMOB_INTERSTITIAL_AD_ID,
+  ADMOB_REWARDED_AD_ID,
 } from "../utils/constant";
+import { adsAllowed } from "../utils/adRules";
 
 // Play Store's Families ad-format review flagged this app for "ad walls" /
 // interstitials that "interfere with normal app use" -- every one of
@@ -135,6 +137,9 @@ const preloadInterstitial = async (): Promise<void> => {
   }
 };
 
+/** On window, when someone has closed a full-screen ad. */
+export const INTERSTITIAL_CLOSED = "app:interstitial-closed";
+
 const addInterstitialListeners = async () => {
   if (interstitialListenersAdded) return;
   interstitialListenersAdded = true;
@@ -143,23 +148,119 @@ const addInterstitialListeners = async () => {
     void preloadInterstitial();
   };
   // Load the next one once this one is closed (or couldn't be shown).
-  await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, next);
+  await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => {
+    next();
+    window.dispatchEvent(new Event(INTERSTITIAL_CLOSED));
+  });
   await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, next);
 };
 
-export const useAdMob = () => {
-  const initialized = useRef(false);
-  const listenersRegistered = useRef(false);
-  const bannerLoadedListener = useRef<PluginListenerHandle | null>(null);
-  const bannerFailedListener = useRef<PluginListenerHandle | null>(null);
-  const bannerSizeListener = useRef<PluginListenerHandle | null>(null);
+// ---- Banner ------------------------------------------------------------
+// There is one banner in the app, so what is known about it lives here and
+// not in a component: a page that starts later must still be able to remove
+// a banner an earlier page put up. (TV view couldn't, and the ad stayed on
+// top of the score.)
+let bannerWanted = false;
+let bannerRequested = false;
+let bannerFailures = 0;
+let bannerRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let bannerQueue: Promise<void> = Promise.resolve();
+const BANNER_RETRY_MS = 30_000;
+const BANNER_RETRY_MAX_MS = 5 * 60_000;
 
-  const isNative = Capacitor.isNativePlatform();
+const updateBanner = (): Promise<void> => {
+  bannerQueue = bannerQueue
+    .then(async () => {
+      if (!bannerWanted) {
+        setBannerHeightVar(0);
+        if (!bannerRequested) return;
+        bannerRequested = false;
+        await AdMob.removeBanner();
+        return;
+      }
+      if (bannerRequested || !ADMOB_BANNER_AD_ID) return;
+      await initializeAds();
+      // Asked again after each wait: people move on while this runs.
+      if (!(await ensureConsent()) || !bannerWanted) return;
+      bannerRequested = true;
+      await AdMob.showBanner({
+        adId: ADMOB_BANNER_AD_ID,
+        // Adaptive: full screen width with a height Google picks for
+        // the device. Earns more than the fixed 320x50 BANNER, which
+        // left empty space on either side on most phones.
+        adSize: BannerAdSize.ADAPTIVE_BANNER,
+        position: BannerAdPosition.BOTTOM_CENTER,
+      });
+    })
+    .catch((error) => {
+      console.error("Banner error", error);
+      retryBannerLater();
+    });
+  return bannerQueue;
+};
 
-  const initialize = useCallback(async () => {
-    if (!isNative || initialized.current) return;
+/** The apps take a banner away when it can't load or refresh; without this it never came back. */
+const retryBannerLater = () => {
+  bannerRequested = false;
+  if (bannerRetryTimer || !bannerWanted) return;
+  const wait = Math.min(BANNER_RETRY_MS * 2 ** bannerFailures, BANNER_RETRY_MAX_MS);
+  bannerFailures += 1;
+  bannerRetryTimer = setTimeout(() => {
+    bannerRetryTimer = null;
+    void updateBanner();
+  }, wait);
+};
 
-    try {
+/** Whether the page now on screen has the banner. */
+export const setBannerWanted = (wanted: boolean): void => {
+  if (!Capacitor.isNativePlatform()) return;
+  bannerWanted = wanted;
+  if (!wanted && bannerRetryTimer) {
+    clearTimeout(bannerRetryTimer);
+    bannerRetryTimer = null;
+  }
+  // No waiting for the queue: the page may use the whole screen at once.
+  if (!wanted) setBannerHeightVar(0);
+  void updateBanner();
+};
+
+const addBannerListeners = async () => {
+  await AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+    bannerFailures = 0;
+    // On iPhone a banner that was still loading appears after it was removed.
+    if (!bannerWanted) {
+      bannerRequested = true;
+      void updateBanner();
+    }
+  });
+  await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error: AdMobError) => {
+    console.log("Banner failed", JSON.stringify(error));
+    setBannerHeightVar(0);
+    retryBannerLater();
+  });
+  await AdMob.addListener(BannerAdPluginEvents.SizeChanged, (size) => {
+    setBannerHeightVar(bannerWanted ? size?.height ?? 0 : 0);
+  });
+  // Turned sideways the banner has another width: ask for one that fits.
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    window.matchMedia("(orientation: portrait)").addEventListener?.("change", () => {
+      bannerQueue = bannerQueue
+        .then(async () => {
+          if (!bannerRequested) return;
+          bannerRequested = false;
+          setBannerHeightVar(0);
+          await AdMob.removeBanner();
+        })
+        .catch(() => undefined);
+      void updateBanner();
+    });
+  }
+};
+
+let initializing: Promise<void> | null = null;
+const initializeAds = (): Promise<void> => {
+  if (!initializing) {
+    initializing = (async () => {
       // Cap ad content to general audiences so mediated/programmatic
       // inventory (e.g. dating or other mature-audience ads) is excluded.
       // Without this, AdMob defaults to serving the full content range,
@@ -169,203 +270,97 @@ export const useAdMob = () => {
         tagForChildDirectedTreatment: false,
         tagForUnderAgeOfConsent: false,
       });
-
-      if (!listenersRegistered.current) {
-        bannerLoadedListener.current = await AdMob.addListener(
-          BannerAdPluginEvents.Loaded,
-          () => {
-            console.log("Banner loaded");
-          },
-        );
-
-        bannerFailedListener.current = await AdMob.addListener(
-          BannerAdPluginEvents.FailedToLoad,
-          (error: AdMobError) => {
-            console.log("Banner failed", JSON.stringify(error));
-            setBannerHeightVar(0);
-          },
-        );
-
-        bannerSizeListener.current = await AdMob.addListener(
-          BannerAdPluginEvents.SizeChanged,
-          (size) => {
-            setBannerHeightVar(size?.height ?? 0);
-          },
-        );
-
-        listenersRegistered.current = true;
-      }
-
-      initialized.current = true;
+      await addBannerListeners();
       // No ads (and no ad preloading) until the user has been asked.
       if (!(await ensureConsent())) return;
       if (ADMOB_INTERSTITIAL_AD_ID) {
         await addInterstitialListeners();
         void preloadInterstitial();
       }
-    } catch (error) {
+    })().catch((error) => {
+      initializing = null;
       console.error("AdMob initialization failed", error);
-    }
-  }, [isNative]);
-
-  useEffect(() => {
-    return () => {
-      clearHideTimer();
-
-      if (!isNative || !listenersRegistered.current) return;
-
-      void bannerLoadedListener.current?.remove();
-      void bannerFailedListener.current?.remove();
-      void bannerSizeListener.current?.remove();
-
-      bannerLoadedListener.current = null;
-      bannerFailedListener.current = null;
-      bannerSizeListener.current = null;
-
-      listenersRegistered.current = false;
-    };
-  }, [isNative]);
-
-  const bannerVisible = useRef(false);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bannerOperation = useRef(Promise.resolve());
-
-  const runBannerOperation = async (operation: () => Promise<void>) => {
-    bannerOperation.current = bannerOperation.current
-      .then(operation)
-      .catch((err) => console.error("Banner operation error", err));
-
-    return bannerOperation.current;
-  };
-
-  const clearHideTimer = () => {
-    if (hideTimer.current) {
-      clearTimeout(hideTimer.current);
-      hideTimer.current = null;
-    }
-  };
-
-  const hideBanner = useCallback(async () => {
-    if (!isNative) return;
-
-    clearHideTimer();
-
-    await runBannerOperation(async () => {
-      if (!bannerVisible.current) return;
-
-      try {
-        await AdMob.hideBanner();
-        bannerVisible.current = false;
-        setBannerHeightVar(0);
-      } catch (error) {
-        console.error("Hide banner error", error);
-      }
+      throw error;
     });
-  }, [isNative]);
-
-  const removeBanner = useCallback(async () => {
-    if (!isNative) return;
-
-    clearHideTimer();
-
-    await runBannerOperation(async () => {
-      if (!bannerVisible.current) return;
-
-      try {
-        await AdMob.removeBanner();
-      } catch (error) {
-        console.error("Remove banner error", error);
-      } finally {
-        bannerVisible.current = false;
-        setBannerHeightVar(0);
-      }
-    });
-  }, [isNative]);
-
-  const showBanner = useCallback(
-    async (durationMs = 60000) => {
-      if (!isNative) return;
-
-      clearHideTimer();
-
-      await runBannerOperation(async () => {
-        try {
-          await initialize();
-          if (!(await ensureConsent())) return;
-
-          // Already showing
-          if (bannerVisible.current) {
-            return;
-          }
-
-          if (!ADMOB_BANNER_AD_ID) {
-            return;
-          }
-
-          await AdMob.showBanner({
-            adId: ADMOB_BANNER_AD_ID,
-            // Adaptive: full screen width with a height Google picks for
-            // the device. Earns more than the fixed 320x50 BANNER, which
-            // left empty space on either side on most phones.
-            adSize: BannerAdSize.ADAPTIVE_BANNER,
-            position: BannerAdPosition.BOTTOM_CENTER,
-          });
-
-          bannerVisible.current = true;
-
-          if (durationMs > 0) {
-            hideTimer.current = setTimeout(() => {
-              void hideBanner();
-            }, durationMs);
-          }
-        } catch (error) {
-          console.error("Banner error", error);
-        }
-      });
-    },
-    [initialize, hideBanner, isNative],
-  );
-
-  const showInterstitial = async () => {
-    if (!isNative) return;
-
-    const now = Date.now();
-    if (now - lastInterstitialShownAt < MIN_INTERSTITIAL_INTERVAL_MS) {
-      return;
-    }
-
-    // No interstitial unit configured for this platform: show nothing.
-    if (!ADMOB_INTERSTITIAL_AD_ID) return;
-
-    await initialize();
-    if (!(await ensureConsent())) return;
-
-    // Nothing loaded yet (or it's too old): skip this moment, load the next.
-    if (interstitialState === "ready" && now - interstitialLoadedAt > INTERSTITIAL_MAX_AGE_MS) {
-      interstitialState = "idle";
-    }
-    if (interstitialState !== "ready") {
-      void preloadInterstitial();
-      return;
-    }
-
-    try {
-      interstitialState = "loading"; // the Dismissed listener loads the next one
-      await AdMob.showInterstitial();
-      // Only start the cooldown once an interstitial has actually shown.
-      lastInterstitialShownAt = now;
-    } catch (error) {
-      interstitialState = "idle";
-      void preloadInterstitial();
-      console.error("Interstitial error", error);
-    }
-  };
-
-  return {
-    initialize,
-    showBanner,
-    hideBanner,
-    removeBanner,
-    showInterstitial,
-  };
+  }
+  return initializing;
 };
+
+const showInterstitial = async (): Promise<void> => {
+  if (!Capacitor.isNativePlatform() || !adsAllowed()) return;
+
+  const now = Date.now();
+  if (now - lastInterstitialShownAt < MIN_INTERSTITIAL_INTERVAL_MS) {
+    return;
+  }
+
+  // No interstitial unit configured for this platform: show nothing.
+  if (!ADMOB_INTERSTITIAL_AD_ID) return;
+
+  try {
+    await initializeAds();
+  } catch {
+    return;
+  }
+  if (!(await ensureConsent())) return;
+
+  // Nothing loaded yet (or it's too old): skip this moment, load the next.
+  if (interstitialState === "ready" && now - interstitialLoadedAt > INTERSTITIAL_MAX_AGE_MS) {
+    interstitialState = "idle";
+  }
+  if (interstitialState !== "ready") {
+    void preloadInterstitial();
+    return;
+  }
+
+  try {
+    interstitialState = "loading"; // the Dismissed listener loads the next one
+    await AdMob.showInterstitial();
+    // Only start the cooldown once an interstitial has actually shown.
+    lastInterstitialShownAt = now;
+  } catch (error) {
+    interstitialState = "idle";
+    void preloadInterstitial();
+    console.error("Interstitial error", error);
+  }
+};
+
+// ---- Rewarded video ----------------------------------------------------
+export const canEarnAdFree = (): boolean => Capacitor.isNativePlatform() && Boolean(ADMOB_REWARDED_AD_ID);
+
+/**
+ * Loads and shows one video, only when someone asked for it. `onReward` runs
+ * when it was watched to the end.
+ */
+export const watchVideo = async (onReward: () => void): Promise<"rewarded" | "closed" | "none"> => {
+  if (!canEarnAdFree()) return "none";
+  const listeners: Array<{ remove: () => Promise<void> }> = [];
+  try {
+    await initializeAds();
+    if (!(await ensureConsent())) return "none";
+    let rewarded = false;
+    let over: (result: "rewarded" | "closed" | "none") => void = () => undefined;
+    const end = new Promise<"rewarded" | "closed" | "none">((resolve) => {
+      over = resolve;
+    });
+    listeners.push(
+      await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+        if (!rewarded) onReward();
+        rewarded = true;
+      }),
+      await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => over(rewarded ? "rewarded" : "closed")),
+      await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => over("none")),
+    );
+    await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED_AD_ID! });
+    // Answers with the reward, or never when the video is closed early.
+    AdMob.showRewardVideoAd().catch(() => over("none"));
+    return await end;
+  } catch (error) {
+    console.log("Rewarded video not shown", error);
+    return "none";
+  } finally {
+    listeners.forEach((listener) => void listener.remove());
+  }
+};
+
+export const useAdMob = () => ({ showInterstitial });

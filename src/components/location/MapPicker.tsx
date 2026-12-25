@@ -250,7 +250,11 @@ const MapPicker: React.FC<{
       fullWidth
       maxWidth="sm"
       // Phones: edge to edge, but still above the app's ad banner.
-      sx={phone ? { "& .MuiDialog-container": { pt: "0 !important", pb: "var(--app-ad-banner-height, 0px) !important" } } : undefined}
+      sx={phone ? { "& .MuiDialog-container": { pt: "0 !important", pb: "var(--app-ad-banner-height, 0px) !important" },
+        // The title's green goes on behind the clock and the island, the white behind the home bar.
+        "& .MuiDialog-paper": { pt: "var(--app-top-inset, 0px) !important", pb: "var(--app-bottom-inset, 0px) !important", background: `linear-gradient(180deg, ${BOARD.green} 50%, #f7f5ee 50%) !important` },
+        "& .MuiDialogActions-root": { background: "#f7f5ee" },
+      } : undefined}
     >
       <DialogTitle>
         {t("Choose on map")}

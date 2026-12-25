@@ -3,7 +3,9 @@ import AdSenseBanner from "./AdSenseBanner";
 import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
+import { HomeLiveAuctions } from "./auction/LiveAuctions";
 import HomePlayerPromo from "./home/HomePlayerPromo";
+import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
 import { shirtBackground, sportyHomeStyles } from "./home/sporty";
 import LiveScoreChip from "./home/LiveScoreChip";
@@ -578,141 +580,161 @@ const Home: React.FC = () => {
             }}
           >
             <HomeNewLine />
-            <Typography
-              id="home-hero-title"
-              component="h1"
-              variant="h1"
-              sx={{
-                color: BOARD.chalk,
-                fontWeight: 900,
-                fontSize: {
-                  xs: "calc(30px * var(--app-font-scale, 1))",
-                  sm: "calc(42px * var(--app-font-scale, 1))",
-                  md: "calc(52px * var(--app-font-scale, 1))",
-                },
-                lineHeight: 1.06,
-                letterSpacing: "-0.01em",
-                maxWidth: 860,
-                mx: "auto",
-                mb: 1.5,
-                textWrap: "balance",
-              }}
-            >
-              {t("Cricket Score Counter – Free Online Live Score Tracker")}
-            </Typography>
-            <Typography
-              sx={{
-                color: "rgba(237,233,220,0.78)",
-                fontWeight: 600,
-                fontSize: {
-                  xs: "calc(16px * var(--app-font-scale, 1))",
-                  sm: "calc(18px * var(--app-font-scale, 1))",
-                },
-                lineHeight: 1.5,
-                maxWidth: 640,
-                mx: "auto",
-                mb: { xs: 2.5, sm: 3 },
-                textWrap: "pretty",
-              }}
-            >
-              {t(
-                "Effortlessly count runs, track overs, and share live cricket scores with friends. Perfect for street, club, or school matches – keep your game organized and scores accessible from any device, anywhere.",
-              )}
-            </Typography>
+            {/* Wide screens: words left, trophy right. Phones: trophy on top, and
+                the buttons before the long text, so "Create Game" is in view. */}
             <Box
-              sx={{ flexWrap: "wrap",
-                display: "flex",
-                flexDirection: { xs: "column", sm: "row" },
-                justifyContent: "center",
-                gap: 1.25,
-                maxWidth: 520,
-                mx: "auto",
+              sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1.25fr) minmax(0, 1fr)" },
+                alignItems: "center",
+                columnGap: 3,
               }}
             >
-              <Button
-                data-ga-click="create_game"
-                onClick={handleCreateGame}
-                startIcon={<SportsCricketRounded />}
-                sx={{
-                  flex: { sm: 1.4 },
-                  height: { xs: 48, sm: 56 },
-                  px: 3,
-                  borderRadius: 999,
-                  textTransform: "none",
-                  fontWeight: 900,
-                  fontSize: "calc(17px * var(--app-font-scale, 1))",
-                  color: BOARD.green,
-                  background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
-                  boxShadow: "0 10px 24px rgba(217,180,90,0.32)",
-                  "& svg": { fontSize: "22px !important" },
-                  "&:hover": {
-                    background: `linear-gradient(180deg, #f6e2a6 0%, #e0bf6a 100%)`,
-                    boxShadow: "0 12px 28px rgba(217,180,90,0.42)",
-                  },
-                  "&:focus-visible": { outline: `3px solid ${BOARD.chalk}`, outlineOffset: 2 },
-                }}
-              >
-                {t("Create Game")}
-              </Button>
-              <Button
-                data-ga-click="join_game"
-                onClick={() => navigate("/join-game")}
-                startIcon={<JoinInner />}
-                sx={{
-                  flex: { sm: 1 },
-                  height: { xs: 48, sm: 56 },
-                  px: 3,
-                  borderRadius: 999,
-                  textTransform: "none",
-                  fontWeight: 800,
-                  fontSize: "calc(16px * var(--app-font-scale, 1))",
-                  color: BOARD.chalk,
-                  border: "1px solid rgba(237,233,220,0.35)",
-                  background: "rgba(237,233,220,0.06)",
-                  // Theme turns text buttons grey on hover; keep the label light.
-                  "&:hover": {
-                    color: "#fff",
-                    background: "rgba(237,233,220,0.12)",
-                    borderColor: "rgba(237,233,220,0.6)",
-                  },
-                  "&:focus-visible": { outline: `3px solid ${BOARD.chalk}`, outlineOffset: 2 },
-                }}
-              >
-                {t("Join Game")}
-              </Button>
-              <Button
-                data-ga-click="home_create_tournament"
-                onClick={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
-                startIcon={<EmojiEventsRounded />}
-                sx={{
-                  // Full-width row only when the buttons sit side by side (sm+).
-                  // On phones the column is vertical, where a 100% flex-basis
-                  // would set the height and squash it below the other two.
-                  flex: { xs: "none", sm: "1 1 100%" },
-                  // Same size as Join Game above it.
-                  height: { xs: 48, sm: 56 },
-                  minHeight: { xs: 48, sm: 56 },
-                  px: 3,
-                  borderRadius: 999,
-                  textTransform: "none",
-                  fontWeight: 800,
-                  fontSize: "calc(16px * var(--app-font-scale, 1))",
-                  color: BOARD.goldLight,
-                  border: `1px solid ${BOARD.gold}`,
-                  background: "linear-gradient(180deg, rgba(217,180,90,0.16) 0%, rgba(217,180,90,0.06) 100%)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)",
-                  "& svg": { fontSize: "22px !important", color: BOARD.goldLight },
-                  // Theme turns text buttons grey on hover; use white instead.
-                  "&:hover": {
-                    color: "#fff",
-                    background: "linear-gradient(180deg, rgba(217,180,90,0.26) 0%, rgba(217,180,90,0.12) 100%)",
-                    borderColor: BOARD.goldLight,
-                  },
-                  "&:focus-visible": { outline: `3px solid ${BOARD.goldLight}`, outlineOffset: 2 },
-                }}
-              >
-                {t("Create Tournament")}
-              </Button>
+              <Box sx={{ order: { md: 1 }, minWidth: 0 }}>
+                <HomeTrophy />
+              </Box>
+              <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <Typography
+                  id="home-hero-title"
+                  component="h1"
+                  variant="h1"
+                  sx={{
+                    color: BOARD.chalk,
+                    fontWeight: 900,
+                    fontSize: {
+                      xs: "calc(30px * var(--app-font-scale, 1))",
+                      sm: "calc(42px * var(--app-font-scale, 1))",
+                      md: "calc(46px * var(--app-font-scale, 1))",
+                    },
+                    lineHeight: 1.06,
+                    letterSpacing: "-0.01em",
+                    maxWidth: 860,
+                    mx: "auto",
+                    mb: { xs: 2, sm: 1.5 },
+                    textWrap: "balance",
+                  }}
+                >
+                  {t("Cricket Score Counter – Free Online Live Score Tracker")}
+                </Typography>
+                <Typography
+                  sx={{
+                    color: "rgba(237,233,220,0.78)",
+                    fontWeight: 600,
+                    fontSize: {
+                      xs: "calc(16px * var(--app-font-scale, 1))",
+                      sm: "calc(18px * var(--app-font-scale, 1))",
+                    },
+                    lineHeight: 1.5,
+                    maxWidth: 640,
+                    mx: "auto",
+                    mt: { xs: 2, sm: 0 },
+                    mb: { xs: 0, sm: 3 },
+                    order: { xs: 2, sm: 0 },
+                    textWrap: "pretty",
+                  }}
+                >
+                  {t(
+                    "Effortlessly count runs, track overs, and share live cricket scores with friends. Perfect for street, club, or school matches – keep your game organized and scores accessible from any device, anywhere.",
+                  )}
+                </Typography>
+                <Box
+                  sx={{
+                    flexWrap: "wrap",
+                    width: "100%",
+                    display: "flex",
+                    flexDirection: { xs: "column", sm: "row" },
+                    justifyContent: "center",
+                    gap: 1.25,
+                    maxWidth: 520,
+                    mx: "auto",
+                  }}
+                >
+                  <Button
+                    data-ga-click="create_game"
+                    onClick={handleCreateGame}
+                    startIcon={<SportsCricketRounded />}
+                    sx={{
+                      flex: { sm: 1.4 },
+                      height: { xs: 48, sm: 56 },
+                      px: 3,
+                      borderRadius: 999,
+                      textTransform: "none",
+                      fontWeight: 900,
+                      fontSize: "calc(17px * var(--app-font-scale, 1))",
+                      color: BOARD.green,
+                      background: `linear-gradient(180deg, ${BOARD.goldLight} 0%, ${BOARD.gold} 100%)`,
+                      boxShadow: "0 10px 24px rgba(217,180,90,0.32)",
+                      "& svg": { fontSize: "22px !important" },
+                      "&:hover": {
+                        background: `linear-gradient(180deg, #f6e2a6 0%, #e0bf6a 100%)`,
+                        boxShadow: "0 12px 28px rgba(217,180,90,0.42)",
+                      },
+                      "&:focus-visible": { outline: `3px solid ${BOARD.chalk}`, outlineOffset: 2 },
+                    }}
+                  >
+                    {t("Create Game")}
+                  </Button>
+                  <Button
+                    data-ga-click="join_game"
+                    onClick={() => navigate("/join-game")}
+                    startIcon={<JoinInner />}
+                    sx={{
+                      flex: { sm: 1 },
+                      height: { xs: 48, sm: 56 },
+                      px: 3,
+                      borderRadius: 999,
+                      textTransform: "none",
+                      fontWeight: 800,
+                      fontSize: "calc(16px * var(--app-font-scale, 1))",
+                      color: BOARD.chalk,
+                      border: "1px solid rgba(237,233,220,0.35)",
+                      background: "rgba(237,233,220,0.06)",
+                      // Theme turns text buttons grey on hover; keep the label light.
+                      "&:hover": {
+                        color: "#fff",
+                        background: "rgba(237,233,220,0.12)",
+                        borderColor: "rgba(237,233,220,0.6)",
+                      },
+                      "&:focus-visible": { outline: `3px solid ${BOARD.chalk}`, outlineOffset: 2 },
+                    }}
+                  >
+                    {t("Join Game")}
+                  </Button>
+                  <Button
+                    data-ga-click="home_create_tournament"
+                    onClick={() => startAs(navigate, "organizer", "signup", "/tournaments?create=1")}
+                    startIcon={<EmojiEventsRounded />}
+                    sx={{
+                      // Full-width row only when the buttons sit side by side (sm+).
+                      // On phones the column is vertical, where a 100% flex-basis
+                      // would set the height and squash it below the other two.
+                      flex: { xs: "none", sm: "1 1 100%" },
+                      // Same size as Join Game above it.
+                      height: { xs: 48, sm: 56 },
+                      minHeight: { xs: 48, sm: 56 },
+                      px: 3,
+                      borderRadius: 999,
+                      textTransform: "none",
+                      fontWeight: 800,
+                      fontSize: "calc(16px * var(--app-font-scale, 1))",
+                      color: BOARD.goldLight,
+                      border: `1px solid ${BOARD.gold}`,
+                      background: "linear-gradient(180deg, rgba(217,180,90,0.16) 0%, rgba(217,180,90,0.06) 100%)",
+                      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)",
+                      "& svg": { fontSize: "22px !important", color: BOARD.goldLight },
+                      // Theme turns text buttons grey on hover; use white instead.
+                      "&:hover": {
+                        color: "#fff",
+                        background: "linear-gradient(180deg, rgba(217,180,90,0.26) 0%, rgba(217,180,90,0.12) 100%)",
+                        borderColor: BOARD.goldLight,
+                      },
+                      "&:focus-visible": { outline: `3px solid ${BOARD.goldLight}`, outlineOffset: 2 },
+                    }}
+                  >
+                    {t("Create Tournament")}
+                  </Button>
+                </Box>
+              </Box>
             </Box>
             {showLiveSections ? <HomeCounts totals={platformStats?.totals} loading={!platformStats && !platformStatsError} /> : null}
             <HomeBrowse onMyCard={() => startAs(navigate, "player")} />
@@ -721,6 +743,7 @@ const Home: React.FC = () => {
           <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
+          {showLiveSections ? <HomeLiveAuctions /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}

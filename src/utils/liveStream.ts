@@ -14,6 +14,12 @@ export const canGoLiveFromPhone = (): boolean =>
 
 export const openGoLive = (overlayUrl: string): Promise<void> => LiveStream.open({ overlayUrl });
 
+/** The control panel for the same match, or for every match (StreamPanel). */
+export const panelLinkFrom = (overlayUrl: string): string => {
+  const url = new URL(overlayUrl);
+  return `${url.origin}${url.pathname.replace("/overlay/", "/panel/")}?key=${encodeURIComponent(url.searchParams.get("key") ?? "")}`;
+};
+
 /**
  * Link for the phone that films: opens the camera page in the app.
  * It carries the match's private key, so that phone needs no sign-in, and

@@ -24,6 +24,8 @@ import PushHandler from "./components/follow/PushHandler";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
+import { hasAds, isAuctionRoom } from "./utils/adRules";
+import AdFreeDialog from "./components/AdFreeDialog";
 import PageBottomAd from "./components/PageBottomAd";
 import GetAppRedirect from "./components/GetAppRedirect";
 import ScrollToTop from "./components/ScrollToTop";
@@ -100,6 +102,8 @@ const ViewCricketScorer = lazy(loadViewCricketScorer);
 // Live-stream scorebug (OBS / Streamlabs browser source). Not preloaded:
 // it opens a socket on mount and is only ever loaded by streaming software.
 const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
+const StreamPanel = lazy(() => import("./components/StreamPanel"));
+const OverlayChannel = lazy(() => import("./components/OverlayChannel"));
 const CameraPage = lazy(() => import("./components/CameraPage"));
 const ScoreHerePage = lazy(() => import("./components/scorer/ScoreHerePage"));
 const ScorerInvitePage = lazy(() => import("./components/scorer/ScorerInvitePage"));
@@ -119,6 +123,14 @@ const MePage = lazy(loadMePage);
 const PublicPlayerPage = lazy(loadPublicPlayerPage);
 const ExplorePage = lazy(loadExplorePage);
 const LeaderboardsPage = lazy(() => import("./components/LeaderboardsPage"));
+// Player auctions: their own look and their own bar on top (components/auction/kit.tsx).
+const AuctionHome = lazy(() => import("./components/auction/AuctionHome"));
+const NewAuctionPage = lazy(() => import("./components/auction/NewAuctionPage"));
+const AuctionPage = lazy(() => import("./components/auction/AuctionPage"));
+const AuctionDeskPage = lazy(() => import("./components/auction/DeskPage"));
+const AuctionTeamPage = lazy(() => import("./components/auction/TeamPage"));
+const AuctionRegisterPage = lazy(() => import("./components/auction/RegisterPage"));
+const AuctionScreenPage = lazy(() => import("./components/auction/ScreenPage"));
 const LookingPage = lazy(() => import("./components/looking/LookingPage"));
 const PlayerComparePage = lazy(() => import("./components/PlayerComparePage"));
 const PublicTournamentPage = lazy(loadPublicTournamentPage);
@@ -326,6 +338,8 @@ const App = () => {
   // inside that gap and changed the route's DOM before React hydrated it:
   // errors #418 + #422 on every refresh, and the route re-drawn from scratch.
   const [routeContentReady, setRouteContentReady] = React.useState(false);
+  // Loaded on the first page that has ads, whichever page people start on.
+  const adsHere = hasAds(location.pathname);
   const handleRouteContentReady = React.useCallback(
     () => setRouteContentReady(true),
     [],
@@ -341,8 +355,8 @@ const App = () => {
     if (Capacitor.isNativePlatform()) {
       return;
     }
-    // Stream overlay (drawn on top of someone's live video) and TV view: no ads.
-    if (/^\/(overlay|tv|camera)\//.test(window.location.pathname)) {
+    // Stream overlay (drawn on top of someone's live video), TV view, scoring...
+    if (!adsHere) {
       return;
     }
     if (document.getElementById("adsbygoogle-loader")) {
@@ -354,7 +368,7 @@ const App = () => {
     adsenseScript.src =
       "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6031242056409187";
     document.head.appendChild(adsenseScript);
-  }, [isPrerenderUserAgent, routeContentReady]);
+  }, [isPrerenderUserAgent, routeContentReady, adsHere]);
   React.useEffect(() => {
     const preventDefault = (event: Event) => {
       event.preventDefault();
@@ -493,7 +507,7 @@ const App = () => {
   }, [scoring]);
 
   const hideFooter =
-    pathname.startsWith("/create-game") || pathname.startsWith("/join-game");
+    pathname.startsWith("/create-game") || pathname.startsWith("/join-game") || isAuctionRoom(pathname);
 
   // Stream overlay: a transparent scorebug that OBS/Streamlabs layers over
   // the camera video, so none of the app shell (background, ads, modals,
@@ -501,14 +515,28 @@ const App = () => {
   // TV view (/tv/:code) is the same broadcast look on its own full-screen
   // stage, for anyone watching: no app shell and no ads either. The camera
   // page (/camera/:code) is what the phone that films opens.
-  if (/^\/(overlay|tv|camera)\//.test(pathname)) {
+  // An auction has the same two: a big screen for the hall and a layer for a video.
+  if (/^\/auction\/[^/]+\/(screen|overlay)\/?$/.test(pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <AdBannerController />
+        <Routes>
+          <Route path="/auction/:code/screen" element={<AuctionScreenPage />} />
+          <Route path="/auction/:code/overlay" element={<AuctionScreenPage overlay />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+  if (/^\/(overlay|tv|camera|panel)\//.test(pathname)) {
     return (
       <Suspense fallback={null}>
         {/* Removes the apps' AdMob banner on these routes. */}
         <AdBannerController />
         <Routes>
+          <Route path="/overlay/my" element={<OverlayChannel />} />
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
+          <Route path="/panel/:gameId" element={<StreamPanel />} />
           <Route path="/camera/:gameId" element={<CameraPage />} />
         </Routes>
       </Suspense>
@@ -548,6 +576,7 @@ const App = () => {
           <DeepLinkHandler />
           <PushHandler />
           <AppUpdatePrompt />
+          {Capacitor.isNativePlatform() && <AdFreeDialog />}
           <Box
             component="main"
             sx={{
@@ -618,6 +647,12 @@ const App = () => {
                 <Route path="/explore/live" element={<ExplorePage />} />
                 <Route path="/explore/leaderboards" element={<LeaderboardsPage />} />
                 <Route path="/looking" element={<LookingPage />} />
+                <Route path="/auction" element={<AuctionHome />} />
+                <Route path="/auction/new" element={<NewAuctionPage />} />
+                <Route path="/auction/:code" element={<AuctionPage />} />
+                <Route path="/auction/:code/desk" element={<AuctionDeskPage />} />
+                <Route path="/auction/:code/team" element={<AuctionTeamPage />} />
+                <Route path="/auction/:code/join" element={<AuctionRegisterPage />} />
                 <Route path="/t/:tournamentId" element={<PublicTournamentPage />} />
                 <Route path="/site-map" element={<SiteMapPage />} />
                 <Route path="/support" element={<SupportPage />} />

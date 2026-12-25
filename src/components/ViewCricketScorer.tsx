@@ -836,6 +836,7 @@ const ViewCricketScorer: React.FC = () => {
           title="Share live score"
           url={`${APP_URL}/join-game/${gameId}`}
           tvGameId={gameId}
+          teams={teams}
           // Live-stream overlay only for matches scored with players.
           streamOverlayGameId={
             Object.values(playerRosterByTeam ?? {}).some((names) => Array.isArray(names) && names.length > 0)

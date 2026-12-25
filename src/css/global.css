@@ -69,6 +69,9 @@ body,
 
 html {
   font-size: var(--app-font-size, 16px);
+  /* What the browser scrolls to (a field, a link in the page) stops above
+   * the bottom menu and the ad instead of behind them. */
+  scroll-padding-bottom: calc(max(var(--app-ad-banner-height, 0px), var(--app-tabbar-space, 0px)) + 8px);
 }
 
 html,
@@ -408,7 +411,7 @@ html[data-compact-mode="true"] .app-home-shell {
 
 html[data-compact-mode="true"] .app-score-shell {
   margin-top: calc(9px * var(--app-space-scale, 1)) !important;
-  padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: calc(176px + var(--app-bottom-inset, 0px)) !important;
 }
 
 html[data-compact-mode="true"] .app-score-block {
@@ -420,7 +423,7 @@ html[data-compact-mode="true"] .app-recent-events-block {
 }
 
 html[data-compact-mode="true"] .app-keypad-dock {
-  bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
+  bottom: max(6px, var(--app-bottom-inset, 0px)) !important;
 }
 
 html[data-compact-mode="true"] .app-scoring-keypad {
@@ -524,6 +527,15 @@ html[data-app-font-size="large"] {
 .MuiChip-label,
 .MuiListItemText-primary {
   font-size: calc(0.95rem * var(--app-font-scale, 1) * var(--app-text-fit, 1));
+}
+
+/* An iPhone zooms the whole page in when someone taps a box with letters below
+ * 16px, and the page stays too wide. Typing boxes never get smaller than that. */
+@media (max-width: 1024px) {
+  input.MuiInputBase-input,
+  textarea.MuiInputBase-input {
+    font-size: max(16px, calc(0.95rem * var(--app-font-scale, 1)));
+  }
 }
 
 /* Small screens: all text a little smaller, so it fits its chip or button. */
@@ -1051,6 +1063,11 @@ ins.adsbygoogle.adsense-fixed-slot {
     border-radius: 22px 22px 0 0 !important;
     padding-bottom: calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px)) !important;
     animation: app-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  /* The room for the home line goes on in the white of the buttons above it. */
+  html[data-sheets="on"] .MuiDialog-container > .MuiDialog-paper:not(.MuiDialog-paperFullScreen):has(> .MuiDialogActions-root:last-child) {
+    background: linear-gradient(#fff, #fff) bottom / 100% calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px)) no-repeat, #f7f5ee !important;
   }
 }
 

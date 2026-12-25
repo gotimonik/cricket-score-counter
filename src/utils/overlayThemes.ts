@@ -60,6 +60,14 @@ export const OVERLAY_THEMES: { id: string; label: string; look: OverlayLook }[] 
   { id: "ocean", label: "Navy & aqua", look: look(["#0c2a44", "#04111e"], ["#0f5c7a", "#0a3548"], ["#7df0ea", "#22c7c0"], "#04252b", "#7df0ea", "#ffd166", { cut: 0, motion: "slide" }) },
   { id: "mono", label: "Black & white", look: look(["#26292e", "#0c0d0f"], ["#3f4650", "#1f2329"], ["#ffffff", "#d9dde2"], "#111418", "#ffffff", "#8fd3ff", { cut: 0, motion: "slide" }) },
   { id: "light", label: "Light", look: look(["#ffffff", "#f3f0e6"], ["#1f5443", "#0F2E25"], ["#F6E1A2", "#D9B45A"], "#0F2E25", "#8a6412", "#0b8f6a", { light: true }) },
+  { id: "emerald", label: "Emerald & silver", look: look(["#0b4a37", "#04211a"], ["#0b7a55", "#064a35"], ["#ffffff", "#c9d6d2"], "#06382a", "#d5ebe3", "#ffd166", { motion: "slide" }) },
+  { id: "volt", label: "Black & lime", look: look(["#23281c", "#0b0d08"], ["#42561a", "#222e0b"], ["#d9ff6a", "#a6e22e"], "#172000", "#c8f55a", "#ffffff", { motion: "pop" }) },
+  { id: "coral", label: "Teal & coral", look: look(["#0c4a50", "#052226"], ["#0f7178", "#084247"], ["#ffb3a1", "#ff7a5c"], "#3a0f05", "#ffb7a6", "#8ff0e2") },
+  { id: "maroon", label: "Maroon & cream", look: look(["#4a1226", "#1f0710"], ["#85203f", "#511226"], ["#fff3d6", "#ecd3a0"], "#4a1226", "#f6dfb0", "#9ad8ff", { cut: 0 }) },
+  { id: "mint", label: "Indigo & mint", look: look(["#232a63", "#0d1030"], ["#3f46b0", "#262b75"], ["#a9ffe0", "#4be3b0"], "#06302a", "#96f7d6", "#ffc46b", { motion: "slide" }) },
+  { id: "plum", label: "Plum & copper", look: look(["#3f1a3d", "#190a19"], ["#7a2f74", "#491a45"], ["#ffcfa3", "#e0935a"], "#331208", "#ffc697", "#a5e6ff") },
+  { id: "amber", label: "Charcoal & yellow", look: look(["#2b2f36", "#101216"], ["#4b525e", "#2a2f38"], ["#ffe76b", "#ffc800"], "#1d1900", "#ffdc4a", "#8fd3ff", { cut: 0, motion: "pop" }) },
+  { id: "sky", label: "White & blue", look: look(["#ffffff", "#e8f0fa"], ["#1558b0", "#0c3a7d"], ["#1f6bd0", "#1558b0"], "#ffffff", "#0f4a99", "#c2410c", { light: true, motion: "slide" }) },
 ];
 
 // ---- A theme from one colour (the team's shirt) ----------------------------

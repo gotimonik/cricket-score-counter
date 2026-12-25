@@ -77,6 +77,12 @@ const getAppPathFromUrl = (url: string): string | null => {
       return `/t/${encodeURIComponent(decodeURIComponent(publicTournamentMatch[1]))}`;
     }
 
+    // /auction, /auction/:code and its pages; the key of a private link stays in it
+    if (/^\/auction(\/[A-Za-z0-9]+(\/(desk|team|join))?)?$/.test(pathname)) {
+      const key = parsedUrl.searchParams.get("key");
+      return key ? `${pathname}?key=${encodeURIComponent(key)}` : pathname;
+    }
+
     // /players/:playerId
     const playerMatch = pathname.match(/^\/players\/([^/]+)$/);
 

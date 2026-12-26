@@ -82,7 +82,19 @@ final class LiveStreamViewController: UIViewController {
     private lazy var liveButton = makeButton("Go live", color: Self.red) { [weak self] in self?.liveTapped() }
     private lazy var muteButton = makeButton("Mute", color: Self.green) { [weak self] in self?.toggleMute() }
     private lazy var flipButton = makeButton("Flip", color: Self.green) { [weak self] in self?.flip() }
-    private var keyPanel: StreamKeyPanel?
+    private lazy var shareButton = makeButton("Share", color: Self.green) { [weak self] in self?.shareLink() }
+    private var panel: CameraPanel?
+
+    // Going live with a YouTube account (YouTubeLive).
+    /// Turned on by the website, once Google has approved the app for it.
+    private var youtubeOffered = false
+    /// "Team A vs Team B · Tournament", from the overlay page.
+    private var matchTitle = ""
+    /// What was filled in, kept while Google's page is open.
+    private var form = YouTubeForm()
+    /// Making the live stream on YouTube; the video starts after that.
+    private var preparing = false
+    private var broadcast: YouTubeBroadcast?
 
     // MARK: - Opening and closing
 
@@ -196,7 +208,7 @@ final class LiveStreamViewController: UIViewController {
         let top = UIStackView(arrangedSubviews: [back, status, scoreStatus])
         top.spacing = 10
         top.alignment = .center
-        let side = UIStackView(arrangedSubviews: [liveButton, muteButton, flipButton])
+        let side = UIStackView(arrangedSubviews: [liveButton, muteButton, flipButton, shareButton])
         side.axis = .vertical
         side.spacing = 12
         notice.isHidden = true
@@ -278,10 +290,12 @@ final class LiveStreamViewController: UIViewController {
 
     private func render() {
         liveButton.configuration = Self.pill(state == .idle ? "Go live" : "Stop", color: Self.red)
+        liveButton.isEnabled = !preparing
+        shareButton.isHidden = broadcast == nil || state == .idle
         muteButton.configuration = Self.pill(muted ? "Unmute" : "Mute", color: Self.green)
         switch state {
         case .idle:
-            status.text = "Not live"
+            status.text = preparing ? "Setting up YouTube…" : "Not live"
         case .connecting:
             status.text = "Connecting…"
         case .reconnecting:
@@ -324,29 +338,38 @@ final class LiveStreamViewController: UIViewController {
             showNotice("The camera isn't ready yet.")
             return
         }
-        guard keyPanel == nil else { return }
-        let panel = StreamKeyPanel(savedKey: StreamKeyStore.load())
-        panel.onCancel = { [weak self] in self?.closeKeyPanel() }
-        panel.onGoLive = { [weak self] key, remember in
+        guard panel == nil, !preparing else { return }
+        if canUseYouTube { askForTitle() } else { askForKey() }
+    }
+
+    private func askForKey() {
+        let ask = StreamKeyPanel(savedKey: StreamKeyStore.load())
+        ask.onCancel = { [weak self] in self?.closePanel() }
+        ask.onGoLive = { [weak self, weak ask] key, remember in
             guard let self else { return }
             guard let target = StreamTarget(typed: key) else {
-                self.keyPanel?.showProblem("That address isn't complete. Copy the whole stream address.")
+                ask?.showProblem("That address isn't complete. Copy the whole stream address.")
                 return
             }
             if remember { StreamKeyStore.save(key) } else { StreamKeyStore.clear() }
-            self.closeKeyPanel()
+            self.closePanel()
             self.target = target
             self.goLive()
         }
-        fill(panel)
-        keyPanel = panel
-        panel.focus()
+        open(ask)
+        ask.focus()
     }
 
-    private func closeKeyPanel() {
-        keyPanel?.endEditing(true)
-        keyPanel?.removeFromSuperview()
-        keyPanel = nil
+    private func open(_ next: CameraPanel) {
+        closePanel()
+        fill(next)
+        panel = next
+    }
+
+    private func closePanel() {
+        panel?.endEditing(true)
+        panel?.removeFromSuperview()
+        panel = nil
     }
 
     private func confirmStop(leaving: Bool) {
@@ -361,6 +384,171 @@ final class LiveStreamViewController: UIViewController {
             if leaving { self?.leave() }
         })
         present(alert, animated: true)
+    }
+
+    // MARK: - YouTube account
+
+    /// Test builds always offer it, so it can be tried before it's turned on.
+    private var canUseYouTube: Bool {
+        #if DEBUG
+        return true
+        #else
+        return youtubeOffered
+        #endif
+    }
+
+    private func askForTitle() {
+        if form.title.isEmpty { form.title = matchTitle }
+        let ask = YouTubePanel(form: form, account: PhoneYouTubeMemory().email)
+        ask.onAnswer = { [weak self] answer, form in
+            guard let self else { return }
+            self.form = form
+            self.closePanel()
+            switch answer {
+            case .cancel: break
+            case .useKey: self.askForKey()
+            case .chooseAccount: self.chooseAccount()
+            case .signOut: self.signOut()
+            case .goLive: self.goLiveOnYouTube()
+            }
+        }
+        open(ask)
+    }
+
+    private func signIn() async throws {
+        guard let window = view.window else { throw YouTubeError.notAllowed }
+        try await YouTubeSignIn(window: window).start()
+    }
+
+    private func chooseAccount() {
+        setPreparing(true)
+        Task {
+            do {
+                try await signIn()
+            } catch YouTubeError.notAllowed {
+                // Google's page was closed: the form is there again.
+            } catch {
+                youtubeFailed(YouTubeError.explain(error))
+                return
+            }
+            setPreparing(false)
+            if !closed, panel == nil { askForTitle() }
+        }
+    }
+
+    private func signOut() {
+        setPreparing(true)
+        Task {
+            await YouTubeLive.shared.signOut()
+            setPreparing(false)
+            if !closed, panel == nil { askForTitle() }
+        }
+    }
+
+    private func goLiveOnYouTube() {
+        setPreparing(true)
+        // Drawn by the overlay page while YouTube is being set up.
+        if form.thumbnail {
+            web.evaluateJavaScript("window.__cscMakeThumbnail&&window.__cscMakeThumbnail();0", completionHandler: nil)
+        }
+        Task {
+            do {
+                if PhoneYouTubeMemory().email.isEmpty { try await signIn() }
+                do {
+                    youtubeReady(try await createBroadcast())
+                } catch YouTubeError.signInNeeded {
+                    // The access ran out or was taken away: ask once more.
+                    guard !closed else { return }
+                    try await signIn()
+                    youtubeReady(try await createBroadcast())
+                }
+            } catch {
+                youtubeFailed(YouTubeError.explain(error))
+            }
+        }
+    }
+
+    private func createBroadcast() async throws -> YouTubeBroadcast {
+        try await YouTubeLive.shared.create(title: form.title, unlisted: form.unlisted, forKids: form.forKids)
+    }
+
+    private func youtubeReady(_ made: YouTubeBroadcast) {
+        broadcast = made
+        guard !closed else {
+            // The screen was closed meanwhile: nothing will ever be sent.
+            endBroadcast()
+            return
+        }
+        target = StreamTarget(typed: made.streamKey)
+        setPreparing(false)
+        if UIApplication.shared.applicationState == .background {
+            // Starts when the app is back.
+            liveSince = nil
+            resumeLive = true
+        } else {
+            goLive()
+        }
+        if form.thumbnail { sendThumbnail(made) }
+    }
+
+    /// Nice to have: the match goes live without it.
+    private func sendThumbnail(_ made: YouTubeBroadcast) {
+        Task {
+            for wait in [1, 2, 2, 2, 2] as [UInt64] {
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                guard !closed, broadcast == made else { return }
+                // "data:image/jpeg;base64,…", or nothing while it isn't ready.
+                let picture = try? await web.evaluateJavaScript("window.__cscThumbnail||''") as? String
+                guard let base64 = picture?.split(separator: ",").dropFirst().first,
+                      let jpeg = Data(base64Encoded: String(base64)) else { continue }
+                do {
+                    try await YouTubeLive.shared.setThumbnail(made.id, jpeg: jpeg)
+                } catch YouTubeError.refused(403, _) {
+                    showForAMoment("YouTube didn't take the thumbnail. Verify your phone number at youtube.com/verify to use your own.")
+                } catch {
+                    // YouTube picks a picture from the video.
+                }
+                return
+            }
+        }
+    }
+
+    private func showForAMoment(_ text: String) {
+        guard !closed else { return }
+        showNotice(text)
+        Task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            clearNotice(text)
+        }
+    }
+
+    private func youtubeFailed(_ text: String) {
+        guard !closed else { return }
+        setPreparing(false)
+        showNotice(text)
+    }
+
+    private func setPreparing(_ on: Bool) {
+        preparing = on
+        if on { showNotice("") }
+        render()
+    }
+
+    /// The match is over (or never got through): ends it on YouTube too.
+    private func endBroadcast() {
+        guard broadcast != nil else { return }
+        broadcast = nil
+        finishInBackground { await YouTubeLive.shared.endOpen() }
+        render()
+    }
+
+    private func shareLink() {
+        guard let broadcast else { return }
+        let share = UIActivityViewController(activityItems: ["Watch live: \(broadcast.link)"], applicationActivities: nil)
+        // On an iPad it hangs on the button.
+        share.popoverPresentationController?.sourceView = shareButton
+        share.popoverPresentationController?.sourceRect = shareButton.bounds
+        present(share, animated: true)
     }
 
     // MARK: - Camera
@@ -570,6 +758,12 @@ final class LiveStreamViewController: UIViewController {
     }
 
     private func endLive() {
+        stopSending()
+        endBroadcast()
+    }
+
+    /// The live stream on YouTube stays open.
+    private func stopSending() {
         resumeLive = false
         attempt += 1
         disconnect()
@@ -639,16 +833,22 @@ final class LiveStreamViewController: UIViewController {
         guard let connection, let stream else { return }
         self.connection = nil
         self.stream = nil
-        // Lets YouTube know the stream has ended, also when the app is just
-        // being put away.
+        // Lets YouTube know the video has ended.
+        finishInBackground { [mixer] in
+            await mixer.removeOutput(stream)
+            try? await connection.close()
+        }
+    }
+
+    /// Also done when the app is just being put away.
+    private func finishInBackground(_ job: @escaping () async -> Void) {
         var work = UIBackgroundTaskIdentifier.invalid
         work = UIApplication.shared.beginBackgroundTask {
             UIApplication.shared.endBackgroundTask(work)
             work = .invalid
         }
         Task {
-            await mixer.removeOutput(stream)
-            try? await connection.close()
+            await job()
             if work != .invalid { UIApplication.shared.endBackgroundTask(work) }
             work = .invalid
         }
@@ -661,8 +861,9 @@ final class LiveStreamViewController: UIViewController {
         // Refused straight away: usually a wrong key. While live: keep trying,
         // mobile internet at a ground comes and goes.
         guard let liveSince, Date().timeIntervalSince(liveSince) >= Self.refusedWithin else {
+            let withKey = broadcast == nil
             endLive()
-            showNotice("Couldn't connect. Check the internet and the stream key.")
+            showNotice(withKey ? "Couldn't connect. Check the internet and the stream key." : "Couldn't connect. Check the internet and try again.")
             return
         }
         kbps = 0
@@ -729,6 +930,10 @@ final class LiveStreamViewController: UIViewController {
         web.evaluateJavaScript("JSON.stringify(window.__cscOverlay||null)") { [weak self] result, _ in
             guard let self else { return }
             if let text = result as? String, text != "null" { self.overlayReady = true }
+            if let youtube = YouTubeOffer.from(json: result as? String) {
+                self.youtubeOffered = youtube.offered
+                self.matchTitle = youtube.title
+            }
             self.showScore(self.overlayFailed ? .connecting : ScoreStatus.from(json: result as? String))
         }
     }
@@ -771,7 +976,7 @@ final class LiveStreamViewController: UIViewController {
     /// iOS turns the camera off in the background, so the stream stops too.
     private func wentToBackground() {
         guard state != .idle else { return }
-        endLive()
+        stopSending()
         resumeLive = true
     }
 
@@ -903,125 +1108,5 @@ private final class PillLabel: UILabel {
 
     override func drawText(in rect: CGRect) {
         super.drawText(in: rect.inset(by: inset))
-    }
-}
-
-/// Asks for the stream key. Sits above the keyboard and scrolls on small
-/// phones, where an ordinary alert would not fit in landscape.
-private final class StreamKeyPanel: UIView, UITextFieldDelegate {
-    var onCancel: (() -> Void)?
-    var onGoLive: ((_ key: String, _ remember: Bool) -> Void)?
-
-    private let field = UITextField()
-    private let remember = UISwitch()
-    private let message = UILabel()
-
-    init(savedKey: String) {
-        super.init(frame: .zero)
-        backgroundColor = UIColor.black.withAlphaComponent(0.6)
-
-        let title = UILabel()
-        title.text = "YouTube stream key"
-        title.font = .systemFont(ofSize: 17, weight: .bold)
-        title.textColor = .white
-        message.text = "YouTube Studio → Create → Go live → Stream → copy the stream key. Keep it private."
-        message.font = .systemFont(ofSize: 13)
-        message.textColor = .white
-        message.numberOfLines = 0
-
-        field.text = savedKey
-        field.isSecureTextEntry = true
-        field.borderStyle = .roundedRect
-        field.backgroundColor = .white
-        field.textColor = .black
-        field.attributedPlaceholder = NSAttributedString(
-            string: "Stream key",
-            attributes: [.foregroundColor: UIColor.darkGray]
-        )
-        field.autocorrectionType = .no
-        field.autocapitalizationType = .none
-        field.spellCheckingType = .no
-        field.smartDashesType = .no
-        field.smartQuotesType = .no
-        field.clearButtonMode = .whileEditing
-        field.returnKeyType = .go
-        field.enablesReturnKeyAutomatically = true
-        field.delegate = self
-        field.heightAnchor.constraint(equalToConstant: 40).isActive = true
-
-        remember.isOn = !savedKey.isEmpty
-        remember.accessibilityLabel = "Remember on this phone"
-        let rememberText = UILabel()
-        rememberText.text = "Remember on this phone"
-        rememberText.font = .systemFont(ofSize: 14, weight: .semibold)
-        rememberText.textColor = .white
-        rememberText.numberOfLines = 0
-        rememberText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let cancel = UIButton(
-            configuration: LiveStreamViewController.pill("Cancel", color: UIColor(white: 0.25, alpha: 1)),
-            primaryAction: UIAction { [weak self] _ in self?.onCancel?() }
-        )
-        let go = UIButton(
-            configuration: LiveStreamViewController.pill("Go live", color: UIColor(red: 0xD3 / 255, green: 0x2F / 255, blue: 0x2F / 255, alpha: 1)),
-            primaryAction: UIAction { [weak self] _ in self?.submit() }
-        )
-        for button in [cancel, go] {
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
-        let row = UIStackView(arrangedSubviews: [remember, rememberText, cancel, go])
-        row.spacing = 10
-        row.alignment = .center
-
-        let content = UIStackView(arrangedSubviews: [title, message, field, row])
-        content.axis = .vertical
-        content.spacing = 8
-        content.isLayoutMarginsRelativeArrangement = true
-        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 18, bottom: 12, trailing: 18)
-        content.backgroundColor = UIColor(red: 0x0F / 255, green: 0x2E / 255, blue: 0x25 / 255, alpha: 1)
-        content.layer.cornerRadius = 16
-
-        let scroll = UIScrollView()
-        scroll.contentInsetAdjustmentBehavior = .never
-        for box in [scroll, content] { box.translatesAutoresizingMaskIntoConstraints = false }
-        addSubview(scroll)
-        scroll.addSubview(content)
-        let width = content.widthAnchor.constraint(equalToConstant: 560)
-        width.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
-            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 8),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
-            content.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-            content.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -16),
-            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-            width
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("Not used in a storyboard")
-    }
-
-    func focus() {
-        field.becomeFirstResponder()
-    }
-
-    func showProblem(_ text: String) {
-        message.text = text
-    }
-
-    private func submit() {
-        let key = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
-        onGoLive?(key, remember.isOn)
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        submit()
-        return false
     }
 }

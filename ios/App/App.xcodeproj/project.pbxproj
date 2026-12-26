@@ -19,6 +19,9 @@
 		5CE4D1B02EF0000200C0FFEE /* LiveStreamPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000200C0FFEE /* LiveStreamPlugin.swift */; };
 		5CE4D1B02EF0000300C0FFEE /* LiveStreamViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000300C0FFEE /* LiveStreamViewController.swift */; };
 		5CE4D1B02EF0000400C0FFEE /* StreamKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000400C0FFEE /* StreamKeyStore.swift */; };
+		5CE4D1B02EF0000500C0FFEE /* LiveStreamPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000500C0FFEE /* LiveStreamPanels.swift */; };
+		5CE4D1B02EF0000600C0FFEE /* YouTubeLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000600C0FFEE /* YouTubeLive.swift */; };
+		5CE4D1B02EF0000700C0FFEE /* YouTubeSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE4D1B12EF0000700C0FFEE /* YouTubeSignIn.swift */; };
 		5CE4D1B02EF0002100C0FFEE /* HaishinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5CE4D1B32EF0002100C0FFEE /* HaishinKit */; };
 		5CE4D1B02EF0002200C0FFEE /* RTMPHaishinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5CE4D1B32EF0002200C0FFEE /* RTMPHaishinKit */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
@@ -39,6 +42,9 @@
 		5CE4D1B12EF0000200C0FFEE /* LiveStreamPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStreamPlugin.swift; sourceTree = "<group>"; };
 		5CE4D1B12EF0000300C0FFEE /* LiveStreamViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStreamViewController.swift; sourceTree = "<group>"; };
 		5CE4D1B12EF0000400C0FFEE /* StreamKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamKeyStore.swift; sourceTree = "<group>"; };
+		5CE4D1B12EF0000500C0FFEE /* LiveStreamPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStreamPanels.swift; sourceTree = "<group>"; };
+		5CE4D1B12EF0000600C0FFEE /* YouTubeLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeLive.swift; sourceTree = "<group>"; };
+		5CE4D1B12EF0000700C0FFEE /* YouTubeSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeSignIn.swift; sourceTree = "<group>"; };
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
@@ -94,6 +100,9 @@
 				5CE4D1B12EF0000200C0FFEE /* LiveStreamPlugin.swift */,
 				5CE4D1B12EF0000300C0FFEE /* LiveStreamViewController.swift */,
 				5CE4D1B12EF0000400C0FFEE /* StreamKeyStore.swift */,
+				5CE4D1B12EF0000500C0FFEE /* LiveStreamPanels.swift */,
+				5CE4D1B12EF0000600C0FFEE /* YouTubeLive.swift */,
+				5CE4D1B12EF0000700C0FFEE /* YouTubeSignIn.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -258,6 +267,9 @@
 				5CE4D1B02EF0000200C0FFEE /* LiveStreamPlugin.swift in Sources */,
 				5CE4D1B02EF0000300C0FFEE /* LiveStreamViewController.swift in Sources */,
 				5CE4D1B02EF0000400C0FFEE /* StreamKeyStore.swift in Sources */,
+				5CE4D1B02EF0000500C0FFEE /* LiveStreamPanels.swift in Sources */,
+				5CE4D1B02EF0000600C0FFEE /* YouTubeLive.swift in Sources */,
+				5CE4D1B02EF0000700C0FFEE /* YouTubeSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

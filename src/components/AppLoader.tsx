@@ -78,9 +78,9 @@ const AppLoader: React.FC<AppLoaderProps> = ({
       />
       <Box
         className="app-loader-logo"
-        sx={{ display: "flex", borderRadius: "50%", overflow: "hidden" }}
+        sx={{ display: "flex" }}
       >
-        <AppLogo size={68} />
+        <AppLogo size={58} />
       </Box>
     </Box>
     <Typography

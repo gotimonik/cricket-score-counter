@@ -35,7 +35,7 @@ interface MetaHelmetProps {
   includeWebAppSchema?: boolean;
 }
 
-const DEFAULT_IMAGE = `${APP_URL}/images/new_logo.png`;
+const DEFAULT_IMAGE = `${APP_URL}/images/brand/share.png`;
 
 const MetaHelmet: React.FC<MetaHelmetProps> = ({
   pageTitle = "Home",
@@ -98,7 +98,7 @@ const MetaHelmet: React.FC<MetaHelmetProps> = ({
           name: APP_NAME,
           logo: {
             "@type": "ImageObject",
-            url: `${APP_URL}/images/new_logo.png`,
+            url: `${APP_URL}/images/brand/icon-512.png`,
           },
         },
         datePublished: article.datePublished,
@@ -143,7 +143,7 @@ const MetaHelmet: React.FC<MetaHelmetProps> = ({
         "@type": "Organization",
         "name": APP_NAME,
         "url": APP_URL,
-        "logo": `${APP_URL}/images/new_logo.png`,
+        "logo": `${APP_URL}/images/brand/icon-512.png`,
         "contactPoint": [{
           "@type": "ContactPoint",
           "email": "gotimonik1@gmail.com",

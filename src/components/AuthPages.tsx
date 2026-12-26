@@ -730,7 +730,7 @@ const AuthPage: React.FC<{ mode: AuthMode }> = ({ mode }) => {
                   of a long form (sign-up). */}
               <Stack spacing={2.5} sx={{ position: "relative", p: 3.5, zIndex: 1 }}>
                 <Stack direction="row" spacing={1.25} alignItems="center">
-                  <Box component="img" src="/images/logo.png" alt="" sx={{ width: 40, height: 40, borderRadius: 2, background: "#fff" }} />
+                  <Box component="img" src="/images/brand/badge.svg" alt="" sx={{ width: 44, height: 44 }} />
                   <Typography sx={{ fontWeight: 900, fontSize: "calc(17px * var(--app-font-scale, 1))" }}>
                     Cricket Score Counter
                   </Typography>

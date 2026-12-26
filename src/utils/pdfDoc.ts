@@ -25,7 +25,7 @@ const loadLogo = () =>
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = "/images/new_logo.png";
+    img.src = "/images/brand/badge-512.png";
   });
 
 /** Breaks text into lines that fit; a word that is too long by itself is broken too. Nothing is cut off. */

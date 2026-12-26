@@ -12,7 +12,7 @@ const GOLD_LIGHT = "#F1D68A";
 const WHITE = "#FFFFFF";
 const SOFT = "rgba(255,255,255,0.72)";
 const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
-const LOGO_SRC = "/images/new_logo.png";
+const LOGO_SRC = "/images/brand/badge-512.png";
 
 const loadImage = (src: string, crossOrigin = false): Promise<HTMLImageElement | null> =>
   new Promise((resolve) => {

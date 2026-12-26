@@ -15,7 +15,7 @@ const AppLogo: React.FC<AppLogoProps> = ({
   return (
     <Box
       component="img"
-      src="/images/new_logo.png"
+      src="/images/brand/badge.svg"
       alt={label}
       loading="eager"
       draggable={false}
@@ -26,7 +26,6 @@ const AppLogo: React.FC<AppLogoProps> = ({
         flexShrink: 0,
         objectFit: "contain",
         userSelect: "none",
-        borderRadius: "10px",
       }}
       style={{
         width: inlineSize,

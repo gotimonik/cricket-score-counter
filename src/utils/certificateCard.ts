@@ -12,7 +12,7 @@ const GOLD_DARK = "#9a7520";
 const INK = "#2b3a34";
 const SERIF = `Georgia, "Times New Roman", Times, serif`;
 const SANS = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
-const LOGO_SRC = "/images/new_logo.png";
+const LOGO_SRC = "/images/brand/badge-512.png";
 
 const SEALS: Record<AchievementTier, { light: string; mid: string; dark: string; label: string; ribbon: [string, string] }> = {
   bronze: { light: "#f6d2a8", mid: "#c98a4b", dark: "#7a4a1c", label: "BRONZE", ribbon: ["#2f6b52", "#1d4b3b"] },

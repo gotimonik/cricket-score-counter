@@ -43,6 +43,9 @@ import QrCode from "./QrCode";
 import ThumbnailDialog from "./ThumbnailDialog";
 import { AuthService } from "../../services/AuthService";
 
+/** One part of the sheet, opened by itself from the match's Options menu. */
+export type SharePart = "tv" | "overlay" | "camera";
+
 export interface ShareSheetProps {
   open: boolean;
   onClose: () => void;
@@ -77,6 +80,8 @@ export interface ShareSheetProps {
   teams?: string[];
   /** Opened on the scoring screen: this phone keeps scoring, another one films. */
   scoringHere?: boolean;
+  /** Show only this part. */
+  part?: SharePart;
 }
 
 const optionSx = {
@@ -121,8 +126,9 @@ export const getYouTubeVideoId = (raw: string): string | null => {
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage, fileName, imageAspect, streamOverlayGameId, tvGameId, teams, scoringHere = false }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage: makeStoryImage, fileName, imageAspect, streamOverlayGameId, tvGameId, teams, scoringHere = false, part }) => {
   const navigate = useNavigate();
+  const makeImage = part ? undefined : makeStoryImage;
   const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
   const [youtubeLink, setYoutubeLink] = React.useState("");
   const youtubeVideoId = getYouTubeVideoId(youtubeLink);
@@ -131,7 +137,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
   const [tvCopied, setTvCopied] = React.useState(false);
   // Live-stream overlay tools: every device (desktop, phone and tablet
   // browsers, and the apps). Phone streaming apps take the same link.
-  const overlayEnabled = Boolean(streamOverlayGameId);
+  const overlayEnabled = Boolean(streamOverlayGameId) && part !== "tv";
   const [overlayLink, setOverlayLink] = React.useState<OverlayLinkResult | { status: "loading" } | null>(null);
   const streamOverlayUrl = overlayLink?.status === "ready" ? overlayLink.url : undefined;
   // One link for all matches this account scores; "" until (or unless) the server gives it.
@@ -321,7 +327,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
       PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}
     >
       <DialogTitle sx={{ fontWeight: 900, pr: 6 }}>
-        {title}
+        {part ? t("Live video and stream") : title}
         <IconButton onClick={onClose} aria-label={t("Close")} sx={{ position: "absolute", right: 8, top: 8 }}>
           <CloseRounded />
         </IconButton>
@@ -350,6 +356,8 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
           </Box>
         )}
 
+        {!part && (
+        <>
         <Box sx={{ display: "grid", gap: 1 }}>
           {makeImage && hasSheet && (
             <ButtonBase data-ga-click="share_story_image" disabled={!image || Boolean(busy)} onClick={() => doShare(true)} sx={{ ...optionSx, opacity: image ? 1 : 0.6 }}>
@@ -424,11 +432,13 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
             {copied ? t("Copied") : t("Copy")}
           </Button>
         </Box>
+        </>
+        )}
 
-        {tvGameId && (
+        {tvGameId && (!part || part === "tv") && (
           <Box
             sx={{
-              mt: 1.5,
+              mt: part ? 0 : 1.5,
               p: 1.5,
               borderRadius: 2.5,
               background: "#fff",
@@ -504,13 +514,14 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
         {overlayEnabled && (
           <Box
             sx={{
-              mt: 1.5,
+              mt: part ? 0 : 1.5,
               p: 1.5,
               borderRadius: 2.5,
               background: "#fff",
               border: "1px solid rgba(12,53,88,0.12)",
             }}
           >
+            {part !== "camera" && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
               <OptionIcon bg="#e53935">
                 <LiveTvRounded />
@@ -524,6 +535,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 </Typography>
               </Box>
             </Box>
+            )}
             {!streamOverlayUrl && (
               <Box sx={{ mt: 1 }}>
                 <Typography sx={{ fontWeight: 600, fontSize: 13, color: "#3d4b5a !important" }}>
@@ -564,8 +576,8 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 )}
               </Box>
             )}
-            {streamOverlayUrl && scoringHere && hasNewAppFeatures() && (
-              <Box sx={{ mt: 1.25, p: 1.25, borderRadius: 2, background: "#0F2E25", display: "flex", gap: 1.5, alignItems: "center" }}>
+            {streamOverlayUrl && scoringHere && hasNewAppFeatures() && part !== "overlay" && (
+              <Box sx={{ mt: part ? 0 : 1.25, p: 1.25, borderRadius: 2, background: "#0F2E25", display: "flex", gap: 1.5, alignItems: "center" }}>
                 <QrCode value={cameraLink} size={144} label={t("Camera link QR code")} />
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#fff !important" }}>{t("Film with another phone")}</Typography>
@@ -602,7 +614,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 </Typography>
               </Box>
             )}
-            {streamOverlayUrl && chosenOverlayUrl && (
+            {streamOverlayUrl && chosenOverlayUrl && part !== "camera" && (
             <>
             {channelUrl && (
               <Box sx={{ mt: 1.25 }}>

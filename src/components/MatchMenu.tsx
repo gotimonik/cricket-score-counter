@@ -1,8 +1,11 @@
 import {
   CloseRounded,
   ContentCopy,
+  CameraswitchRounded,
+  CastConnectedRounded,
   FlagRounded,
   HistoryRounded,
+  ImageRounded,
   Leaderboard,
   LiveTvRounded,
   MenuBookRounded,
@@ -18,6 +21,7 @@ import {
   TimerRounded,
   TrackChangesRounded,
   TuneRounded,
+  TvRounded,
 } from "@mui/icons-material";
 import { Box, Button, Fade, IconButton, ListSubheader, Menu, MenuItem, Popper } from "@mui/material";
 import * as React from "react";
@@ -30,6 +34,13 @@ export type MatchMenuActions = {
   onMoveScoring?: () => void;
   /** Scorer only: put cards on the live-stream overlay. */
   onStreamControls?: () => void;
+  /** The TV page: a YouTube Live video with the scorecard. */
+  onLiveWithScorecard?: () => void;
+  /** The score on someone's own live stream (OBS, Streamlabs, Prism). */
+  onScoreOnStream?: () => void;
+  /** Another phone films while this one scores. */
+  onFilmWithPhone?: () => void;
+  onThumbnail?: () => void;
   onShowHistory?: () => void;
   onShowPlayerScorecard?: () => void;
   onShowPlayerPreferences?: () => void;
@@ -165,10 +176,19 @@ export default function MatchMenu({
       ],
     },
     {
-      title: t("Share and stream"),
+      title: t("Live video and stream"),
+      items: [
+        { ga: "live_with_scorecard_menu", icon: <TvRounded />, label: t("Watch live with scorecard"), onClick: on.onLiveWithScorecard },
+        { ga: "score_on_stream_menu", icon: <CastConnectedRounded />, label: t("Score on your live stream"), onClick: on.onScoreOnStream },
+        { ga: "stream_controls_menu", icon: <LiveTvRounded />, label: t("Show on stream"), onClick: on.onStreamControls },
+        { ga: "film_with_phone_menu", icon: <CameraswitchRounded />, label: t("Film with another phone"), onClick: on.onFilmWithPhone },
+        { ga: "thumbnail_menu", icon: <ImageRounded />, label: t("YouTube thumbnail"), onClick: on.onThumbnail },
+      ],
+    },
+    {
+      title: t("Share"),
       items: [
         { ga: "share_game_menu", icon: <ShareRounded />, label: t("Share Game"), onClick: on.onShare },
-        { ga: "stream_controls_menu", icon: <LiveTvRounded />, label: t("Show on stream"), onClick: on.onStreamControls },
         { ga: "move_scoring_menu", icon: <PhonelinkRounded />, label: t("Move to another phone"), onClick: on.onMoveScoring },
         {
           ga: "copy_game_id",
@@ -278,7 +298,7 @@ export default function MatchMenu({
                 },
               }}
             >
-              <Box sx={{ flex: 1, py: 0.5 }}>{t("Change the batters, bowler or overs, share the match and more here.")}</Box>
+              <Box sx={{ flex: 1, py: 0.5 }}>{t("Change the batters, bowler or overs, share the match, go live and more here.")}</Box>
               <IconButton aria-label={t("Close")} onClick={known} sx={{ width: 44, height: 44, flexShrink: 0, color: BOARD.green, mt: -0.5 }}>
                 <CloseRounded fontSize="small" />
               </IconButton>

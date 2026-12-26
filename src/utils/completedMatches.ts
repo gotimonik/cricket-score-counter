@@ -1,3 +1,4 @@
+import { DEFAULT_ALL_OUT } from "./teamSize";
 import type { BallEvent, MatchLengthMode, ScoreState } from "../types/cricket";
 import { methodSuffix, NO_RESULT, stoppedResult } from "./rain";
 import { DRAW, isTestMatch, testInnings, testResultText } from "./testMatch";
@@ -227,8 +228,9 @@ const getWinningSummary = (
   }
 
   if (winningTeam === secondInnings.battingTeam) {
-    const teamPlayers = snapshot.playerRosterByTeam?.[winningTeam]?.length || 11;
-    const wicketsRemaining = Math.max((teamPlayers) - 1 - secondInnings.wickets, 0);
+    const teamPlayers = snapshot.playerRosterByTeam?.[winningTeam]?.length;
+    const allOutAt = teamPlayers ? teamPlayers - 1 : snapshot.allOutAt?.[winningTeam] ?? DEFAULT_ALL_OUT;
+    const wicketsRemaining = Math.max(allOutAt - secondInnings.wickets, 0);
     return {
       winType: "wickets",
       winBy: wicketsRemaining,

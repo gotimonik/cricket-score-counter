@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_ALL_OUT } from "../utils/teamSize";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Snackbar } from "@mui/material";
@@ -772,6 +773,8 @@ const CricketScorer: React.FC = () => {
   // taps where the ball went. `pendingShot` points at the ball just scored.
   const [shotTracking, setShotTracking] = useState(false);
   const [ballType, setBallType] = useState<ScoreState["ballType"]>(undefined);
+  // Without player names: the wickets that end each team's innings.
+  const [allOutAt, setAllOutAt] = useState<ScoreState["allOutAt"]>(undefined);
   const [pendingShot, setPendingShot] = useState<{
     event: BallEvent;
     team: string;
@@ -902,6 +905,7 @@ const CricketScorer: React.FC = () => {
       bowlerPick,
       ...(shotTracking ? { shotTracking: true } : {}),
       ...(ballType ? { ballType } : {}),
+      ...(allOutAt ? { allOutAt } : {}),
       ...(rain ? { rain } : {}),
       ...(test ? { test } : {}),
     }),
@@ -926,6 +930,7 @@ const CricketScorer: React.FC = () => {
       bowlerPick,
       shotTracking,
       ballType,
+      allOutAt,
       rain,
       test,
     ],
@@ -1290,8 +1295,8 @@ const CricketScorer: React.FC = () => {
               ? battingPlayers.length
               : battingPlayers.length - 1,
           )
-        : 10,
-    [hasRosteredMode, battingPlayers.length, singlePlayerModeEnabled],
+        : allOutAt?.[battingTeam] ?? DEFAULT_ALL_OUT,
+    [hasRosteredMode, battingPlayers.length, singlePlayerModeEnabled, allOutAt, battingTeam],
   );
   const isAllOut = useMemo(
     () => targetOvers > 0 && wickets >= inningAllOutWickets,
@@ -2351,12 +2356,12 @@ const CricketScorer: React.FC = () => {
     if (!targetScore) return { runs: score, bowled: ballsBowledThisInnings, wickets, allOut: isAllOut };
     const inn = summarizeInning(teams[0], mergedEventsByTeam);
     const players = (playerRosterByTeam[teams[0]] ?? []).length;
-    const allOutAt = hasRosteredMode && players ? Math.max(1, singlePlayerModeEnabled ? players : players - 1) : 10;
+    const firstAllOutAt = hasRosteredMode && players ? Math.max(1, singlePlayerModeEnabled ? players : players - 1) : allOutAt?.[teams[0]] ?? DEFAULT_ALL_OUT;
     return {
       runs: firstInningsRuns({ targetScore, rain }),
       bowled: inn.balls,
       wickets: inn.wickets,
-      allOut: inn.wickets >= allOutAt,
+      allOut: inn.wickets >= firstAllOutAt,
     };
   })();
 
@@ -2481,6 +2486,7 @@ const CricketScorer: React.FC = () => {
     setBowlerPick(snapshot.bowlerPick ?? 0);
     setShotTracking(!!snapshot.shotTracking);
     setBallType(snapshot.ballType);
+    setAllOutAt(snapshot.allOutAt);
     lastAutoSavedOverRef.current = `${snapshot.test?.first ? "b" : ""}${snapshot.targetScore ? 2 : 1}-${
       snapshot.currentOver ?? 0
     }`;
@@ -3164,9 +3170,11 @@ const CricketScorer: React.FC = () => {
             newTotalBalls,
             newShotTracking,
             newBallType,
+            newAllOutAt,
           ) => {
             setDummy(false);
             setBallType(newBallType);
+            setAllOutAt(newAllOutAt);
             setTeams([team1, team2]);
             setShotTracking(!!newShotTracking);
             setPendingShot(null);
@@ -3461,7 +3469,9 @@ const CricketScorer: React.FC = () => {
             at={{ bowled: ballsBowledThisInnings, wickets, events: eventsThisInnings }}
             rain={rain}
             first={firstForRain}
-            smallTeams={hasRosteredMode && teams.some((team) => (playerRosterByTeam[team] ?? []).length < 11)}
+            smallTeams={teams.some((team) =>
+              hasRosteredMode ? (playerRosterByTeam[team] ?? []).length < 11 : (allOutAt?.[team] ?? DEFAULT_ALL_OUT) < DEFAULT_ALL_OUT,
+            )}
             onClose={() => setRainOpen(false)}
             onCutFirst={(next, balls) => {
               setRain(next);
@@ -3602,6 +3612,7 @@ const CricketScorer: React.FC = () => {
                   firstInningsBalls={rain?.firstBalls}
                   ballsPerOver={ballsPerOver}
                   playerRosterByTeam={playerRosterByTeam}
+                  allOutAt={allOutAt}
                   winningTeam={winningTeam}
                 />
               }

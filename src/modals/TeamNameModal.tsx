@@ -38,6 +38,8 @@ import {
 import MatchFormatPicker from "../components/match/MatchFormatPicker";
 import { BALLS_STEP, MAX_BALLS, MAX_OVERS, MIN_BALLS } from "../utils/matchFormats";
 import TossDialog from "./TossDialog";
+import TeamSizePicker from "./TeamSizePicker";
+import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, isTeamSize, lastTeamSizes, rememberTeamSizes, wicketsForSize } from "../utils/teamSize";
 import { BOARD } from "../utils/brand";
 import { parsePlayerNames } from "../utils/playerNames";
 import { useNavigate } from "react-router-dom";
@@ -94,7 +96,9 @@ interface TeamNameModalProps {
     /** Record where each scoring shot goes (wagon wheel). */
     shotTracking?: boolean,
     /** Tennis-ball or leather-ball cricket (career stats keep them apart). */
-    ballType?: BallType
+    ballType?: BallType,
+    /** Without player names: the wickets that end each team's innings. */
+    allOutAt?: Record<string, number>
   ) => void;
 }
 
@@ -198,6 +202,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   );
   const [balls, setBalls] = useState<number>(() => Number(lastLength().balls) || 30);
   const [shotTracking, setShotTracking] = useState(false);
+  // Without player names: how many play in each team (all out).
+  const [teamSizes, setTeamSizes] = useState<[number, number]>(lastTeamSizes);
+  const [separateSizes, setSeparateSizes] = useState(() => teamSizes[0] !== teamSizes[1]);
   // Remembered between matches: most people always play the same ball.
   const [ballType, setBallType] = useState<BallType>(() => {
     try {
@@ -359,6 +366,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         return t("Please add at least {{count}} players for each team.", { count: MIN_PLAYERS_PER_TEAM });
       }
     }
+    if (which === 2 && !playerRosterEnabled && !teamSizes.every(isTeamSize)) {
+      return t("Each team needs {{min}} to {{max}} players.", { min: MIN_TEAM_SIZE, max: MAX_TEAM_SIZE });
+    }
     if (which === 3) {
       if (matchLengthMode === "balls") {
         if (!balls || balls < MIN_BALLS || balls > MAX_BALLS || balls % BALLS_STEP !== 0) {
@@ -402,7 +412,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   // A message goes away as soon as something is changed.
   useEffect(() => {
     setError("");
-  }, [team1, team2, team1Players, team2Players, playerRosterEnabled, matchLengthMode, overs, balls]);
+  }, [team1, team2, team1Players, team2Players, playerRosterEnabled, teamSizes, matchLengthMode, overs, balls]);
 
   const validateSetup = () => {
     if (!stepsAreFine(3)) return null;
@@ -417,6 +427,12 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       totalBalls,
       nextTeam1Players,
       nextTeam2Players,
+      allOutAt: playerRosterEnabled
+        ? undefined
+        : {
+            [team1.trim()]: wicketsForSize(teamSizes[0], singlePlayerMode),
+            [team2.trim()]: wicketsForSize(teamSizes[1], singlePlayerMode),
+          },
     };
   };
 
@@ -436,6 +452,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       LOCAL_LAST_TEAMS_KEY,
       JSON.stringify([team1Name, team2Name])
     );
+    if (!playerRosterEnabled) rememberTeamSizes(teamSizes);
     localStorage.setItem(LAST_LENGTH_KEY, JSON.stringify({ mode: matchLengthMode, overs, balls }));
     if (playerRosterEnabled && AuthService.isLoggedIn()) {
       PlayerMatchService.savePlayers({
@@ -466,7 +483,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       setup.matchLengthMode,
       setup.totalBalls,
       playerRosterEnabled && shotTracking,
-      ballType
+      ballType,
+      setup.allOutAt
     );
   };
 
@@ -498,7 +516,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         setup.matchLengthMode,
         setup.totalBalls,
         playerRosterEnabled && shotTracking,
-        ballType
+        ballType,
+        setup.allOutAt
       );
     } else {
       // tossTeam bowls, other team bats first
@@ -516,7 +535,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         setup.matchLengthMode,
         setup.totalBalls,
         playerRosterEnabled && shotTracking,
-        ballType
+        ballType,
+        setup.allOutAt
       );
     }
   };
@@ -555,6 +575,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     skipNextAutoLoadRef.current = true;
     setTeam1(team2);
     setTeam2(team1);
+    setTeamSizes(([first, second]) => [second, first]);
   };
 
   const handleRemovePlayerFromModal = (player: string) => {
@@ -1180,7 +1201,17 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                 ))}
               </Box>
             )}
-            {requirePlayerRoster && playerRosterEnabled && (
+            {!playerRosterEnabled && (
+              <TeamSizePicker
+                names={[team1, team2]}
+                sizes={teamSizes}
+                onChange={setTeamSizes}
+                separate={separateSizes}
+                onSeparateChange={setSeparateSizes}
+                lastBatsAlone={singlePlayerMode}
+              />
+            )}
+            {requirePlayerRoster && (
               <Box
                 component="label"
                 sx={{
@@ -1206,7 +1237,9 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                       lineHeight: 1.35,
                     }}
                   >
-                    {t("Single player mode: when one batter is left, they keep batting with a dummy partner.")}
+                    {playerRosterEnabled
+                      ? t("Single player mode: when one batter is left, they keep batting with a dummy partner.")
+                      : t("When one batter is left, they keep batting until they are out too.")}
                   </Box>
                 </Box>
                 <Switch
@@ -1237,6 +1270,13 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               }}
             >
               {t("{{team}} bat first against {{other}}", { team: team1.trim(), other: team2.trim() })}
+              {!playerRosterEnabled && (
+                <Box sx={{ mt: 0.25, fontWeight: 600, fontSize: "calc(13px * var(--app-font-scale, 1))", color: SETUP.muted }}>
+                  {teamSizes[0] === teamSizes[1]
+                    ? t("{{count}} players in each team", { count: teamSizes[0] })
+                    : t("{{first}} players against {{second}}", { first: teamSizes[0], second: teamSizes[1] })}
+                </Box>
+              )}
             </Box>
             <Box>
               <Box

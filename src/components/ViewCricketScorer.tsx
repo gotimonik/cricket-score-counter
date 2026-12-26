@@ -1241,6 +1241,7 @@ const ViewCricketScorer: React.FC = () => {
                   totalBalls={test ? 0 : totalBalls || (targetOvers ?? 0) * ballsPerOver}
                   ballsPerOver={ballsPerOver}
                   playerRosterByTeam={playerRosterByTeam}
+                  allOutAt={scoreState?.allOutAt}
                   winningTeam={winningTeam}
                 />
                 {phaseView.regulation && (
@@ -1278,6 +1279,7 @@ const ViewCricketScorer: React.FC = () => {
                 firstInningsBalls={reg.rain?.firstBalls}
                 ballsPerOver={regBallsPerOver}
                 playerRosterByTeam={regRoster}
+                allOutAt={reg.allOutAt}
                 winningTeam={phaseView.regulation ? "Tied" : winningTeam}
                 superOvers={activeTab === "commentary" || activeTab === "wagon" ? phaseView.superOvers : undefined}
               />

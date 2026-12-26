@@ -410,6 +410,7 @@ const ViewSavedMatch: React.FC = () => {
                   firstInningsBalls={snapshot.rain?.firstBalls}
                   ballsPerOver={getBallsPerOver(matchLengthMode)}
                   playerRosterByTeam={playerRosterByTeam}
+                  allOutAt={snapshot.allOutAt}
                   winningTeam={snapshot.winningTeam}
                   defaultTab={hasDetailedScorecard ? "mvp" : "graphs"}
                 />

@@ -1,3 +1,4 @@
+import { DEFAULT_ALL_OUT } from "../../utils/teamSize";
 import React from "react";
 import { Box, Button, Chip, Tab, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,8 @@ interface MatchCentreProps {
   firstInningsBalls?: number;
   ballsPerOver: number;
   playerRosterByTeam?: Record<string, string[] | undefined>;
+  /** Without player names: the wickets that end each team's innings. */
+  allOutAt?: Record<string, number>;
   /** Match decided: the win bar shows the result instead of a live chance. */
   winningTeam?: string;
   /** Open on this tab. */
@@ -606,6 +609,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   firstInningsBalls = totalBalls,
   ballsPerOver,
   playerRosterByTeam,
+  allOutAt,
   winningTeam,
   defaultTab = "commentary",
   view,
@@ -628,7 +632,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   const chaseOn = target > 0 && totalBalls > 0 && (has2 || targetScore > 0);
   const roster2 = playerRosterByTeam?.[team2] ?? [];
   const wicketsAvailable =
-    roster2.length >= 2 ? Math.min(10, roster2.length - 1) : 10;
+    roster2.length >= 2 ? Math.min(10, roster2.length - 1) : allOutAt?.[team2] ?? DEFAULT_ALL_OUT;
 
   const series = React.useMemo(() => {
     const list: InningsSeries[] = [];

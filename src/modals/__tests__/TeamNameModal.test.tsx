@@ -124,3 +124,45 @@ test("toss settings: the bat has its own sides and is remembered; steps need no 
   random.mockRestore();
   jest.useRealTimers();
 });
+
+test("without players: the number in each team decides all out, and is remembered", () => {
+  localStorage.setItem("cricket-last-teams", JSON.stringify(["Lions", "Tigers"]));
+  const onSubmit = jest.fn();
+  const { unmount } = render(<TeamNameModal open requirePlayerRoster onSubmit={onSubmit} />);
+  tap("Next");
+  expect(screen.getByLabelText("Players in each team")).toHaveValue(11);
+  expect(screen.getByText("All out after 10 wickets")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Players in each team"), { target: { value: "1" } });
+  tap("Next");
+  expect(screen.getByRole("alert")).toHaveTextContent("Each team needs 2 to 30 players.");
+  fireEvent.change(screen.getByLabelText("Players in each team"), { target: { value: "7" } });
+  tap("Teams have different numbers?");
+  tap("More players: Players in Tigers");
+  expect(screen.getByText("All out after 6 wickets")).toBeInTheDocument();
+  expect(screen.getByText("All out after 7 wickets")).toBeInTheDocument();
+  tap("Back");
+  tap("Swap who bats first");
+  tap("Match");
+  expect(screen.getByText("8 players against 7")).toBeInTheDocument();
+  tap("Start match");
+  expect(onSubmit.mock.calls[0].slice(0, 2)).toEqual(["Tigers", "Lions"]);
+  expect(onSubmit.mock.calls[0][10]).toEqual({ Tigers: 7, Lions: 6 });
+  unmount();
+
+  render(<TeamNameModal open requirePlayerRoster onSubmit={onSubmit} />);
+  tap("Players");
+  expect(screen.getByLabelText("Players in Lions")).toHaveValue(7);
+  tap("Same number in both teams");
+  fireEvent.click(screen.getByLabelText("Last batter can bat alone"));
+  expect(screen.getByText("All out after 8 wickets")).toBeInTheDocument();
+  tap("Match");
+  tap("Start match");
+  expect(onSubmit.mock.calls[1][10]).toEqual({ Lions: 8, Tigers: 8 });
+});
+
+test("with players the list decides, not a number", () => {
+  const onSubmit = setUp(five("L"));
+  tap("Match");
+  tap("Start match");
+  expect(onSubmit.mock.calls[0][10]).toBeUndefined();
+});

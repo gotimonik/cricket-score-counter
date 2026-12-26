@@ -196,6 +196,8 @@ export interface ScoreState {
   shotTracking?: boolean;
   /** Tennis-ball or leather-ball cricket (friendly matches; tournaments set it once). */
   ballType?: "tennis" | "leather" | "other";
+  /** Without player names: the wickets that end each team's innings (utils/teamSize.ts). Missing = ten. */
+  allOutAt?: Record<string, number>;
   /** Only when rain made the match shorter. `targetScore` and `totalBalls` are
    *  always the current ones; the first innings score is in here. */
   rain?: RainState;

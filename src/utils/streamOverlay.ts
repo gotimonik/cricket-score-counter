@@ -110,3 +110,21 @@ export const overlayBgParam = (color: string): string => {
   if (c === "transparent") return "";
   return OVERLAY_BACKGROUNDS.find((b) => b.color === c)?.name ?? c.slice(1);
 };
+
+// "Show on stream" without the preview: a tap goes to viewers at once.
+// Remembered on this device; the preview comes first unless turned off.
+const DIRECT_KEY = "csc-stream-direct";
+export const loadStreamDirect = (): boolean => {
+  try {
+    return localStorage.getItem(DIRECT_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+export const saveStreamDirect = (direct: boolean): void => {
+  try {
+    localStorage.setItem(DIRECT_KEY, direct ? "1" : "0");
+  } catch {
+    // storage blocked: only until the page closes
+  }
+};

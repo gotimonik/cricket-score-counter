@@ -1,4 +1,5 @@
 import type { ScoreState } from "../../types/cricket";
+import type { ScoreStateWirePayload } from "../../utils/scoreStateWire";
 import type { Sponsor } from "../../utils/sponsors";
 import type { OverlayScenePayload, OverlayTournamentStats } from "../../utils/streamOverlay";
 import type { LiveFixturesResponse } from "../../utils/tournamentFixtures";
@@ -17,10 +18,20 @@ export interface OverlayDemo {
   previews: Record<string, OverlayPlayerPreview>;
 }
 
-/** From the catalogue page to the overlay in its frame. Nothing in it: back to the score bar. */
+/**
+ * From the page around it to the overlay in its frame: the catalogue, and the
+ * preview in "Show on stream". Nothing in it: back to the score bar.
+ */
 export const OVERLAY_DEMO_MESSAGE = "csc-overlay-demo";
 export interface OverlayDemoMessage {
   type: typeof OVERLAY_DEMO_MESSAGE;
   scene?: OverlayScenePayload;
   moment?: Moment;
+}
+
+/** The match as it is now, for the preview in "Show on stream" (it has no live connection of its own). */
+export const OVERLAY_TRIAL_MESSAGE = "csc-overlay-trial";
+export interface OverlayTrialMessage {
+  type: typeof OVERLAY_TRIAL_MESSAGE;
+  payload: ScoreStateWirePayload;
 }

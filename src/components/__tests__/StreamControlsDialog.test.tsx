@@ -57,3 +57,65 @@ test("offers the themes and any team colour", () => {
   fireEvent.change(screen.getByLabelText("Your colour", { selector: "input" }), { target: { value: "#112233" } });
   expect(onTheme).toHaveBeenLastCalledWith("#112233");
 });
+
+describe("with a preview", () => {
+  const preview = { code: "ABC123", payload: { teams: ["Tigers", "Lions"], recentEventsByTeams: {} } as never };
+  const setup = () => {
+    const calls = { onSend: jest.fn(), onTheme: jest.fn(), onBar: jest.fn() };
+    const props = { onClose: () => undefined, squads, preview, theme: "royal", bar: "blocks" as const, ...calls };
+    const view = render(<StreamControlsDialog open {...props} />);
+    return { ...calls, reopen: () => { view.rerender(<StreamControlsDialog open={false} {...props} />); view.rerender(<StreamControlsDialog open {...props} />); } };
+  };
+  const show = () => screen.getByRole("button", { name: "Show to viewers" });
+  beforeEach(() => localStorage.clear());
+
+  test("nothing reaches viewers before Show to viewers, then card and design together", () => {
+    const { onSend, onTheme, onBar } = setup();
+    expect(show()).toBeDisabled();
+    fireEvent.click(screen.getByText("Match summary"));
+    fireEvent.click(screen.getByRole("radio", { name: /Crimson/ }));
+    expect(screen.getByRole("radio", { name: /Crimson/ })).toHaveAttribute("aria-checked", "true");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onTheme).not.toHaveBeenCalled();
+    fireEvent.click(show());
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith({ kind: "summary", seconds: 20 });
+    expect(onTheme).toHaveBeenCalledWith("crimson");
+    expect(onBar).not.toHaveBeenCalled();
+  });
+
+  test("undo, a second tap and closing drop what was tried", () => {
+    const { reopen } = setup();
+    const card = () => screen.getByText("Match summary");
+    fireEvent.click(card());
+    fireEvent.click(card());
+    expect(show()).toBeDisabled();
+    fireEvent.click(card());
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(show()).toBeDisabled();
+    fireEvent.click(card());
+    expect(show()).toBeEnabled();
+    reopen();
+    expect(show()).toBeDisabled();
+  });
+
+  test("replay and back to score bar never wait", () => {
+    const { onSend } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Show the last ball again" }));
+    expect(onSend).toHaveBeenLastCalledWith({ kind: "replay", seconds: 20 });
+    fireEvent.click(screen.getByRole("button", { name: "Back to score bar" }));
+    expect(onSend).toHaveBeenLastCalledWith({ kind: "hide", seconds: 20 });
+  });
+
+  test("Show right away skips the preview and is remembered", () => {
+    const { onSend, onTheme } = setup();
+    expect(screen.getByTitle("Preview of the stream")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Show right away", { selector: "input" }));
+    expect(screen.queryByTitle("Preview of the stream")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Match summary"));
+    expect(onSend).toHaveBeenCalledWith({ kind: "summary", seconds: 20 });
+    fireEvent.click(screen.getByRole("radio", { name: /Crimson/ }));
+    expect(onTheme).toHaveBeenCalledWith("crimson");
+    expect(localStorage.getItem("csc-stream-direct")).toBe("1");
+  });
+});

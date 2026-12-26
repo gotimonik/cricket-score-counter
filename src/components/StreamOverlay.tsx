@@ -33,7 +33,7 @@ import type { ThumbnailInfo } from "../utils/streamThumbnail";
 import { DEFAULT_OVERLAY_BAR, parseOverlayBar } from "../utils/overlayBars";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
-import { OVERLAY_DEMO_MESSAGE, type OverlayDemo, type OverlayDemoMessage } from "./streamOverlay/demo";
+import { OVERLAY_DEMO_MESSAGE, OVERLAY_TRIAL_MESSAGE, type OverlayDemo, type OverlayDemoMessage, type OverlayTrialMessage } from "./streamOverlay/demo";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
@@ -168,9 +168,11 @@ interface StreamOverlayProps {
   match?: { code: string; key: string };
   /** The catalogue (/stream-graphics) shows the real thing with a made-up match: no server, and it does what the page around it asks. */
   demo?: OverlayDemo;
+  /** The preview in "Show on stream": the real match, but score and cards come only from the page around it, never from the live server. */
+  trial?: boolean;
 }
 
-const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }) => {
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, trial = false }) => {
   const params = useParams();
   const rawGameId = demo ? "" : match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
@@ -204,15 +206,17 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
       ...(tv
         ? { x: null, y: null, preview: false, top: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
         : {}),
+      // The preview shows what the scorer picks, not the automatic cards.
+      ...(trial ? { cards: false } : {}),
     };
-  }, [search, tv]);
+  }, [search, tv, trial]);
 
   // Editor preview (share sheet → "Adjust position & size"): the editor shows
   // this page in an iframe and sends new settings as the user drags, so the
   // bar moves instantly without reconnecting. Same-origin messages only.
   const [overrides, setOverrides] = useState<Partial<OverlayOptions>>({});
   useEffect(() => {
-    if (!urlOpts.preview && !demo) return undefined;
+    if (!urlOpts.preview && !demo && !trial) return undefined;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const data = event.data as {
@@ -221,7 +225,13 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
       } | null;
       if (data?.type === OVERLAY_PREVIEW_MESSAGE && data.settings)
         setOverrides(data.settings);
-      if (!demo || data?.type !== OVERLAY_DEMO_MESSAGE) return;
+      if (trial && data?.type === OVERLAY_TRIAL_MESSAGE) {
+        // Newer than the saved score, which may still be on its way.
+        liveReceivedRef.current = true;
+        setState(decodeScoreStateWire((data as unknown as OverlayTrialMessage).payload));
+        return;
+      }
+      if ((!demo && !trial) || data?.type !== OVERLAY_DEMO_MESSAGE) return;
       const { scene: card, moment } = data as OverlayDemoMessage;
       // One thing at a time: an animation never waits for a card to go away.
       setManualScene(null);
@@ -236,7 +246,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
       window.location.origin,
     );
     return () => window.removeEventListener("message", onMessage);
-  }, [urlOpts.preview, demo]);
+  }, [urlOpts.preview, demo, trial]);
   const opts: OverlayOptions = { ...urlOpts, ...overrides };
 
   // The app's global CSS paints the page green; a browser source must be
@@ -262,6 +272,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
 
   const [state, setState] = useState<ScoreState | null>(() => {
     if (demo) return demo.state;
+    if (trial) return null;
     try {
       const raw = gameId ? localStorage.getItem(cacheKeyFor(gameId)) : null;
       const parsed = raw ? (JSON.parse(raw) as ScoreState) : null;
@@ -287,9 +298,9 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
   // Private link check. Shown optimistically while checking (and if the
   // check can't reach the server); a missing or wrong key hides the score.
   const overlayKey = useMemo(() => match?.key ?? new URLSearchParams(search).get("key") ?? "", [match?.key, search]);
-  const [keyValid, setKeyValid] = useState<boolean | null>(tv || demo ? true : overlayKey ? null : false);
+  const [keyValid, setKeyValid] = useState<boolean | null>(tv || demo || trial ? true : overlayKey ? null : false);
   useEffect(() => {
-    if (tv || demo) {
+    if (tv || demo || trial) {
       setKeyValid(true);
       return undefined;
     }
@@ -316,7 +327,9 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
       cancelled = true;
       window.clearTimeout(retry);
     };
-  }, [gameId, overlayKey, tv, demo]);
+  }, [gameId, overlayKey, tv, demo, trial]);
+  // Asks the server without a key: public and unlisted tournaments answer.
+  const keyless = tv || (trial && !overlayKey);
 
   // Card pushed by the scorer, until it expires.
   const [manualScene, setManualScene] = useState<{
@@ -385,16 +398,16 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
   // server answers unless the tournament is private.
   const [fixturesData, setFixturesData] = useState<LiveFixturesResponse | null>(demo?.fixtures ?? null);
   const upcoming = useMemo(() => upcomingMatches(fixturesData), [fixturesData]);
-  const wantTvFixtures = tv && manualScene?.kind === "fixtures";
+  const wantTvFixtures = keyless && manualScene?.kind === "fixtures";
   const finishedFlag = Boolean(state?.winningTeam);
   useEffect(() => {
     if (!gameId || !isTournamentCode(gameId) || keyValid === false) return undefined;
-    if (tv ? !wantTvFixtures : !overlayKey) return undefined;
+    if (keyless ? !wantTvFixtures : !overlayKey) return undefined;
     let cancelled = false;
     const load = async () => {
       try {
         const res = await fetch(
-          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/fixtures${tv ? "" : `?key=${encodeURIComponent(overlayKey)}`}`,
+          `${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/fixtures${keyless ? "" : `?key=${encodeURIComponent(overlayKey)}`}`,
         );
         if (!res.ok) return;
         const data = (await res.json()) as LiveFixturesResponse;
@@ -409,7 +422,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [gameId, overlayKey, keyValid, finishedFlag, tv, wantTvFixtures]);
+  }, [gameId, overlayKey, keyValid, finishedFlag, keyless, wantTvFixtures]);
 
   // Points table, leaders and toss: asked for each time the scorer puts one
   // of those cards up (the last answer shows meanwhile).
@@ -418,7 +431,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
   useEffect(() => {
     if (!statsSceneId || !gameId || !isTournamentCode(gameId)) return undefined;
     let cancelled = false;
-    fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/tournament-stats${tv ? "" : `?key=${encodeURIComponent(overlayKey)}`}`)
+    fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(gameId)}/tournament-stats${keyless ? "" : `?key=${encodeURIComponent(overlayKey)}`}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: OverlayTournamentStats | null) => {
         if (!cancelled && Array.isArray(data?.points)) setTournamentStats(data);
@@ -427,9 +440,9 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }
     return () => {
       cancelled = true;
     };
-  }, [statsSceneId, gameId, overlayKey, tv]);
+  }, [statsSceneId, gameId, overlayKey, keyless]);
 
-  const socket = useMemo(() => (demo ? null : new WebSocketService()), [demo]);
+  const socket = useMemo(() => (demo || trial ? null : new WebSocketService()), [demo, trial]);
   useEffect(() => () => socket?.close(), [socket]);
 
   useEffect(() => {

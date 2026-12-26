@@ -147,6 +147,7 @@ const PremiumInfoPage = lazy(loadPremiumInfoPage);
 const StreamGraphicsPage = lazy(loadStreamGraphicsPage);
 const AuctionTourPage = lazy(loadAuctionTourPage);
 const WhatsNewPage = lazy(loadWhatsNewPage);
+const OverlayTrialPage = lazy(() => import("./components/streamOverlay/OverlayTrialPage"));
 const OverlayDemoPage = lazy(() => import("./components/showcase/OverlayDemoPage"));
 const ScorekeepingTips = lazy(loadScorekeepingTips);
 const CricketRulesGuide = lazy(loadCricketRulesGuide);
@@ -548,6 +549,7 @@ const App = () => {
         <Routes>
           <Route path="/overlay/demo" element={<OverlayDemoPage />} />
           <Route path="/overlay/my" element={<OverlayChannel />} />
+          <Route path="/overlay/try/:gameId" element={<OverlayTrialPage />} />
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
           <Route path="/panel/:gameId" element={<StreamPanel />} />

@@ -3,6 +3,7 @@ import { Box, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { PlatformTotals } from "../../services/StatsService";
 import { BOARD } from "../../utils/brand";
+import CountUp from "./CountUp";
 import { scoreboardBackground } from "./sporty";
 
 const OTHERS: Array<{ key: "teams" | "tournaments" | "matches"; one: string; many: string }> = [
@@ -25,7 +26,7 @@ const digits = (size: { xs: number; sm: number }) =>
 
 /**
  * Home: how much is on Cricket Score Counter, as a scoreboard. Real numbers
- * from the server. `loading` keeps the space, so nothing below jumps.
+ * from the server, counting up when they come into view. `loading` keeps the space, so nothing below jumps.
  */
 const HomeCounts: React.FC<{ totals?: PlatformTotals; loading: boolean }> = ({ totals, loading }) => {
   const { t } = useTranslation();
@@ -34,7 +35,7 @@ const HomeCounts: React.FC<{ totals?: PlatformTotals; loading: boolean }> = ({ t
   const others = OTHERS.filter(({ key }) => !totals || totals[key] > 0);
   const players = !totals || totals.players > 0;
   if (!players && others.length === 0) return null;
-  const show = (n?: number) => (totals ? (n ?? 0).toLocaleString() : "\u00a0");
+  const show = (n?: number) => (totals ? <CountUp value={n ?? 0} /> : "\u00a0");
   const registered = Math.min(totals?.registeredPlayers ?? 0, totals?.players ?? 0);
   const notRegistered = (totals?.players ?? 0) - registered;
   return (

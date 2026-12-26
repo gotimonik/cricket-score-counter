@@ -3,7 +3,6 @@ import {
   CloseRounded,
   CampaignRounded,
   ScienceRounded,
-  ContentCopy,
   // SportsCricket,
   // FiberManualRecord,
   DownloadRounded,
@@ -14,28 +13,13 @@ import {
   InsightsRounded,
   JoinInner,
   KeyboardArrowDownRounded,
-  Leaderboard,
-  LiveTvRounded,
   LoginRounded,
   LogoutRounded,
   ManageAccountsRounded,
   PlayCircleRounded,
   MenuBookRounded,
-  MoreVert,
-  PhonelinkRounded,
-  RestartAlt,
-  SaveRounded,
-  Settings,
-  ShareRounded,
-  SportsBaseballRounded,
   SportsCricketRounded,
-  SportsScore,
   StorageRounded,
-  SwapVertRounded,
-  ThunderstormRounded,
-  FlagRounded,
-  TimerRounded,
-  TrackChangesRounded,
   TravelExploreRounded,
   GavelRounded,
   PersonSearchRounded,
@@ -72,6 +56,7 @@ import { canEarnAdFree } from "../hooks/useAdMob";
 import { openAdFreeDialog } from "./AdFreeDialog";
 import AppLogo from "./AppLogo";
 import ConfirmDialog from "./ConfirmDialog";
+import MatchMenu, { type MatchMenuActions } from "./MatchMenu";
 import NotificationBell from "./player/NotificationBell";
 
 // Phones: the account menu comes up from the bottom, like an app's.
@@ -203,71 +188,25 @@ export default function AppBar({
   gameId,
   showHomeMenuItem,
   onHomeNavigate,
-  onReset,
-  onShare,
-  onMoveScoring,
-  onStreamControls,
-  onShowHistory,
-  onShowPlayerScorecard,
-  onShowPlayerPreferences,
-  onSaveMatch,
   onEndInning,
-  onChangeOvers,
-  onRain,
-  onTestMatch,
-  onChangeBatters,
-  onChangeBowler,
   shotTracking = false,
-  onToggleShotTracking,
   onEndGame,
   confirmBeforeLeave = false,
   onLeaveGame,
+  ...matchActions
 }: {
   gameId?: string;
   showHomeMenuItem?: boolean;
   onHomeNavigate?: () => void;
-  onReset?: () => void;
-  onShare?: () => void;
-  /** Scoring screen: hand the live match to another phone. */
-  onMoveScoring?: () => void;
-  /** Scorer only: put cards on the live-stream overlay. */
-  onStreamControls?: () => void;
-  onShowHistory?: () => void;
-  onShowPlayerScorecard?: () => void;
-  onShowPlayerPreferences?: () => void;
-  onSaveMatch?: () => void;
-  onEndInning?: () => void;
-  /** Only passed while the first innings is in progress. */
-  onChangeOvers?: () => void;
-  /** Rain: shorten the match or set a revised target. */
-  onRain?: () => void;
-  /** Test match: declare, breaks, end of day, draw. */
-  onTestMatch?: () => void;
-  /** In-game: fix who is on strike / which batters are in. */
-  onChangeBatters?: () => void;
-  /** In-game: change the bowler (wrong pick, or can't finish the over). */
-  onChangeBowler?: () => void;
-  /** In-game: whether shot directions (wagon wheel) are being recorded. */
-  shotTracking?: boolean;
-  onToggleShotTracking?: () => void;
-  onEndGame?: () => void;
   /** True while a match is being scored: leaving the page would lose it,
    *  so any AppBar navigation asks first. */
   confirmBeforeLeave?: boolean;
   /** Called right before navigating away after the user confirms. */
   onLeaveGame?: () => void;
-}) {
-  const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
+} & MatchMenuActions) {
   const [profileAnchorEl, setProfileAnchorEl] =
     React.useState<null | HTMLElement>(null);
-  const open = Boolean(anchorEl);
   const profileOpen = Boolean(profileAnchorEl);
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(event.currentTarget);
-  };
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-  };
   const { t } = useTranslation();
   const location = useLocation();
   const [snackbarOpen, setSnackbarOpen] = React.useState(false);
@@ -339,6 +278,9 @@ export default function AppBar({
       ((window as any).Capacitor?.isNativePlatform?.() ?? false)
     );
   }, []);
+
+  // Also without a game ID: a match scored without internet has none yet.
+  const inMatch = Boolean(onEndInning || onEndGame) || Object.values(matchActions).some(Boolean);
 
   const handleCopyGameId = () => {
     if (gameId) {
@@ -985,7 +927,7 @@ export default function AppBar({
             }}
           >
             {profileControl}
-            {gameId ? (
+            {gameId || inMatch ? (
               <>
                 <IconButton
                   data-ga-click="go_home_from_game"
@@ -1002,268 +944,16 @@ export default function AppBar({
                 >
                   <HomeIcon fontSize="medium" />
                 </IconButton>
-                <IconButton
-                  data-ga-click="open_appbar_menu"
-                  aria-label="actions"
-                  aria-controls={open ? "appbar-menu" : undefined}
-                  aria-haspopup="true"
-                  aria-expanded={open ? "true" : undefined}
-                  onClick={handleMenuClick}
-                  sx={{ color: "white" }}
-                >
-                  <MoreVert fontSize="large" />
-                </IconButton>
-                <Menu
-                  id="appbar-menu"
-                  anchorEl={anchorEl}
-                  open={open}
-                  onClose={handleMenuClose}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                  transformOrigin={{ vertical: "top", horizontal: "right" }}
-                  PaperProps={{
-                    sx: {
-                      borderRadius: 3,
-                      minWidth: 180,
-                      background:
-                        "linear-gradient(135deg, #f8fffc 0%, color-mix(in srgb, var(--app-accent-start, #43cea2) 16%, #e0eafc 84%) 100%)",
-                      boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.18)",
-                      p: 0.5,
-                      mt: 1,
-                      maxHeight: menuMaxHeightBelow(anchorEl),
-                      "& .MuiMenuItem-root": {
-                        borderRadius: 2,
-                        mx: 0.5,
-                        my: 0.5,
-                        fontWeight: 600,
-                        color: "var(--app-accent-text, #185a9d)",
-                        transition: "background 0.2s, color 0.2s",
-                        "&:hover": {
-                          background:
-                            "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
-                          color: "#fff",
-                        },
-                      },
-                    },
-                  }}
-                >
-                  {gameId && (
-                    <MenuItem
-                      data-ga-click="copy_game_id"
-                      onClick={() => {
-                        handleCopyGameId();
-                        handleMenuClose();
-                      }}
-                      sx={{ display: "flex", alignItems: "center", gap: 1 }}
-                    >
-                      <ContentCopy sx={{ mr: 1 }} fontSize="small" />
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          color: "var(--app-accent-text, #185a9d)",
-                          fontSize: "calc(15px * var(--app-font-scale, 1))",
-                        }}
-                      >
-                        {t("Copy Game ID")}
-                      </span>
-                      <span
-                        style={{
-                          fontWeight: 900,
-                          color: "var(--app-accent-text, #185a9d)",
-                          fontSize: "calc(15px * var(--app-font-scale, 1))",
-                          marginLeft: 8,
-                        }}
-                      >
-                        {gameId}
-                      </span>
-                    </MenuItem>
-                  )}
-                  {onShare && (
-                    <MenuItem
-                      data-ga-click="share_game_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onShare();
-                      }}
-                    >
-                      <ShareRounded sx={{ mr: 1 }} /> {t("Share Game")}
-                    </MenuItem>
-                  )}
-                  {onMoveScoring && (
-                    <MenuItem
-                      data-ga-click="move_scoring_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onMoveScoring();
-                      }}
-                    >
-                      <PhonelinkRounded sx={{ mr: 1 }} /> {t("Move to another phone")}
-                    </MenuItem>
-                  )}
-                  {onStreamControls && (
-                    <MenuItem
-                      data-ga-click="stream_controls_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onStreamControls();
-                      }}
-                    >
-                      <LiveTvRounded sx={{ mr: 1 }} /> {t("Show on stream")}
-                    </MenuItem>
-                  )}
-                  {onChangeBatters && (
-                    <MenuItem
-                      data-ga-click="change_batters_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onChangeBatters();
-                      }}
-                    >
-                      <SwapVertRounded sx={{ mr: 1 }} /> {t("Change batters")}
-                    </MenuItem>
-                  )}
-                  {onChangeBowler && (
-                    <MenuItem
-                      data-ga-click="change_bowler_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onChangeBowler();
-                      }}
-                    >
-                      <SportsBaseballRounded sx={{ mr: 1 }} /> {t("Change bowler")}
-                    </MenuItem>
-                  )}
-                  {onChangeOvers && (
-                    <MenuItem
-                      data-ga-click="change_overs_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onChangeOvers();
-                      }}
-                    >
-                      <TimerRounded sx={{ mr: 1 }} /> {t("Change Overs")}
-                    </MenuItem>
-                  )}
-                  {onRain && (
-                    <MenuItem
-                      data-ga-click="rain_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onRain();
-                      }}
-                    >
-                      <ThunderstormRounded sx={{ mr: 1 }} /> {t("Rain: overs and target")}
-                    </MenuItem>
-                  )}
-                  {onTestMatch && (
-                    <MenuItem
-                      data-ga-click="test_match_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onTestMatch();
-                      }}
-                    >
-                      <FlagRounded sx={{ mr: 1 }} /> {t("Declare, breaks, draw")}
-                    </MenuItem>
-                  )}
-                  {onToggleShotTracking && (
-                    <MenuItem
-                      data-ga-click={shotTracking ? "shot_tracking_off_menu" : "shot_tracking_on_menu"}
-                      onClick={() => {
-                        handleMenuClose();
-                        onToggleShotTracking();
-                      }}
-                    >
-                      <TrackChangesRounded sx={{ mr: 1 }} />{" "}
-                      {shotTracking ? t("Stop tracking shots") : t("Track shot directions")}
-                    </MenuItem>
-                  )}
-                  {onEndInning && (
-                    <MenuItem
-                      data-ga-click="end_inning_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        setConfirmDialog({ open: true, type: "endInning" });
-                      }}
-                    >
-                      <SportsScore sx={{ mr: 1 }} /> {t("End Inning")}
-                    </MenuItem>
-                  )}
-                  {onEndGame && (
-                    <MenuItem
-                      data-ga-click="end_game_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        setConfirmDialog({ open: true, type: "endGame" });
-                      }}
-                    >
-                      <SportsScore sx={{ mr: 1 }} /> {t("End Game")}
-                    </MenuItem>
-                  )}
-                  {onShowHistory && (
-                    <MenuItem
-                      data-ga-click="view_history_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onShowHistory();
-                      }}
-                    >
-                      <HistoryRounded sx={{ mr: 1 }} /> {t("View History")}
-                    </MenuItem>
-                  )}
-                  {onSaveMatch && (
-                    <MenuItem
-                      data-ga-click="save_match_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onSaveMatch();
-                      }}
-                    >
-                      <SaveRounded sx={{ mr: 1 }} /> {t("Save Match")}
-                    </MenuItem>
-                  )}
-                  {onShowPlayerScorecard && (
-                    <MenuItem
-                      data-ga-click="player_scorecard_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onShowPlayerScorecard();
-                      }}
-                    >
-                      <Leaderboard sx={{ mr: 1 }} /> {t("Scorecard")}
-                    </MenuItem>
-                  )}
-                  {onShowPlayerPreferences && (
-                    <MenuItem
-                      data-ga-click="player_preferences_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onShowPlayerPreferences();
-                      }}
-                    >
-                      <Settings sx={{ mr: 1 }} /> {t("Player Preferences")}
-                    </MenuItem>
-                  )}
-                  {onReset && (
-                    <MenuItem
-                      data-ga-click="reset_game_menu"
-                      onClick={() => {
-                        handleMenuClose();
-                        onReset();
-                      }}
-                    >
-                      <RestartAlt sx={{ mr: 1 }} /> {t("Reset Game")}
-                    </MenuItem>
-                  )}
-                  <MenuItem
-                    data-ga-click="open_learn_menu"
-                    onClick={() => {
-                      handleMenuClose();
-                      go("/learn");
-                    }}
-                  >
-                    <MenuBookRounded sx={{ mr: 1 }} /> {t("Learn Cricket")}
-                  </MenuItem>
-                </Menu>
+                <MatchMenu
+                  gameId={gameId}
+                  onCopyGameId={handleCopyGameId}
+                  onLearn={() => go("/learn")}
+                  maxHeightBelow={menuMaxHeightBelow}
+                  shotTracking={shotTracking}
+                  {...matchActions}
+                  onEndInning={onEndInning && (() => setConfirmDialog({ open: true, type: "endInning" }))}
+                  onEndGame={onEndGame && (() => setConfirmDialog({ open: true, type: "endGame" }))}
+                />
               </>
             ) : (
               <>
@@ -1428,155 +1118,6 @@ export default function AppBar({
                       onClick={() => handleHomeClick()}
                     >
                       <HomeIcon fontSize="medium" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onShare && (
-                  <Tooltip title={t("Share Game")}>
-                    <IconButton
-                      data-ga-click="share_game"
-                      aria-label="share"
-                      sx={{ color: "white" }}
-                      onClick={onShare}
-                    >
-                      <ShareRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {gameId && (
-                  <Tooltip title={t("View History")}>
-                    <IconButton
-                      data-ga-click="view_history"
-                      aria-label="history"
-                      sx={{ color: "white" }}
-                      onClick={onShowHistory}
-                    >
-                      <HistoryRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onReset && (
-                  <Tooltip title={t("Reset Game")}>
-                    <IconButton
-                      data-ga-click="reset_game"
-                      aria-label="reset"
-                      sx={{ color: "white" }}
-                      onClick={onReset}
-                    >
-                      <RestartAlt fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onSaveMatch && (
-                  <Tooltip title={t("Save Match")}>
-                    <IconButton
-                      data-ga-click="save_match"
-                      aria-label="save-match"
-                      sx={{ color: "white" }}
-                      onClick={onSaveMatch}
-                    >
-                      <SaveRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onShowPlayerScorecard && (
-                  <Tooltip title={t("Scorecard")}>
-                    <IconButton
-                      data-ga-click="player_scorecard"
-                      aria-label="player-scorecard"
-                      sx={{ color: "white" }}
-                      onClick={onShowPlayerScorecard}
-                    >
-                      <Leaderboard fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onShowPlayerPreferences && (
-                  <Tooltip title={t("Player Preferences")}>
-                    <IconButton
-                      data-ga-click="player_preferences"
-                      aria-label="player-preferences"
-                      sx={{ color: "white" }}
-                      onClick={onShowPlayerPreferences}
-                    >
-                      <Settings fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onChangeOvers && (
-                  <Tooltip title={t("Change Overs")}>
-                    <IconButton
-                      data-ga-click="change_overs"
-                      aria-label="change-overs"
-                      sx={{ color: "white" }}
-                      onClick={onChangeOvers}
-                    >
-                      <TimerRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onRain && (
-                  <Tooltip title={t("Rain: overs and target")}>
-                    <IconButton
-                      data-ga-click="rain"
-                      aria-label="rain"
-                      sx={{ color: "white" }}
-                      onClick={onRain}
-                    >
-                      <ThunderstormRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onTestMatch && (
-                  <Tooltip title={t("Declare, breaks, draw")}>
-                    <IconButton
-                      data-ga-click="test_match"
-                      aria-label={t("Declare, breaks, draw")}
-                      sx={{ color: "white" }}
-                      onClick={onTestMatch}
-                    >
-                      <FlagRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onToggleShotTracking && (
-                  <Tooltip title={shotTracking ? t("Stop tracking shots") : t("Track shot directions")}>
-                    <IconButton
-                      data-ga-click={shotTracking ? "shot_tracking_off" : "shot_tracking_on"}
-                      aria-label="toggle-shot-tracking"
-                      aria-pressed={shotTracking}
-                      sx={{ color: shotTracking ? "#F1D68A" : "white" }}
-                      onClick={onToggleShotTracking}
-                    >
-                      <TrackChangesRounded fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onEndInning && (
-                  <Tooltip title={t("End Inning")}>
-                    <IconButton
-                      data-ga-click="end_inning"
-                      aria-label="end-inning"
-                      sx={{ color: "white" }}
-                      onClick={() =>
-                        setConfirmDialog({ open: true, type: "endInning" })
-                      }
-                    >
-                      <SportsScore fontSize="large" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {onEndGame && (
-                  <Tooltip title={t("End Game")}>
-                    <IconButton
-                      data-ga-click="end_game"
-                      aria-label="end-game"
-                      sx={{ color: "white" }}
-                      onClick={() =>
-                        setConfirmDialog({ open: true, type: "endGame" })
-                      }
-                    >
-                      <SportsScore fontSize="large" />
                     </IconButton>
                   </Tooltip>
                 )}

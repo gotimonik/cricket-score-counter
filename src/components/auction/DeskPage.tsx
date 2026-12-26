@@ -10,6 +10,7 @@ import AppSpinner from "../AppSpinner";
 import SlideTabs from "../ui/SlideTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import MetaHelmet from "../MetaHelmet";
+import { BoardSwitch } from "./AllTeams";
 import DeskStage from "./DeskStage";
 import { BestSquad } from "./FanCorner";
 import { ShareLink } from "./fields";
@@ -115,6 +116,7 @@ const DeskPage: React.FC = () => {
               <Panel title="Share the squads">
                 <Downloads state={state} />
                 <Note sx={{ mt: 1.25 }}>A picture of each squad is under Teams.</Note>
+                <Box sx={{ mt: 1.25 }}><BoardSwitch state={state} act={act} busy={busy} /></Box>
               </Panel>
               <BestSquad state={state} />
               <Panel title="Not finished after all?">

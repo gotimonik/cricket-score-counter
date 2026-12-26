@@ -8,7 +8,7 @@ import { AmountField, PictureField, ShareLink } from "./fields";
 import { TEAM_COLORS } from "./demo";
 import { A, Empty, Note, Paddle, Panel, useDo } from "./kit";
 import { SquadCardButton } from "./Results";
-import { TeamsList } from "./Squads";
+import { TeamsView } from "./AllTeams";
 import { TradeRow } from "./Trades";
 
 interface Props { state: AuctionState; code: string; authKey: string; show: (s: AuctionState) => void; doing: ReturnType<typeof useDo> }
@@ -85,7 +85,8 @@ const TeamsDesk: React.FC<Props> = (props) => {
         <Button variant="contained" onClick={() => setEditing("new")}>Add a team</Button>
       </Box>
       {state.teams.length ? (
-        <TeamsList
+        <TeamsView
+          first="each"
           state={state}
           aside={(team) => (
             <>

@@ -115,6 +115,8 @@ export interface AuctionMoving {
   status: AuctionStatus;
   round: number;
   live: AuctionLive | null;
+  /** The big screen shows all teams; missing from an older server. */
+  summary?: boolean;
   guessing: boolean;
   teams: AuctionTeam[];
   fans: AuctionFan[];

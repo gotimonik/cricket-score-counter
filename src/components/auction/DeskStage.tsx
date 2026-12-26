@@ -6,6 +6,7 @@ import { amountText } from "../../utils/auctionMoney";
 import { bidProblem, nextBid } from "../../utils/auctionRules";
 import { AmountField, Choice } from "./fields";
 import { A, Empty, figures, Note, Paddle, Panel, poster } from "./kit";
+import { BoardSwitch } from "./AllTeams";
 import Stage, { leaderOf, playerOnStage, teamById } from "./Stage";
 import { PlayersList } from "./Squads";
 
@@ -70,7 +71,10 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
         {status === "paused" && (
           <Panel title="The auction is paused">
             <Button fullWidth variant="contained" color="secondary" startIcon={<PlayArrowRounded />} disabled={busy} onClick={() => act("resume")} sx={big}>Carry on</Button>
-            <Button disabled={busy} onClick={onDone} sx={{ mt: 1 }}>Finish the auction</Button>
+            <Box sx={{ mt: 1, display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+              <BoardSwitch state={state} act={act} busy={busy} />
+              <Button disabled={busy} onClick={onDone}>Finish the auction</Button>
+            </Box>
           </Panel>
         )}
         {status === "live" && live?.phase === "rtm" && (
@@ -147,6 +151,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
           </Panel>
         )}
         {(bidding || free) && <Note sx={{ display: { xs: "none", md: "block" } }}>Keyboard: a number bids for that team, Enter sells and calls the next player, Z takes back, P pauses.</Note>}
+        {free && <Box sx={{ justifySelf: "start" }}><BoardSwitch state={state} act={act} busy={busy} /></Box>}
         {free && waiting.length > 0 && <Button variant="outlined" onClick={onDone} disabled={busy} sx={{ justifySelf: "start" }}>Finish the auction now</Button>}
       </Box>
 

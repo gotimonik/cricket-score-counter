@@ -13,10 +13,11 @@ import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField } from "./fields";
 import { A, AuctionFrame, Empty, figures, LinkButton, Note, Paddle, Panel, poster, useDo, inAuction, RoundButton } from "./kit";
+import { TeamsView } from "./AllTeams";
 import { BestSquad } from "./FanCorner";
 import { SquadCardButton } from "./Results";
 import Stage, { leaderOf, playerOnStage, teamById } from "./Stage";
-import { balanceText, missingText, PlayerRow, PlayersList, squadOf, TeamsList } from "./Squads";
+import { balanceText, missingText, PlayerRow, PlayersList, squadOf } from "./Squads";
 import { TeamTrades } from "./Trades";
 import { announce, callText, keepSound, readSound } from "./voice";
 
@@ -214,7 +215,7 @@ const TeamPage: React.FC = () => {
           </Box>
         )}
         {tab === "players" && <Panel><PlayersList state={state} players={state.players} aside={star} /></Panel>}
-        {tab === "teams" && <TeamsList state={state} />}
+        {tab === "teams" && <TeamsView state={state} />}
       </AuctionFrame>
       {toast}
     </>

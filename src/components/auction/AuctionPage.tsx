@@ -20,7 +20,8 @@ import { CheerBar, CheerCloud, BestSquad, GuessGame } from "./FanCorner";
 import { A, AuctionFrame, Empty, figures, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
 import { Downloads, Results, SoldCardDialog, SquadCardButton } from "./Results";
 import Stage from "./Stage";
-import { PlayersList, TeamsList } from "./Squads";
+import { TeamsView } from "./AllTeams";
+import { PlayersList } from "./Squads";
 import { TradeRow } from "./Trades";
 import { announce, callText } from "./voice";
 
@@ -167,7 +168,7 @@ const AuctionPage: React.FC = () => {
             {status !== "setup" && <GuessGame state={state} />}
           </Box>
         )}
-        {tab === "teams" && <TeamsList state={state} onPlayer={setCard} aside={(t) => <SquadCardButton state={state} team={t} />} />}
+        {tab === "teams" && <TeamsView state={state} onPlayer={setCard} aside={(t) => <SquadCardButton state={state} team={t} />} />}
         {tab === "players" && <Panel><PlayersList state={state} players={state.players} onPlayer={(p) => p.status === "sold" && setCard(p)} /></Panel>}
         {tab === "record" && <Record state={state} />}
         {auction.sponsors.length > 0 && <Box sx={{ mt: 2 }}><SponsorStrip sponsors={readSponsors(auction.sponsors)} /></Box>}

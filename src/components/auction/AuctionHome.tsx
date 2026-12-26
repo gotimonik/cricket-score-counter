@@ -170,7 +170,7 @@ const AuctionHome: React.FC = () => {
                 </Box>
               ))}
             </Box>
-            <LinkButton to="/auction/new" variant="contained" sx={{ mt: 3 }}>Create an auction</LinkButton>
+            <Box sx={{ mt: 3, display: "flex", flexWrap: "wrap", gap: 1 }}><LinkButton to="/auction/new" variant="contained">Create an auction</LinkButton><LinkButton to="/player-auction" variant="outlined">Take the tour</LinkButton></Box>
           </Box>
         </Box>
       </AuctionFrame>

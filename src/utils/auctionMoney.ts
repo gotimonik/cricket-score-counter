@@ -16,6 +16,9 @@ export const amountText = (n: number, unit: string): string => {
   return isSymbol(unit) ? `${sign}${unit}${text}` : `${sign}${text} ${unit}`;
 };
 
+/** Next to a name in a list: "₹4,500", but "4,500" without "pts" every time. */
+export const shortAmount = (n: number, unit: string): string => (isSymbol(unit) ? amountText(n, unit) : n.toLocaleString("en-IN"));
+
 /** Just the figure, for places that say the unit once. */
 export const figure = (n: number): string => n.toLocaleString("en-IN");
 

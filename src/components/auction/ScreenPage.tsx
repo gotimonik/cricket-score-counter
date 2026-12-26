@@ -12,6 +12,7 @@ import QrCode from "../share/QrCode";
 import SponsorLogo from "../tournament/SponsorLogo";
 import { CheerCloud } from "./FanCorner";
 import { A, AuctionTheme, FONT, Paddle, PlayerPhoto, poster, whenText, goldSurface } from "./kit";
+import { TeamsBoard } from "./AllTeams";
 import { darkBoardBackground } from "../ui/Pavilion";
 import { careerParts, categoryOf, Clock, detailsOf, leaderOf, playerOnStage, Stamp, teamById, useCareer } from "./Stage";
 import { announce, callText } from "./voice";
@@ -67,13 +68,15 @@ const PaddleRow: React.FC<{ state: AuctionState }> = ({ state }) => {
   );
 };
 
-const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ state, offset }) => {
+export const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ state, offset }) => {
   const { auction, live, status } = state;
   const player = playerOnStage(state);
   const career = useCareer(player?.profileId || undefined);
   const leader = leaderOf(state);
   const top = live?.bids[live.bids.length - 1];
   const sold = live?.phase === "sold";
+  // Bidding always comes first.
+  const summary = state.summary && state.teams.length > 0 && !(status === "live" && (live?.phase === "bidding" || live?.phase === "rtm"));
   const url = `${APP_URL}/auction/${state.code}`;
   const recent = state.players.filter((p) => p.status === "sold" && p.lot).sort((a, b) => b.lot - a.lot).slice(0, 4);
   return (
@@ -84,7 +87,7 @@ const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ state, o
         <Box sx={{ fontSize: u(1.25), lineHeight: 1.35, textAlign: "right" }}>{state.status === "done" ? "See every squad" : "Watch and guess the price"}<Box sx={{ fontWeight: 750 }}>cricket-score-counter.com, code {state.code}</Box></Box>
       </Box>
 
-      {live && player ? (
+      {summary ? <TeamsBoard state={state} /> : live && player ? (
         <Box sx={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: `${u(27)} minmax(0,1fr)`, gap: u(2.6) }}>
           <Box sx={{ position: "relative" }}>
             <PlayerPhoto key={player.id} player={player} sx={{ position: "absolute", inset: 0, borderRadius: u(1.4) }} />
@@ -121,7 +124,7 @@ const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ state, o
           <Box sx={{ justifySelf: "center", textAlign: "center", fontSize: u(1.6) }}><Box sx={{ "& svg": { width: u(17), height: u(17) } }}><QrCode value={url} size={260} label="Watch on your phone" /></Box><Box sx={{ mt: u(1), fontWeight: 700 }}>Follow it on your phone</Box></Box>
         </Box>
       )}
-      <PaddleRow state={state} />
+      {!summary && <PaddleRow state={state} />}
     </Box>
   );
 };

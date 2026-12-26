@@ -57,7 +57,7 @@
     "run:android": "npm run build && npx cap run android",
     "run:ios": "npm run build && npx cap run ios",
     "test": "react-scripts test",
-    "postbuild": "node scripts/prerender.js",
+    "postbuild": "node scripts/prerender.js && node scripts/cloudflare-pages.js",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {

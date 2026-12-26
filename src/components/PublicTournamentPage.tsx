@@ -42,6 +42,7 @@ import TeamInsightsDialog from "./insights/TeamInsightsDialog";
 import LiveMatchCard from "./live/LiveMatchCard";
 import AppBar from "./AppBar";
 import { HeroSkeleton, ListSkeleton, SkeletonGroup } from "./ui/Skeletons";
+import { keepPage, peekPage } from "../utils/pageCache";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
 import ShareSheet from "./share/ShareSheet";
@@ -319,7 +320,7 @@ const PublicTournamentPage: React.FC = () => {
   const { tournamentId = "" } = useParams();
   const [insightsTeam, setInsightsTeam] = React.useState<{ id: string; name: string } | null>(null);
   const navigate = useNavigate();
-  const [data, setData] = React.useState<PublicTournamentResponse | null>(null);
+  const [data, setData] = React.useState<PublicTournamentResponse | null>(() => peekPage<PublicTournamentResponse>(`tournament|${tournamentId}`));
   const [error, setError] = React.useState("");
   const [tab, setTab] = useUrlTab<TabKey>("tab", TABS, "table");
   const [scorecardId, setScorecardId] = React.useState("");
@@ -328,11 +329,24 @@ const PublicTournamentPage: React.FC = () => {
   const swipe = useSwipeTabs(TABS, tab, setTab, { disabled: Boolean(scorecardId) });
 
   React.useEffect(() => {
-    setData(null);
+    let cancelled = false;
+    const key = `tournament|${tournamentId}`;
+    setData(peekPage<PublicTournamentResponse>(key));
     setError("");
     ExploreService.tournament(tournamentId)
-      .then(setData)
-      .catch(() => setError("This tournament doesn't exist or is private."));
+      .then((res) => {
+        keepPage(key, res);
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // Offline with the page still here: leave it. Gone or private now: it closes.
+        if ((err as { status?: number })?.status) setData(null);
+        setError("This tournament doesn't exist or is private.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [tournamentId]);
 
   const t = data?.tournament;
@@ -418,7 +432,7 @@ const PublicTournamentPage: React.FC = () => {
             Tournament
           </PageTitleWithBack>
 
-          {error ? (
+          {error && !data ? (
             <Paper elevation={0} sx={{ ...sectionSx, textAlign: "center", py: 4 }}>
               <LockRounded sx={{ fontSize: 40, color: "#8a96a3" }} />
               <Typography sx={{ fontWeight: 900, color: ink, fontSize: 18, mt: 1 }}>{error}</Typography>

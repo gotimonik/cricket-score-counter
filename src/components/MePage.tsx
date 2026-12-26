@@ -30,6 +30,7 @@ import {
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import { CardSkeleton, HeroSkeleton, ListSkeleton, SkeletonGroup } from "./ui/Skeletons";
+import { keepPage, peekPage } from "../utils/pageCache";
 import ConfirmDialog from "./ConfirmDialog";
 import MetaHelmet from "./MetaHelmet";
 import PageTitleWithBack from "./PageTitleWithBack";
@@ -478,7 +479,9 @@ const MePage: React.FC = () => {
   const myId = me?.id;
   React.useEffect(() => {
     if (!myId) return;
-    PlayerStatsService.getCareer(myId).then(setCareer).catch(() => setCareer(null));
+    const key = `my-career|${myId}`;
+    setCareer(peekPage<PlayerCareerResponse>(key));
+    PlayerStatsService.getCareer(myId).then((res) => setCareer(keepPage(key, res))).catch(() => undefined);
   }, [myId]);
 
   const loadIncoming = React.useCallback(() => {

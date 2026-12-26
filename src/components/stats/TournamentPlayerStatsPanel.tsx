@@ -15,6 +15,7 @@ import { ListSkeleton, SkeletonBlock, SkeletonGroup } from "../ui/Skeletons";
 import PremiumBadge from "./PremiumBadge";
 import PremiumNote from "./PremiumNote";
 import BoundaryTracker from "./BoundaryTracker";
+import { keepPage, peekPage } from "../../utils/pageCache";
 import PlayerStatsService, {
   type TournamentPlayerRow,
   type TournamentPlayerStatsResponse,
@@ -96,28 +97,35 @@ const TournamentPlayerStatsPanel: React.FC<{
   pointsTable?: React.ReactNode;
 }> = ({ tournamentId, refreshKey, source = "organizer", pointsTable }) => {
   const navigate = useNavigate();
-  const [data, setData] = React.useState<TournamentPlayerStatsResponse | null>(null);
+  const cacheKey = `tournament-stats|${source}|${tournamentId}`;
+  const [data, setData] = React.useState<TournamentPlayerStatsResponse | null>(() => peekPage<TournamentPlayerStatsResponse>(cacheKey));
   const [error, setError] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!data);
   // "stats" in the URL (the page itself uses "tab") so Back keeps Batting/Bowling/Records.
   const hasPoints = pointsTable != null;
   const [urlView, setView] = useUrlTab<View>("stats", STAT_VIEWS, hasPoints ? "points" : "batting");
 
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Seen before: it stays while the latest is fetched.
+    const known = peekPage<TournamentPlayerStatsResponse>(cacheKey);
+    setData(known);
+    setLoading(!known);
     setError("");
     (source === "public"
       ? ExploreService.tournamentPlayerStats(tournamentId)
       : PlayerStatsService.getTournamentPlayerStats(tournamentId)
     )
-      .then((res) => !cancelled && setData(res))
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Unable to load player stats."))
+      .then((res) => {
+        keepPage(cacheKey, res);
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => !cancelled && !known && setError(err instanceof Error ? err.message : "Unable to load player stats."))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [tournamentId, refreshKey, source]);
+  }, [tournamentId, refreshKey, source, cacheKey]);
 
   const openPlayer = (playerId?: string) => {
     if (playerId) navigate(`/players/${playerId}`);

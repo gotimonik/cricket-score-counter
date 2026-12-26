@@ -26,6 +26,7 @@ export const API_ROOT_URL = getApiBaseUrl();
 const API_BASE_URLS = [`${API_ROOT_URL}/api/v1`];
 let authConfigPromise: Promise<{ mobileOtpLogin?: boolean }> | null = null;
 const REQUEST_TIMEOUT_MS = 20000;
+const MAX_TIMEOUT_RETRIES = 2;
 
 type AuthResponse = {
   token?: string;
@@ -249,6 +250,7 @@ const request = async <T>(
   path: string,
   options: RequestInit = {},
   hasRetriedRefresh = false,
+  timeouts = 0,
 ): Promise<T> => {
   const token = getStoredItem(AUTH_TOKEN_KEY);
   let lastData: { message?: string; error?: string } | null = null;
@@ -278,6 +280,11 @@ const request = async <T>(
       });
     } catch (error) {
       if (controller?.signal.aborted) {
+        // A server that was asleep needs about a minute to start: reading
+        // something is asked again. Never a change, which may have gone through.
+        if ((options.method ?? "GET").toUpperCase() === "GET" && timeouts < MAX_TIMEOUT_RETRIES) {
+          return request<T>(path, options, hasRetriedRefresh, timeouts + 1);
+        }
         throw new Error(
           "The server is taking too long to respond. Please check your connection and try again.",
         );
@@ -310,7 +317,7 @@ const request = async <T>(
     if (response.status === 401 && !hasRetriedRefresh) {
       const refreshedSession = await refreshSession();
       if (refreshedSession?.token || refreshedSession?.accessToken) {
-        return request<T>(path, options, true);
+        return request<T>(path, options, true, timeouts);
       }
     }
 

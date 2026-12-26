@@ -3,6 +3,7 @@ import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
 import PremiumBadge from "../stats/PremiumBadge";
 import type { MatchResult } from "../../utils/matchStats";
 import { premiumTableSx } from "../ui/premiumTable";
+import { SkeletonBlock } from "../ui/Skeletons";
 import { statBoardBackground, statCardBackground, statTileBackground } from "../../utils/cardSurface";
 
 export const sectionSx = {
@@ -44,12 +45,24 @@ export const formatDate = (iso?: string | null, withYear = true) => {
 export const titleCase = (value: string) =>
   value.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** New figures are on their way (another filter was picked): the page stays, its figures shimmer. */
+export const FiguresLoading = React.createContext(false);
+
+/** Stands in for a figure, in the room the figure takes. */
+export const FigureSkeleton: React.FC<{ tone?: "light" | "dark"; center?: boolean }> = ({ tone = "light", center }) => (
+  <Box component="span" sx={{ display: "flex", alignItems: "center", justifyContent: center ? "center" : "flex-start", height: center ? "1em" : "1.15em" }}>
+    <SkeletonBlock inline tone={tone} width="62%" height="0.72em" radius={6} />
+  </Box>
+);
+
 export const StatTile: React.FC<{ label: string; value: React.ReactNode; hint?: string; highlight?: boolean }> = ({
   label,
   value,
   hint,
   highlight,
-}) => (
+}) => {
+  const loading = React.useContext(FiguresLoading);
+  return (
   <Box
     sx={{
       p: { xs: 1, sm: 1.5 },
@@ -73,11 +86,12 @@ export const StatTile: React.FC<{ label: string; value: React.ReactNode; hint?: 
         ...(highlight ? goldInk : { color: ink }),
       }}
     >
-      {value}
+      {loading ? <FigureSkeleton tone={highlight ? "dark" : "light"} /> : value}
     </Typography>
-    {hint && <Typography sx={{ fontSize: 12, color: highlight ? "rgba(237,233,220,0.6)" : muted, fontWeight: 600 }}>{hint}</Typography>}
+    {hint && <Typography sx={{ fontSize: 12, color: highlight ? "rgba(237,233,220,0.6)" : muted, fontWeight: 600, visibility: loading ? "hidden" : undefined }}>{hint}</Typography>}
   </Box>
-);
+  );
+};
 
 export const tileGridSx = {
   display: "grid",
@@ -107,15 +121,24 @@ export const Section: React.FC<{
   icon?: React.ReactNode;
   premium?: boolean;
   action?: React.ReactNode;
+  /** Only stat tiles inside: each shows its own placeholder. */
+  tiles?: boolean;
   children: React.ReactNode;
-}> = ({ title, icon, premium, action, children }) => (
-  <Paper elevation={0} sx={sectionSx}>
-    <SectionTitle icon={icon} premium={premium} action={action}>
-      {title}
-    </SectionTitle>
-    {children}
-  </Paper>
-);
+}> = ({ title, icon, premium, action, tiles, children }) => {
+  const loading = React.useContext(FiguresLoading) && !tiles;
+  return (
+    <Paper elevation={0} sx={sectionSx}>
+      <SectionTitle icon={icon} premium={premium} action={action}>
+        {title}
+      </SectionTitle>
+      {/* The same box either way, so nothing inside starts over. */}
+      <Box sx={{ position: "relative" }}>
+        <Box sx={{ opacity: loading ? 0.18 : 1, transition: "opacity 160ms ease" }}>{children}</Box>
+        {loading && <SkeletonBlock height="100%" radius="12px" sx={{ position: "absolute", inset: 0 }} />}
+      </Box>
+    </Paper>
+  );
+};
 
 export const EmptyNote: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Typography sx={{ color: muted, fontWeight: 600, fontSize: 14 }}>{children}</Typography>

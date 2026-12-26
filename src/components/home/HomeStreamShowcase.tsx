@@ -5,7 +5,7 @@ import { LiveTvRounded, SportsCricketRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { BOARD } from "../../utils/brand";
 import { LIVE_STREAMING_ID } from "./HomeWhatsNew";
-import { goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
+import { ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
  * Home: "Stream your match" — tells people they can put the live score on
@@ -238,6 +238,13 @@ const HomeStreamShowcase: React.FC = () => {
               data-ga-click="home_stream_start"
             >
               {t("Start a match")}
+            </Button>
+            <Button
+              onClick={() => navigate("/stream-graphics")}
+              sx={{ ...ghostButtonSx, flex: "none", whiteSpace: "nowrap", width: { xs: "100%", sm: "auto" } }}
+              data-ga-click="home_stream_catalogue"
+            >
+              {t("Try the graphics")}
             </Button>
             <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: "#55665f" }}>
               {t("Works on phones and computers. It's free with a Cricket Score Counter account.")}

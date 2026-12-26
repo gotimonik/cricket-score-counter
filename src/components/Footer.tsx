@@ -74,6 +74,8 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/tournaments", label: "Tournaments" },
       { href: "/explore", label: "Explore players & tournaments" },
       { href: "/auction", label: "Player auction" },
+      { href: "/player-auction", label: "Player auction tour" },
+      { href: "/stream-graphics", label: "Stream graphics" },
       { href: "/looking", label: "Find players, teams & umpires" },
       { href: "/me", label: "Player Profile" },
       { href: "/download-app", label: "Download App" },
@@ -95,6 +97,7 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
   {
     title: "Help",
     links: [
+      { href: "/whats-new", label: "What's new" },
       { href: "/how-it-works", label: "How It Works" },
       { href: "/faq", label: "FAQ" },
       { href: "/premium", label: "Premium (coming soon)" },

@@ -69,6 +69,9 @@ const loadFaqPage = () => import("./components/FaqPage");
 const loadContactPage = () => import("./components/ContactPage");
 const loadTermsOfUse = () => import("./components/TermsOfUse");
 const loadPremiumInfoPage = () => import("./components/PremiumInfoPage");
+const loadStreamGraphicsPage = () => import("./components/showcase/StreamGraphicsPage");
+const loadAuctionTourPage = () => import("./components/showcase/AuctionTourPage");
+const loadWhatsNewPage = () => import("./components/showcase/WhatsNewPage");
 const loadScorekeepingTips = () => import("./components/ScorekeepingTips");
 const loadCricketRulesGuide = () => import("./components/CricketRulesGuide");
 const loadCricketMatchFormats = () =>
@@ -141,6 +144,10 @@ const FaqPage = lazy(loadFaqPage);
 const ContactPage = lazy(loadContactPage);
 const TermsOfUse = lazy(loadTermsOfUse);
 const PremiumInfoPage = lazy(loadPremiumInfoPage);
+const StreamGraphicsPage = lazy(loadStreamGraphicsPage);
+const AuctionTourPage = lazy(loadAuctionTourPage);
+const WhatsNewPage = lazy(loadWhatsNewPage);
+const OverlayDemoPage = lazy(() => import("./components/showcase/OverlayDemoPage"));
 const ScorekeepingTips = lazy(loadScorekeepingTips);
 const CricketRulesGuide = lazy(loadCricketRulesGuide);
 const CricketMatchFormats = lazy(loadCricketMatchFormats);
@@ -192,6 +199,9 @@ const routePreloaders = [
   loadFaqPage,
   loadContactPage,
   loadTermsOfUse,
+  loadStreamGraphicsPage,
+  loadAuctionTourPage,
+  loadWhatsNewPage,
   loadScorekeepingTips,
   loadCricketRulesGuide,
   loadCricketMatchFormats,
@@ -221,6 +231,9 @@ export const preloadRouteModule = (pathname: string): Promise<unknown> => {
   if (pathname === "/privacy-policy") return loadPrivacyPolicy();
   if (pathname === "/disclaimer") return loadDisclaimer();
   if (pathname === "/premium") return loadPremiumInfoPage();
+  if (pathname === "/stream-graphics") return loadStreamGraphicsPage();
+  if (pathname === "/player-auction") return loadAuctionTourPage();
+  if (pathname === "/whats-new") return loadWhatsNewPage();
   if (pathname === "/how-it-works") return loadHowItWorks();
   if (pathname === "/about") return loadAbout();
   if (pathname === "/download-app") return loadDownloadAppPage();
@@ -533,6 +546,7 @@ const App = () => {
         {/* Removes the apps' AdMob banner on these routes. */}
         <AdBannerController />
         <Routes>
+          <Route path="/overlay/demo" element={<OverlayDemoPage />} />
           <Route path="/overlay/my" element={<OverlayChannel />} />
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
@@ -664,6 +678,9 @@ const App = () => {
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/terms" element={<TermsOfUse />} />
                 <Route path="/premium" element={<PremiumInfoPage />} />
+                <Route path="/stream-graphics" element={<StreamGraphicsPage />} />
+                <Route path="/player-auction" element={<AuctionTourPage />} />
+                <Route path="/whats-new" element={<WhatsNewPage />} />
                 <Route
                   path="/scorekeeping-tips"
                   element={<ScorekeepingTips />}

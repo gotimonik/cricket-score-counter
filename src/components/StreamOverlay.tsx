@@ -33,6 +33,7 @@ import type { ThumbnailInfo } from "../utils/streamThumbnail";
 import { DEFAULT_OVERLAY_BAR, parseOverlayBar } from "../utils/overlayBars";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
 import CardHeader from "./streamOverlay/CardHeader";
+import { OVERLAY_DEMO_MESSAGE, type OverlayDemo, type OverlayDemoMessage } from "./streamOverlay/demo";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
@@ -165,11 +166,13 @@ interface StreamOverlayProps {
   tv?: boolean;
   /** The match to show, when it isn't in the address (OverlayChannel). */
   match?: { code: string; key: string };
+  /** The catalogue (/stream-graphics) shows the real thing with a made-up match: no server, and it does what the page around it asks. */
+  demo?: OverlayDemo;
 }
 
-const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo }) => {
   const params = useParams();
-  const rawGameId = match?.code ?? params.gameId ?? "";
+  const rawGameId = demo ? "" : match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
   const { search, state: routeState } = useLocation();
   const youtubeVideoId = tv ? new URLSearchParams(search).get("video") : null;
@@ -209,7 +212,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
   // bar moves instantly without reconnecting. Same-origin messages only.
   const [overrides, setOverrides] = useState<Partial<OverlayOptions>>({});
   useEffect(() => {
-    if (!urlOpts.preview) return undefined;
+    if (!urlOpts.preview && !demo) return undefined;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const data = event.data as {
@@ -218,6 +221,14 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
       } | null;
       if (data?.type === OVERLAY_PREVIEW_MESSAGE && data.settings)
         setOverrides(data.settings);
+      if (!demo || data?.type !== OVERLAY_DEMO_MESSAGE) return;
+      const { scene: card, moment } = data as OverlayDemoMessage;
+      // One thing at a time: an animation never waits for a card to go away.
+      setManualScene(null);
+      setMomentQueue(moment ? [{ id: ++momentIdRef.current, moment }] : []);
+      if (card?.kind && card.kind !== "hide" && card.kind !== "replay") {
+        setManualScene({ ...card, kind: card.kind, id: String(++momentIdRef.current), until: Date.now() + 3_600_000 });
+      }
     };
     window.addEventListener("message", onMessage);
     window.parent?.postMessage(
@@ -225,7 +236,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
       window.location.origin,
     );
     return () => window.removeEventListener("message", onMessage);
-  }, [urlOpts.preview]);
+  }, [urlOpts.preview, demo]);
   const opts: OverlayOptions = { ...urlOpts, ...overrides };
 
   // The app's global CSS paints the page green; a browser source must be
@@ -250,6 +261,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
   }, [opts.bg]);
 
   const [state, setState] = useState<ScoreState | null>(() => {
+    if (demo) return demo.state;
     try {
       const raw = gameId ? localStorage.getItem(cacheKeyFor(gameId)) : null;
       const parsed = raw ? (JSON.parse(raw) as ScoreState) : null;
@@ -269,15 +281,15 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
     return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
   }, [look]);
   const [status, setStatus] = useState<LiveStatus | null>(null);
-  const [tournamentName, setTournamentName] = useState("");
+  const [tournamentName, setTournamentName] = useState(demo?.tournamentName ?? "");
   const liveReceivedRef = useRef(false);
 
   // Private link check. Shown optimistically while checking (and if the
   // check can't reach the server); a missing or wrong key hides the score.
   const overlayKey = useMemo(() => match?.key ?? new URLSearchParams(search).get("key") ?? "", [match?.key, search]);
-  const [keyValid, setKeyValid] = useState<boolean | null>(tv ? true : overlayKey ? null : false);
+  const [keyValid, setKeyValid] = useState<boolean | null>(tv || demo ? true : overlayKey ? null : false);
   useEffect(() => {
-    if (tv) {
+    if (tv || demo) {
       setKeyValid(true);
       return undefined;
     }
@@ -304,7 +316,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
       cancelled = true;
       window.clearTimeout(retry);
     };
-  }, [gameId, overlayKey, tv]);
+  }, [gameId, overlayKey, tv, demo]);
 
   // Card pushed by the scorer, until it expires.
   const [manualScene, setManualScene] = useState<{
@@ -318,7 +330,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
     until: number;
   } | null>(null);
   // Career previews for the "player" and "compare" cards, loaded the first time one is shown.
-  const [previews, setPreviews] = useState<Record<string, OverlayPlayerPreview> | null>(null);
+  const [previews, setPreviews] = useState<Record<string, OverlayPlayerPreview> | null>(demo?.previews ?? null);
   // An automatic card the scorer hid with "Back to score bar"; it stays
   // hidden until the next automatic moment (e.g. hid the innings-break card,
   // still get the result card).
@@ -333,11 +345,11 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
   // Broadcast moments (FOUR / SIX / WICKET, milestones, out / new batter /
   // bowler), found by comparing each score update with the previous one and
   // shown one after another above the bar.
-  const [squads, setSquads] = useState<Squad[]>([]);
+  const [squads, setSquads] = useState<Squad[]>(demo?.squads ?? []);
   // Tournament matches: team logos for the bar, by lower-case team name.
   const [logos, setLogos] = useState<Record<string, string>>({});
   // Tournament matches: the organizer's sponsors, main one first.
-  const [sponsors, setSponsors] = useState<Sponsor[]>([]);
+  const [sponsors, setSponsors] = useState<Sponsor[]>(demo?.sponsors ?? []);
   const [momentQueue, setMomentQueue] = useState<{ id: number; moment: Moment }[]>([]);
   const prevForMomentsRef = useRef<ScoreState | null>(null);
   const momentIdRef = useRef(0);
@@ -371,7 +383,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
   // tournaments too) and refreshed every minute and when a match finishes. TV
   // view has no key: it asks only when the scorer puts that card up, and the
   // server answers unless the tournament is private.
-  const [fixturesData, setFixturesData] = useState<LiveFixturesResponse | null>(null);
+  const [fixturesData, setFixturesData] = useState<LiveFixturesResponse | null>(demo?.fixtures ?? null);
   const upcoming = useMemo(() => upcomingMatches(fixturesData), [fixturesData]);
   const wantTvFixtures = tv && manualScene?.kind === "fixtures";
   const finishedFlag = Boolean(state?.winningTeam);
@@ -401,7 +413,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
 
   // Points table, leaders and toss: asked for each time the scorer puts one
   // of those cards up (the last answer shows meanwhile).
-  const [tournamentStats, setTournamentStats] = useState<OverlayTournamentStats | null>(null);
+  const [tournamentStats, setTournamentStats] = useState<OverlayTournamentStats | null>(demo?.stats ?? null);
   const statsSceneId = needsTournamentStats(manualScene?.kind) ? manualScene?.id : undefined;
   useEffect(() => {
     if (!statsSceneId || !gameId || !isTournamentCode(gameId)) return undefined;
@@ -417,11 +429,11 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match }) => {
     };
   }, [statsSceneId, gameId, overlayKey, tv]);
 
-  const socket = useMemo(() => new WebSocketService(), []);
-  useEffect(() => () => socket.close(), [socket]);
+  const socket = useMemo(() => (demo ? null : new WebSocketService()), [demo]);
+  useEffect(() => () => socket?.close(), [socket]);
 
   useEffect(() => {
-    if (!gameId) return undefined;
+    if (!gameId || !socket) return undefined;
     const inningsKeeper = createInningsKeeper();
     const onScore = (data: unknown) => {
       try {

@@ -70,6 +70,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
         {status === "paused" && (
           <Panel title="The auction is paused">
             <Button fullWidth variant="contained" color="secondary" startIcon={<PlayArrowRounded />} disabled={busy} onClick={() => act("resume")} sx={big}>Carry on</Button>
+            <Button disabled={busy} onClick={onDone} sx={{ mt: 1 }}>Finish the auction</Button>
           </Panel>
         )}
         {status === "live" && live?.phase === "rtm" && (
@@ -120,6 +121,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
               <MenuItem onClick={() => { setMenu(null); void act("clock"); }}>Start the clock again</MenuItem>
               {live?.endsAt ? <MenuItem onClick={() => { setMenu(null); void act("clock", { seconds: 0 }); }}>Stop the clock</MenuItem> : null}
               <MenuItem disabled={Boolean(top)} onClick={() => { setMenu(null); void act("skip"); }}>Not now, call this player later</MenuItem>
+              <MenuItem onClick={() => { setMenu(null); onDone(); }}>Finish the auction</MenuItem>
             </Menu>
           </Panel>
         )}
@@ -145,7 +147,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
           </Panel>
         )}
         {(bidding || free) && <Note sx={{ display: { xs: "none", md: "block" } }}>Keyboard: a number bids for that team, Enter sells and calls the next player, Z takes back, P pauses.</Note>}
-        {free && waiting.length > 0 && <Button onClick={onDone} disabled={busy} sx={{ justifySelf: "start" }}>Finish the auction now</Button>}
+        {free && waiting.length > 0 && <Button variant="outlined" onClick={onDone} disabled={busy} sx={{ justifySelf: "start" }}>Finish the auction now</Button>}
       </Box>
 
       <Dialog open={picking} onClose={() => setPicking(false)} maxWidth="sm">

@@ -1,9 +1,10 @@
 import React from "react";
 import { Box, Button, ButtonBase, TextField, Typography } from "@mui/material";
+import useSWR from "swr";
 import AuctionService, { type AuctionState } from "../../services/AuctionService";
 import { amountText } from "../../utils/auctionMoney";
 import { AmountField } from "./fields";
-import { A, figures, Note, Panel, useDo } from "./kit";
+import { A, figures, Note, Paddle, Panel, useDo } from "./kit";
 import { playerOnStage } from "./Stage";
 
 export const CHEERS = [["👏", "Clap"], ["🔥", "Fire"], ["😮", "Wow"], ["🏏", "Bat"], ["💸", "Big money"]] as const;
@@ -101,6 +102,45 @@ export const GuessGame: React.FC<{ state: AuctionState }> = ({ state }) => {
           ))}
         </Box>
       )}
+      {toast}
+    </Panel>
+  );
+};
+
+/** After the hammer: who built the best squad? One vote each. */
+export const BestSquad: React.FC<{ state: AuctionState }> = ({ state }) => {
+  const { run, busy, toast } = useDo();
+  const [fan] = React.useState(fanId);
+  const { data: loaded, error, mutate } = useSWR(["auction-votes", state.code], () => AuctionService.votes(state.code, fan), { refreshInterval: 20000, shouldRetryOnError: false });
+  const teams = state.teams.filter((t) => t.count > 0);
+  if (teams.length < 2 || (error && !loaded)) return null;
+  // Its place is kept while the votes are loading, so nothing below it jumps.
+  const data = loaded ?? { votes: {}, total: 0, mine: "" };
+  const vote = async (id: string) => {
+    const r = await run(() => AuctionService.vote(state.code, fan, id));
+    if (r) void mutate(r, { revalidate: false });
+  };
+  const shown = data.mine ? [...teams].sort((a, b) => (data.votes[b.id] ?? 0) - (data.votes[a.id] ?? 0)) : teams;
+  return (
+    <Panel title="Who built the best squad?">
+      <Note sx={{ mb: 1.25 }}>{data.mine ? `${data.total} ${data.total === 1 ? "vote" : "votes"} so far. Tap another team to change yours.` : "Tap a team to vote. You see the result right after."}</Note>
+      <Box sx={{ display: "grid", gap: 1 }}>
+        {shown.map((t) => {
+          const share = data.total ? Math.round(((data.votes[t.id] ?? 0) / data.total) * 100) : 0;
+          const mine = data.mine === t.id;
+          return (
+            <ButtonBase key={t.id} disabled={busy || !loaded} aria-pressed={mine} aria-label={data.mine ? `${t.name}, ${share}%${mine ? ", your vote" : ""}` : `Vote for ${t.name}`} onClick={() => !mine && vote(t.id)} sx={{ position: "relative", overflow: "hidden", justifyContent: "flex-start", gap: 1.25, minHeight: 56, px: 1.25, py: 0.75, borderRadius: "12px", border: `2px solid ${mine ? t.color : A.line}`, background: "#fff", fontFamily: "inherit", textAlign: "left", "&.Mui-focusVisible": { outline: `3px solid ${A.goldDeep}` } }}>
+              {data.mine && <Box aria-hidden sx={{ position: "absolute", inset: 0, width: `${share}%`, background: t.color, opacity: 0.16, transition: "width 500ms ease", "@media (prefers-reduced-motion: reduce)": { transition: "none" } }} />}
+              <Paddle team={t} size={28} />
+              <Box sx={{ position: "relative", flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 750, fontSize: 16, lineHeight: 1.25, overflowWrap: "anywhere", color: A.ink }}>{t.name}</Typography>
+                {mine && <Note sx={{ fontSize: 13.5 }}>Your vote</Note>}
+              </Box>
+              {data.mine && <Box sx={{ ...figures, position: "relative", color: A.ink }}>{share}%</Box>}
+            </ButtonBase>
+          );
+        })}
+      </Box>
       {toast}
     </Panel>
   );

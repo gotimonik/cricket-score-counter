@@ -4,6 +4,7 @@ import { Alert, Box, Button, Tab, Typography } from "@mui/material";
 import { IosShareRounded, VolumeOffRounded, VolumeUpRounded } from "@mui/icons-material";
 import useSWR from "swr";
 import AuctionService, { type AuctionLogRow, type AuctionPlayer, type AuctionState } from "../../services/AuctionService";
+import FollowButton from "../follow/FollowButton";
 import useAuction from "../../hooks/useAuction";
 import useUrlTab from "../../hooks/useUrlTab";
 import { amountText } from "../../utils/auctionMoney";
@@ -15,9 +16,9 @@ import SponsorStrip from "../tournament/SponsorStrip";
 import AppSpinner from "../AppSpinner";
 import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
-import { CheerBar, CheerCloud, GuessGame } from "./FanCorner";
-import { A, AuctionFrame, Empty, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
-import { Downloads, Results, SoldCardDialog } from "./Results";
+import { CheerBar, CheerCloud, BestSquad, GuessGame } from "./FanCorner";
+import { A, AuctionFrame, Empty, figures, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
+import { Downloads, Results, SoldCardDialog, SquadCardButton } from "./Results";
 import Stage from "./Stage";
 import { PlayersList, TeamsList } from "./Squads";
 import { TradeRow } from "./Trades";
@@ -59,6 +60,29 @@ const Record: React.FC<{ state: AuctionState }> = ({ state }) => {
         </Box>
       ) : <Note>Nothing has happened yet.</Note>}
     </Panel>
+  );
+};
+
+/** Days, hours, minutes and seconds until the first player is called. */
+const Countdown: React.FC<{ to: string | null; offset: number }> = ({ to, offset }) => {
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    if (!to) return undefined;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [to]);
+  const left = to ? Math.floor((new Date(to).getTime() - Date.now() - offset) / 1000) : 0;
+  if (!(left > 0)) return null;
+  const parts = [[Math.floor(left / 86400), "days"], [Math.floor(left / 3600) % 24, "hours"], [Math.floor(left / 60) % 60, "min"], [left % 60, "sec"]] as const;
+  return (
+    <Box role="timer" aria-label={`Starts in ${parts.slice(0, 3).filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(" ") || "less than a minute"}`} sx={{ mt: 2, display: "flex", justifyContent: "center", gap: 1 }}>
+      {parts.map(([n, unit]) => (
+        <Box key={unit} aria-hidden sx={{ width: { xs: 62, sm: 78 }, py: 1, borderRadius: "12px", background: "rgba(255,255,255,.1)" }}>
+          <Box sx={{ ...figures, color: A.gold, fontSize: { xs: 26, sm: 34 }, lineHeight: 1.1 }}>{String(n).padStart(2, "0")}</Box>
+          <Box sx={{ fontSize: 13.5, color: "rgba(255,255,255,.88)" }}>{unit}</Box>
+        </Box>
+      ))}
+    </Box>
   );
 };
 
@@ -128,19 +152,22 @@ const AuctionPage: React.FC = () => {
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0,1fr)", md: status === "done" ? "minmax(0,1fr)" : "minmax(0,1.5fr) minmax(0,1fr)" }, alignItems: "start" }}>
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "minmax(0,1fr)" }}>
               <Box sx={{ position: "relative" }}>
-                <Stage state={state} offset={offset} idle={<Box><Typography sx={{ ...poster, color: "#fff", fontSize: { xs: 29, sm: 40 } }}>{idle.title}</Typography>{idle.text && <Typography sx={{ mt: 1, color: "rgba(255,255,255,.88)" }}>{idle.text}</Typography>}</Box>} />
+                <Stage state={state} offset={offset} idle={<Box><Typography sx={{ ...poster, color: "#fff", fontSize: { xs: 29, sm: 40 }, textWrap: "balance" }}>{idle.title}</Typography>{idle.text && <Typography sx={{ mt: 1, color: "rgba(255,255,255,.88)" }}>{idle.text}</Typography>}
+                    {status === "setup" && <Countdown to={auction.startsAt} offset={offset} />}
+                    {status === "setup" && !auction.practice && <FollowButton kind="auction" id={code} sx={{ mt: 2, minHeight: 46 }} />}</Box>} />
                 <CheerCloud onCheers={onCheers} />
               </Box>
               {(status === "live" || status === "paused") && !sound && <Button variant="outlined" startIcon={<VolumeUpRounded />} onClick={switchSound}>Hear the players' names</Button>}
               {(status === "live" || status === "paused") && <CheerBar cheer={cheer} />}
               {status === "done" && <Downloads state={state} />}
+              {status === "done" && <BestSquad state={state} />}
               {status === "done" && <Results state={state} onPlayer={setCard} />}
               {state.trades.length > 0 && <Panel title="Trades">{state.trades.map((t) => <TradeRow key={t.id} state={state} trade={t} />)}</Panel>}
             </Box>
             {status !== "setup" && <GuessGame state={state} />}
           </Box>
         )}
-        {tab === "teams" && <TeamsList state={state} onPlayer={setCard} />}
+        {tab === "teams" && <TeamsList state={state} onPlayer={setCard} aside={(t) => <SquadCardButton state={state} team={t} />} />}
         {tab === "players" && <Panel><PlayersList state={state} players={state.players} onPlayer={(p) => p.status === "sold" && setCard(p)} /></Panel>}
         {tab === "record" && <Record state={state} />}
         {auction.sponsors.length > 0 && <Box sx={{ mt: 2 }}><SponsorStrip sponsors={readSponsors(auction.sponsors)} /></Box>}

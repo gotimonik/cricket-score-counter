@@ -7,6 +7,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import { AmountField, PictureField, ShareLink } from "./fields";
 import { TEAM_COLORS } from "./demo";
 import { A, Empty, Note, Paddle, Panel, useDo } from "./kit";
+import { SquadCardButton } from "./Results";
 import { TeamsList } from "./Squads";
 import { TradeRow } from "./Trades";
 
@@ -90,6 +91,7 @@ const TeamsDesk: React.FC<Props> = (props) => {
             <>
               <Button size="small" variant="contained" color="secondary" onClick={() => setLinkOf(team)}>Bidding link</Button>
               <Button size="small" variant="outlined" onClick={() => setEditing(team)}>Edit</Button>
+              <SquadCardButton state={state} team={team} />
             </>
           )}
         />

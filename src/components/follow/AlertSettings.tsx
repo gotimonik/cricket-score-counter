@@ -1,19 +1,19 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Avatar, Box, Button, FormControlLabel, Paper, Stack, Switch, Typography } from "@mui/material";
-import { EmojiEventsRounded, NotificationsActiveRounded, SportsCricketRounded } from "@mui/icons-material";
+import { EmojiEventsRounded, GavelRounded, NotificationsActiveRounded, SportsCricketRounded } from "@mui/icons-material";
 import FollowService, { type AlertPrefs, type FollowItem } from "../../services/FollowService";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
 import { enablePush, pushState, type PushState } from "../../utils/push";
 
 const ACCENT = "var(--app-accent-text, #185a9d)";
 const TOGGLES: Array<{ key: keyof AlertPrefs; label: string; help: string }> = [
-  { key: "matchStart", label: "Match starts", help: "A match, team or player you follow starts playing" },
+  { key: "matchStart", label: "Match or auction starts", help: "A match, team, player or auction you follow is starting" },
   { key: "wickets", label: "Wickets", help: "Every wicket in the matches you follow" },
   { key: "milestones", label: "Milestones", help: "Fifties, hundreds and three or five wickets" },
-  { key: "results", label: "Innings break and result", help: "The target, and who won" },
+  { key: "results", label: "Innings break and result", help: "The target, who won, and the squads after an auction" },
 ];
-const pageOf = (f: FollowItem) => (f.kind === "player" ? `/players/${f.id}` : f.kind === "tournament" ? `/t/${f.id}` : `/join-game/${f.id}`);
+const pageOf = (f: FollowItem) => (f.kind === "player" ? `/players/${f.id}` : f.kind === "tournament" ? `/t/${f.id}` : f.kind === "auction" ? `/auction/${f.id}` : `/join-game/${f.id}`);
 
 /** What this account follows and which alerts it gets. The bell links to #alerts. */
 const AlertSettings: React.FC = () => {
@@ -119,7 +119,7 @@ const AlertSettings: React.FC = () => {
           {follows.map((f) => (
             <Stack component="li" key={`${f.kind}-${f.id}`} direction="row" spacing={1.25} alignItems="center">
               <Avatar src={resolveApiMediaUrl(f.imageUrl) || undefined} alt="" variant={f.kind === "player" ? "circular" : "rounded"} sx={{ width: 38, height: 38, bgcolor: "#0F2E25", color: "#F1D68A" }}>
-                {f.kind === "player" ? f.name.charAt(0) : f.kind === "tournament" ? <EmojiEventsRounded /> : <SportsCricketRounded />}
+                {f.kind === "player" ? f.name.charAt(0) : f.kind === "tournament" ? <EmojiEventsRounded /> : f.kind === "auction" ? <GavelRounded /> : <SportsCricketRounded />}
               </Avatar>
               <Box
                 component="button"
@@ -129,7 +129,7 @@ const AlertSettings: React.FC = () => {
               >
                 <Box className="name" sx={{ fontWeight: 800, color: "#0c3558", overflowWrap: "anywhere" }}>{f.name}</Box>
                 <Box sx={{ fontSize: 12.5, color: "#526274", overflowWrap: "anywhere" }}>
-                  {[f.kind === "player" ? "Player" : f.kind === "tournament" ? "Tournament" : "Match", f.detail].filter(Boolean).join(" · ")}
+                  {[f.kind === "player" ? "Player" : f.kind === "tournament" ? "Tournament" : f.kind === "auction" ? "Player auction" : "Match", f.detail].filter(Boolean).join(" · ")}
                 </Box>
               </Box>
               <Button size="small" aria-label={`Unfollow ${f.name}`} onClick={() => unfollow(f)} sx={{ flex: "none", textTransform: "none", fontWeight: 800 }}>

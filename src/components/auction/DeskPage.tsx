@@ -11,12 +11,13 @@ import SlideTabs from "../ui/SlideTabs";
 import ConfirmDialog from "../ConfirmDialog";
 import MetaHelmet from "../MetaHelmet";
 import DeskStage from "./DeskStage";
+import { BestSquad } from "./FanCorner";
 import { ShareLink } from "./fields";
 import { A, AuctionFrame, Empty, LinkButton, Note, Panel, useDo, inAuction, RoundButton } from "./kit";
 import PlayersDesk from "./PlayersDesk";
 import { Downloads, Results, SoldCardDialog, TournamentPanel } from "./Results";
 import SettingsDesk from "./SettingsDesk";
-import { teamById } from "./Stage";
+import { playerOnStage, teamById } from "./Stage";
 import TeamsDesk from "./TeamsDesk";
 import { announce, callText, keepSound, readSound } from "./voice";
 
@@ -63,6 +64,7 @@ const DeskPage: React.FC = () => {
   }
 
   const { auction, status, teams } = state;
+  const onStage = state.live && (state.live.phase === "bidding" || state.live.phase === "rtm") ? playerOnStage(state) : null;
   const props = { state, code, authKey, show, doing };
   const ready = [
     { ok: teams.length >= 2, title: teams.length ? `${teams.length} ${teams.length === 1 ? "team" : "teams"}` : "Add the teams", tab: "teams" as const, todo: "At least two" },
@@ -112,7 +114,9 @@ const DeskPage: React.FC = () => {
               {state.me.owner && !auction.practice && <TournamentPanel state={state} code={code} authKey={authKey} doing={doing} />}
               <Panel title="Share the squads">
                 <Downloads state={state} />
+                <Note sx={{ mt: 1.25 }}>A picture of each squad is under Teams.</Note>
               </Panel>
+              <BestSquad state={state} />
               <Panel title="Not finished after all?">
                 <Button variant="outlined" disabled={busy} onClick={() => act("start")}>Open the auction again</Button>
               </Panel>
@@ -150,7 +154,7 @@ const DeskPage: React.FC = () => {
           </Box>
         )}
       </AuctionFrame>
-      <ConfirmDialog open={ending} title="Finish the auction?" content="Everyone sees the final squads. You can open it again if you need to." confirmText="Finish" onClose={() => setEnding(false)} onConfirm={() => { setEnding(false); void act("finish"); }} />
+      <ConfirmDialog open={ending} title="Finish the auction?" content={`${onStage ? `${onStage.name} hasn't been sold yet and goes back on the list. ` : ""}Everyone sees the final squads. You can open it again if you need to.`} confirmText="Finish" onClose={() => setEnding(false)} onConfirm={() => { setEnding(false); void act("finish", { force: true }); }} />
       {card && <SoldCardDialog state={state} player={card} onClose={() => setCard(null)} />}
       {toast}
     </>

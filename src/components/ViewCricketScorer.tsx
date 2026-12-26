@@ -18,7 +18,7 @@ import FollowButton from "./follow/FollowButton";
 
 import LoadingOverlay from "./LoadingOverlay";
 import BackToListButton from "./BackToListButton";
-import ShareSheet from "./share/ShareSheet";
+import ShareSheet, { type SharePart } from "./share/ShareSheet";
 import { matchStoryCard } from "../utils/shareCards";
 import { APP_URL } from "../utils/constant";
 import PdfButton from "./share/PdfButton";
@@ -239,6 +239,11 @@ const ViewCricketScorer: React.FC = () => {
   const [liveStatusReason, setLiveStatusReason] = useState("");
   const [resetNotice, setResetNotice] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [sharePart, setSharePart] = useState<SharePart | undefined>();
+  const openShare = (part?: SharePart) => {
+    setSharePart(part);
+    setShareOpen(true);
+  };
   const shareOpenRef = useRef(shareOpen);
   shareOpenRef.current = shareOpen;
 
@@ -827,21 +832,22 @@ const ViewCricketScorer: React.FC = () => {
         gameId={gameId}
         onShowHistory={onOpenHistoryModal}
         onShowPlayerScorecard={hasCommentary && hasPlayerRoster ? openScorecardTab : onOpenPlayerScorecardModal}
-        onShare={gameId ? () => setShareOpen(true) : undefined}
+        onShare={gameId ? () => openShare() : undefined}
+        onLiveWithScorecard={gameId ? () => openShare("tv") : undefined}
+        onScoreOnStream={gameId && hasPlayerRoster ? () => openShare("overlay") : undefined}
       />
       {gameId && (
         <ShareSheet
           open={shareOpen}
           onClose={() => setShareOpen(false)}
           title="Share live score"
+          part={sharePart}
           url={`${APP_URL}/join-game/${gameId}`}
           tvGameId={gameId}
           teams={teams}
           // Live-stream overlay only for matches scored with players.
           streamOverlayGameId={
-            Object.values(playerRosterByTeam ?? {}).some((names) => Array.isArray(names) && names.length > 0)
-              ? gameId
-              : undefined
+            hasPlayerRoster ? gameId : undefined
           }
           text="Watch the match live, ball by ball"
           fileName="live-score.png"
@@ -1402,7 +1408,7 @@ const ViewCricketScorer: React.FC = () => {
               gameId
                 ? () => {
                     dismissWinner();
-                    setShareOpen(true);
+                    openShare();
                   }
                 : undefined
             }

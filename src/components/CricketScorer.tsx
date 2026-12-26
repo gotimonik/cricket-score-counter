@@ -4,7 +4,8 @@ import { DEFAULT_ALL_OUT } from "../utils/teamSize";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Snackbar } from "@mui/material";
-import ShareSheet from "./share/ShareSheet";
+import ShareSheet, { type SharePart } from "./share/ShareSheet";
+import ThumbnailDialog from "./share/ThumbnailDialog";
 import { matchStoryCard } from "../utils/shareCards";
 import {
   getBallsPerOver,
@@ -256,13 +257,29 @@ const AppBarSection: React.FC<{
   onEndGame,
   confirmBeforeLeave,
   onLeaveGame,
-}) => (
+}) => {
+  // Opened from the Options menu: only that part of the share sheet.
+  const [sharePart, setSharePart] = useState<SharePart | undefined>();
+  const [thumbnailOpen, setThumbnailOpen] = useState(false);
+  const openPart = (part: SharePart) => () => {
+    setSharePart(part);
+    setShareModalOpen(true);
+  };
+  const canStream = Boolean(streamOverlayEnabled && gameId);
+  return (
   <Box sx={{ width: "100%", position: "relative", left: 0 }}>
     <AppBar
+      onLiveWithScorecard={gameId ? openPart("tv") : undefined}
+      onScoreOnStream={canStream ? openPart("overlay") : undefined}
+      onFilmWithPhone={canStream && hasNewAppFeatures() ? openPart("camera") : undefined}
+      onThumbnail={canStream ? () => setThumbnailOpen(true) : undefined}
       confirmBeforeLeave={confirmBeforeLeave}
       onLeaveGame={onLeaveGame}
       onHomeNavigate={onHomeNavigate}
-      onShare={onShare}
+      onShare={() => {
+        setSharePart(undefined);
+        onShare();
+      }}
       onMoveScoring={onMoveScoring}
       onStreamControls={onStreamControls}
       onReset={onReset}
@@ -285,6 +302,7 @@ const AppBarSection: React.FC<{
       open={isShareModalOpen}
       onClose={() => setShareModalOpen(false)}
       title="Share live score"
+      part={sharePart}
       url={shareUrl}
       streamOverlayGameId={streamOverlayEnabled && gameId ? gameId : undefined}
       tvGameId={gameId || undefined}
@@ -294,8 +312,12 @@ const AppBarSection: React.FC<{
       fileName="live-score.png"
       makeImage={makeShareImage}
     />
+    {canStream && (
+      <ThumbnailDialog open={thumbnailOpen} onClose={() => setThumbnailOpen(false)} gameId={gameId} teams={shareTeams} />
+    )}
   </Box>
-);
+  );
+};
 
 const MainScoreSection: React.FC<{
   score: number;

@@ -161,9 +161,14 @@ export const theme = createTheme({
           padding: 3,
           color: "#fff",
           transition: "transform 200ms ease",
+          // The invisible tap area is exactly the switch. MUI's own is three
+          // times the thumb: turned on, it stuck out and gave a switch at the
+          // right edge of a window a sideways scroll bar.
+          "& .MuiSwitch-input": { left: 0, width: 50 },
           "&.Mui-checked": {
             transform: "translateX(20px)",
             color: "#fff",
+            "& .MuiSwitch-input": { left: -20 },
             "& + .MuiSwitch-track": {
               background:
                 "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",

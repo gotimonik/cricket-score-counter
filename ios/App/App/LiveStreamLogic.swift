@@ -124,3 +124,16 @@ struct ScoreStatus: Equatable {
         }
     }
 }
+
+/// Also from the overlay page: may people go live with their YouTube account
+/// yet, and what the match is called.
+struct YouTubeOffer: Equatable {
+    let offered: Bool
+    let title: String
+
+    static func from(json: String?) -> YouTubeOffer? {
+        guard let data = json?.data(using: .utf8),
+              let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return YouTubeOffer(offered: info["youtube"] as? Bool ?? false, title: info["title"] as? String ?? "")
+    }
+}

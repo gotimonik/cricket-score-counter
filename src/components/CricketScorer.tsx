@@ -2414,24 +2414,30 @@ const CricketScorer: React.FC = () => {
       webSocketService.stopListening(SocketIOServerEvents.DISCONNECT, onDisconnect);
     };
   }, [gameId, webSocketService]);
-  const handleStateUpdate = useCallback(
+  /** The match as viewers get it. */
+  const livePayload = useCallback(
     (data: ScoreState) => {
-      if (movedReason) return;
       // Trim the snapshot down to what actually needs to travel over the
       // wire -- `recentEvents`, `playerScorecardByTeam`, and each event's
       // battingTeam/bowlingTeam are all fully derivable on the receiving end
       // (see utils/scoreStateWire.ts), so re-sending them on every single
       // ball would just be duplicate bytes.
       const superOverContext = superOverBroadcastRef.current;
-      const payload = {
+      return {
         ...encodeScoreStateForWire(data),
         ...(streamTheme ? { overlayTheme: streamTheme } : {}),
         ...(streamBar ? { overlayBar: streamBar } : {}),
         ...(superOverContext ? { superOverContext: encodeSuperOverContext(superOverContext) } : {}),
         ...(dummy ? { dummy: true } : {}),
         gameId,
-        scorerDevice: scorerDevice(),
       };
+    },
+    [gameId, streamTheme, streamBar, dummy],
+  );
+  const handleStateUpdate = useCallback(
+    (data: ScoreState) => {
+      if (movedReason) return;
+      const payload = { ...livePayload(data), scorerDevice: scorerDevice() };
       const { id, full, short } = splitInnings(payload);
       const serialized = JSON.stringify(short);
       if (serialized === lastLiveBroadcastRef.current) return;
@@ -2450,7 +2456,12 @@ const CricketScorer: React.FC = () => {
       }
       webSocketService.resendOnReconnect(SocketIOClientEvents.GAME_SCORE_UPDATE, full);
     },
-    [gameId, webSocketService, streamTheme, streamBar, movedReason, dummy],
+    [webSocketService, livePayload, movedReason, dummy],
+  );
+  // For the preview in "Show on stream".
+  const streamPreview = useMemo(
+    () => (streamControlsOpen && gameId ? { code: gameId, payload: livePayload(getMatchSnapshot()) } : undefined),
+    [streamControlsOpen, gameId, livePayload, getMatchSnapshot],
   );
 
   const applySnapshot = useCallback((snapshot: ScoreState) => {
@@ -4084,6 +4095,7 @@ const CricketScorer: React.FC = () => {
           open={streamControlsOpen}
           onClose={() => setStreamControlsOpen(false)}
           onSend={sendOverlayScene}
+          preview={streamPreview}
           theme={streamTheme}
           bar={streamBar}
           onBar={(bar) => {

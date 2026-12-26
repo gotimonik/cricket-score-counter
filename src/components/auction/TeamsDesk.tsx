@@ -7,7 +7,8 @@ import ConfirmDialog from "../ConfirmDialog";
 import { AmountField, PictureField, ShareLink } from "./fields";
 import { TEAM_COLORS } from "./demo";
 import { A, Empty, Note, Paddle, Panel, useDo } from "./kit";
-import { TeamsList } from "./Squads";
+import { SquadCardButton } from "./Results";
+import { TeamsView } from "./AllTeams";
 import { TradeRow } from "./Trades";
 
 interface Props { state: AuctionState; code: string; authKey: string; show: (s: AuctionState) => void; doing: ReturnType<typeof useDo> }
@@ -84,12 +85,14 @@ const TeamsDesk: React.FC<Props> = (props) => {
         <Button variant="contained" onClick={() => setEditing("new")}>Add a team</Button>
       </Box>
       {state.teams.length ? (
-        <TeamsList
+        <TeamsView
+          first="each"
           state={state}
           aside={(team) => (
             <>
               <Button size="small" variant="contained" color="secondary" onClick={() => setLinkOf(team)}>Bidding link</Button>
               <Button size="small" variant="outlined" onClick={() => setEditing(team)}>Edit</Button>
+              <SquadCardButton state={state} team={team} />
             </>
           )}
         />

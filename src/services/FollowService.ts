@@ -1,6 +1,6 @@
 import AuthService from "./AuthService";
 
-export type FollowKind = "player" | "tournament" | "match";
+export type FollowKind = "player" | "tournament" | "match" | "auction";
 export type AlertPrefs = { matchStart: boolean; wickets: boolean; milestones: boolean; results: boolean };
 export interface FollowItem {
   kind: FollowKind;
@@ -14,7 +14,7 @@ const path = (kind: FollowKind, id: string) => `/me/follows/${kind}/${encodeURIC
 
 const asking = new Map<string, Promise<{ following: boolean }>>();
 
-/** Players, tournaments and matches this account follows, and which alerts it wants. */
+/** Players, tournaments, matches and auctions this account follows, and which alerts it wants. */
 const FollowService = {
   list: () => AuthService.request<{ prefs: AlertPrefs; follows: FollowItem[] }>("/me/follows", { method: "GET" }),
   /** The tournament header has a phone and a desktop button: both asking at once is one request. */

@@ -34,14 +34,18 @@ export const SkeletonBlock: React.FC<{
   width?: number | string | Record<string, number | string>;
   height?: number | string | Record<string, number | string>;
   radius?: number | string;
+  /** Inside a line of text. */
+  inline?: boolean;
   sx?: SxProps<Theme>;
-}> = ({ tone = "light", width = "100%", height = 14, radius = 8, sx }) => {
+}> = ({ tone = "light", width = "100%", height = 14, radius = 8, inline, sx }) => {
   const c = toneColors[tone];
   return (
     <Box
+      component={inline ? "span" : "div"}
       aria-hidden
       sx={mergeSx(
         {
+          display: "block",
           position: "relative",
           overflow: "hidden",
           flex: "none",

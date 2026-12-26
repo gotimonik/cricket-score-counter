@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -47,13 +48,26 @@ import { useTranslation } from "react-i18next";
 import StreamThemePicker from "./share/StreamThemePicker";
 import StreamBarPicker from "./share/StreamBarPicker";
 import StreamDesignPicker from "./share/StreamDesignPicker";
+import StreamPreview from "./share/StreamPreview";
 import type { OverlayBar } from "../utils/overlayBars";
-import type { OverlayNextMatch, OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
+import type { ScoreStateWirePayload } from "../utils/scoreStateWire";
+import {
+  loadStreamDirect,
+  saveStreamDirect,
+  type OverlayNextMatch,
+  type OverlayPlayerPick,
+  type OverlaySceneExtra,
+  type OverlaySceneKind,
+} from "../utils/streamOverlay";
 
 /**
  * Scorer → stream overlay and TV view: put a card on screen for everyone, for
  * a while or until hidden. Automatic cards (match starting, innings break,
  * result) show by themselves; this is for everything else.
+ *
+ * A tap first changes only the preview at the top; "Show to viewers" sends
+ * what is in it. "Show right away" skips that. The replay and "Back to score
+ * bar" never wait.
  */
 
 const DURATIONS = [
@@ -70,6 +84,8 @@ interface Props {
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
   onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => void;
+  /** The match as viewers get it, for the preview. Without it everything is sent at once. */
+  preview?: { code: string; payload: ScoreStateWirePayload };
   /** Colours of the overlay and TV view, for this match (and remembered). */
   theme?: string;
   onTheme?: (theme: string) => void;
@@ -106,10 +122,18 @@ const panelSx = { p: 1.25, borderRadius: 2.5, background: "#fff", border: "1px s
 const pillSx = { borderRadius: 99, fontWeight: 800, textTransform: "none" } as const;
 const darkChipSx = { fontWeight: 800, background: "#0F2E25", color: "#fff", "&:hover": { background: "#1a4638" } } as const;
 
+/** What is in the preview and not with the viewers yet. */
+type Draft = {
+  bar?: OverlayBar | "";
+  theme?: string;
+  card?: { kind: OverlaySceneKind; label: string; extra?: OverlaySceneExtra };
+};
+
 const StreamControlsDialog: React.FC<Props> = ({
   open,
   onClose,
   onSend,
+  preview,
   onGetOverlayLink,
   isTournament,
   sponsorCount,
@@ -117,10 +141,10 @@ const StreamControlsDialog: React.FC<Props> = ({
   onField = [],
   chasing = false,
   hasShots = false,
-  theme = "",
-  onTheme,
-  bar = "",
-  onBar,
+  theme: liveTheme = "",
+  onTheme: onLiveTheme,
+  bar: liveBar = "",
+  onBar: onLiveBar,
 }) => {
   const { t } = useTranslation();
   const [seconds, setSeconds] = React.useState(20);
@@ -141,10 +165,40 @@ const StreamControlsDialog: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [sent]);
 
-  const send = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
+  const [direct, setDirect] = React.useState(loadStreamDirect);
+  const previewing = Boolean(preview) && !direct;
+  const [draft, setDraft] = React.useState<Draft>({});
+  // Closed or switched to "right away": what was only being tried is dropped.
+  React.useEffect(() => {
+    if (!open || !previewing) setDraft({});
+  }, [open, previewing]);
+  const bar = draft.bar ?? liveBar;
+  const theme = draft.theme ?? liveTheme;
+  const designChanged = bar !== liveBar || theme !== liveTheme;
+  const pending = designChanged || Boolean(draft.card);
+  const onBar = onLiveBar && ((next: OverlayBar | "") => (previewing ? setDraft((d) => ({ ...d, bar: next })) : onLiveBar(next)));
+  const onTheme = onLiveTheme && ((next: string) => (previewing ? setDraft((d) => ({ ...d, theme: next })) : onLiveTheme(next)));
+
+  const sendNow = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
     onSend({ kind, seconds, ...extra });
     setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: label }));
   };
+  const send = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
+    if (previewing) setDraft((d) => ({ ...d, card: { kind, label, extra } }));
+    else sendNow(kind, label, extra);
+  };
+  const showToViewers = () => {
+    if (bar !== liveBar) onLiveBar?.(bar);
+    if (theme !== liveTheme) onLiveTheme?.(theme);
+    if (draft.card) sendNow(draft.card.kind, draft.card.label, draft.card.extra);
+    else setSent(t("Viewers see the new design"));
+    setDraft({});
+  };
+  const previewPayload = React.useMemo(
+    () => preview && { ...preview.payload, overlayTheme: theme || undefined, overlayBar: bar || undefined },
+    [preview, theme, bar],
+  );
+  const previewScene = React.useMemo(() => (draft.card ? { kind: draft.card.kind, ...draft.card.extra } : null), [draft.card]);
 
   // Players in the dropdowns, as "team index:player index".
   const pickOf = (value: string): OverlayPlayerPick | null => {
@@ -159,12 +213,15 @@ const StreamControlsDialog: React.FC<Props> = ({
   // Striker against the other batter and the bowler (onField: striker first).
   const pairs = onField.length > 1 ? onField.slice(1).map((p) => [onField[0], p]) : [];
 
+  const isTried = (kind: OverlaySceneKind, label: string) => draft.card?.kind === kind && draft.card.label === label;
   const tile = (kind: OverlaySceneKind, label: string, icon: React.ReactNode, color: string, extra?: OverlaySceneExtra, disabledHint = "", tall = false) => (
     <ButtonBase
       key={label}
       disabled={Boolean(disabledHint)}
       data-ga-click={`stream_card_${kind}`}
-      onClick={() => send(kind, t(label), extra)}
+      aria-pressed={previewing ? isTried(kind, t(label)) : undefined}
+      // In the preview a second tap takes the card away again.
+      onClick={() => (isTried(kind, t(label)) ? setDraft((d) => ({ ...d, card: undefined })) : send(kind, t(label), extra))}
       sx={{
         minHeight: 56,
         px: 1,
@@ -176,8 +233,9 @@ const StreamControlsDialog: React.FC<Props> = ({
         justifyContent: tall ? "center" : "flex-start",
         textAlign: tall ? "center" : "left",
         borderRadius: 2.5,
-        border: "1px solid rgba(12,53,88,0.12)",
-        background: disabledHint ? "#e9edf0" : "#fff",
+        border: "1px solid",
+        borderColor: isTried(kind, t(label)) ? "#b8862b" : "rgba(12,53,88,0.12)",
+        background: disabledHint ? "#e9edf0" : isTried(kind, t(label)) ? "#fdf6e0" : "#fff",
         "&:hover": { background: "#fbf6e6", borderColor: "#D9B45A" },
       }}
     >
@@ -220,7 +278,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   const shotHint = hasShots ? "" : t("Turn on shot tracking");
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth={previewing ? "sm" : "xs"} PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}>
       <DialogTitle sx={{ fontWeight: 900, pr: 6, display: "flex", alignItems: "center", gap: 1 }}>
         <LiveTvRounded sx={{ color: "#e53935" }} />
         {t("Show on stream")}
@@ -228,7 +286,38 @@ const StreamControlsDialog: React.FC<Props> = ({
           <CloseRounded />
         </IconButton>
       </DialogTitle>
+      {previewing && preview && previewPayload && open && (
+        <Box role="group" aria-label={t("Preview")} sx={{ flex: "none", px: 2, pt: 1.5, pb: 1, background: "#fff", borderBottom: "1px solid rgba(12,53,88,0.12)" }}>
+          <StreamPreview code={preview.code} payload={previewPayload} scene={previewScene} />
+          <Box sx={{ mt: 0.75, minHeight: 32, display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography aria-live="polite" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontWeight: 700, fontSize: 13, lineHeight: 1.3, color: "#33475b !important" }}>
+              {pending ? t("Only you see this preview. Viewers see it when you tap \"Show to viewers\".") : t("Pick a design or a card below to try it here first.")}
+            </Typography>
+            {pending && (
+              <Button size="small" data-ga-click="stream_preview_undo" onClick={() => setDraft({})} sx={{ ...pillSx, flex: "none" }}>
+                {t("Undo")}
+              </Button>
+            )}
+          </Box>
+        </Box>
+      )}
       <DialogContent sx={{ pb: 2.5, px: 2, bgcolor: "#f3f6f8" }}>
+        {preview && (
+          <Box component="label" sx={{ mb: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, cursor: "pointer" }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Show right away")}</Typography>
+              <Typography sx={{ fontWeight: 600, fontSize: 12.5, lineHeight: 1.35, color: "#526274 !important" }}>{t("Without a preview: what you tap goes to viewers at once.")}</Typography>
+            </Box>
+            <Switch
+              checked={direct}
+              onChange={(_, on) => {
+                setDirect(on);
+                saveStreamDirect(on);
+              }}
+              inputProps={{ "aria-label": t("Show right away"), ...({ "data-ga-click": "stream_direct" } as object) }}
+            />
+          </Box>
+        )}
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
           <Typography sx={{ fontWeight: 800, fontSize: 13.5, color: "#0c3558 !important" }}>{t("Show for")}</Typography>
           <ToggleButtonGroup size="small" exclusive value={seconds} onChange={(_, v: number | null) => v && setSeconds(v)}>
@@ -247,7 +336,7 @@ const StreamControlsDialog: React.FC<Props> = ({
             disableElevation
             fullWidth
             startIcon={<ReplayRounded />}
-            onClick={() => send("replay", t("Replay"))}
+            onClick={() => sendNow("replay", t("Replay"))}
             sx={{ ...pillSx, background: "#b71c1c", color: "#fff", "&:hover": { background: "#8e1414" } }}
           >
             {t("Show the last ball again")}
@@ -283,7 +372,9 @@ const StreamControlsDialog: React.FC<Props> = ({
           <Section title={t("Theme")}>
             <StreamThemePicker value={theme} onChange={onTheme} />
             <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
-              {t("Changes the score bar, cards and animations right away, on your stream, in TV view and on the live score page.")}
+              {previewing
+                ? t("For the score bar, cards and animations, on your stream, in TV view and on the live score page.")
+                : t("Changes the score bar, cards and animations right away, on your stream, in TV view and on the live score page.")}
             </Typography>
           </Section>
         )}
@@ -349,7 +440,7 @@ const StreamControlsDialog: React.FC<Props> = ({
                 {playerSelect(t("Any player"), player, setPlayer)}
                 <Box sx={{ display: "flex", gap: 1 }}>
                   <Button data-ga-click="stream_card_player" variant="contained" disableElevation fullWidth disabled={!picked} onClick={() => picked && send("player", picked.name, { player: picked })} sx={pillSx}>
-                    {t("Show card")}
+                    {previewing ? t("Preview card") : t("Show card")}
                   </Button>
                   {hasShots && (
                     <Button
@@ -438,7 +529,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               <TextField size="small" label={t("Your own message")} value={message.title} inputProps={{ maxLength: 40 }} onChange={(e) => setMessage((m) => ({ ...m, title: e.target.value }))} />
               <TextField size="small" label={t("Second line (optional)")} value={message.detail} inputProps={{ maxLength: 100 }} onChange={(e) => setMessage((m) => ({ ...m, detail: e.target.value }))} />
               <Button data-ga-click="stream_card_message_own" variant="contained" disableElevation disabled={!message.title.trim()} onClick={() => send("message", message.title.trim(), { message })} sx={pillSx}>
-                {t("Show message")}
+                {previewing ? t("Preview message") : t("Show message")}
               </Button>
             </Box>
 
@@ -461,7 +552,7 @@ const StreamControlsDialog: React.FC<Props> = ({
                 onChange={(e) => setNext((n) => ({ ...n, info: e.target.value }))}
               />
               <Button data-ga-click="stream_card_next" variant="contained" disableElevation disabled={!next.team1.trim() || !next.team2.trim()} onClick={() => send("next", t("Up next"), { next })} sx={pillSx}>
-                {t("Show \"Up next\"")}
+                {previewing ? t("Preview \"Up next\"") : t("Show \"Up next\"")}
               </Button>
             </Box>
           </Box>
@@ -489,9 +580,23 @@ const StreamControlsDialog: React.FC<Props> = ({
         <Typography role="status" sx={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflowWrap: "anywhere", fontWeight: 800, fontSize: 13, color: "#2e7d32 !important" }}>
           {sent}
         </Typography>
-        <Button data-ga-click="stream_card_hide" variant="contained" disableElevation onClick={() => send("hide", "")} sx={{ ...pillSx, flex: "none" }}>
+        <Button
+          data-ga-click="stream_card_hide"
+          variant={previewing ? "outlined" : "contained"}
+          disableElevation
+          onClick={() => {
+            sendNow("hide", "");
+            setDraft((d) => ({ ...d, card: undefined }));
+          }}
+          sx={{ ...pillSx, flex: "none" }}
+        >
           {t("Back to score bar")}
         </Button>
+        {previewing && (
+          <Button data-ga-click="stream_preview_show" variant="contained" disableElevation disabled={!pending} onClick={showToViewers} sx={{ ...pillSx, flex: "none" }}>
+            {t("Show to viewers")}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

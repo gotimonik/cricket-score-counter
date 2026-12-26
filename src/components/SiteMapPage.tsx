@@ -30,6 +30,21 @@ const publicLinks = [
     description: "Hold a live player auction for your tournament, or watch one.",
   },
   {
+    href: "/player-auction",
+    title: "Player Auction Tour",
+    description: "See how an auction works, and bid in a small one on the page.",
+  },
+  {
+    href: "/stream-graphics",
+    title: "Stream Graphics",
+    description: "Try every score bar, animation and card for your YouTube or Facebook stream.",
+  },
+  {
+    href: "/whats-new",
+    title: "What's New",
+    description: "Every new feature, what it does and where to find it.",
+  },
+  {
     href: "/looking",
     title: "Looking For",
     description: "Find players, a team, an opponent, an umpire or a scorer near you.",

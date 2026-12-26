@@ -2,7 +2,8 @@ import React from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import { Box, Button, TextField, Typography } from "@mui/material";
 import useSWR from "swr";
-import AuctionService, { type AuctionCard } from "../../services/AuctionService";
+import AuctionService, { type AuctionCard, type PlayingAuction } from "../../services/AuctionService";
+import { knownTeams } from "../../hooks/useAuction";
 import AuthService from "../../services/AuthService";
 import { amountText } from "../../utils/auctionMoney";
 import AppSpinner from "../AppSpinner";
@@ -39,17 +40,18 @@ const DemoRoom: React.FC = () => {
 
 const STATUS: Record<AuctionCard["status"], string> = { setup: "Getting ready", live: "Live now", paused: "On a break", done: "Finished" };
 
-const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean }> = ({ card, mine }) => {
+const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean; join?: boolean; note?: string }> = ({ card, mine, join, note }) => {
   const live = card.status === "live" || card.status === "paused";
   return (
     <Box
       component={RouterLink}
-      to={`/auction/${card.code}${mine ? "/desk" : ""}`}
+      to={`/auction/${card.code}${mine ? "/desk" : join ? "/join" : ""}`}
       sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.5, color: A.ink, textDecoration: "none", borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0, pt: 0 }, "&:last-of-type": { pb: 0 }, "&:focus-visible": { outline: `3px solid ${A.goldDeep}`, outlineOffset: 2 } }}
     >
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.name}</Typography>
         <Note>{[live || mine ? STATUS[card.status] : "", card.practice ? "Practice" : "", card.city, whenText(card.startsAt)].filter(Boolean).join(", ")}</Note>
+        {note && <Typography sx={{ mt: 0.25, fontSize: 15, fontWeight: 700, color: A.sold }}>{note}</Typography>}
       </Box>
       <Box sx={{ display: "flex", gap: 0.5, flex: "none" }}>
         {card.teams.slice(0, 4).map((t) => <Paddle key={t.name} team={t} size={30} up={live} />)}
@@ -59,6 +61,12 @@ const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean }> = ({ card, min
   );
 };
 
+const howItWent = (p: PlayingAuction): string =>
+  p.me.status === "sold" ? (p.me.price ? `You play for ${p.me.team}, for ${amountText(p.me.price, p.unit)}` : `You play for ${p.me.team}`)
+    : p.me.status === "pending" ? "The organizer hasn't looked at your name yet"
+    : p.me.status === "unsold" ? "No team took you this time"
+    : p.status === "done" ? "You weren't called" : "You're on the list";
+
 const CAN = [
   ["Teams bid from their own phone", "Each team gets a private link. No app and no account needed. Or raise hands and enter the bids yourself."],
   ["Nobody overspends", "The app keeps enough in every purse to fill the squad, and shows each team its highest possible bid."],
@@ -66,6 +74,9 @@ const CAN = [
   ["Real figures on the big screen", "Players with a profile show their runs and wickets from matches scored in this app."],
   ["TV, projector and YouTube", "A full-screen view for the hall, and a see-through one to lay over your live video."],
   ["Fans join in", "People watching guess the final price, collect points and cheer."],
+  ["Reminders that bring everyone back", "Players and fans are told before it starts, when it is live and when the squads are ready."],
+  ["Pictures for WhatsApp", "A card for every sold player, a poster of each squad, and the highlights of the day."],
+  ["Who built the best squad?", "When the hammer rests, everybody votes."],
   ["From hammer to first ball", "One button turns the squads into a tournament, ready to score."],
 ] as const;
 
@@ -74,6 +85,7 @@ const AuctionHome: React.FC = () => {
   const navigate = useNavigate();
   const { busy, run, say, toast } = useDo();
   const [code, setCode] = React.useState("");
+  const [teams] = React.useState(knownTeams);
   const signedIn = AuthService.isLoggedIn();
   const { data, error } = useSWR(["auctions", signedIn], () => AuctionService.list());
   const practice = async () => {
@@ -127,7 +139,19 @@ const AuctionHome: React.FC = () => {
           {!data && !error && <Box sx={{ display: "grid", placeItems: "center", py: 3 }}><AppSpinner size={30} /></Box>}
           {error && <Note>The list of auctions couldn't be loaded. Check your connection and reload the page.</Note>}
           {list("Your auctions", data?.mine, true)}
+          {teams.length > 0 && (
+            <Panel title="Teams you bid for">
+              {teams.map((t) => (
+                <Box key={t.code} component={RouterLink} to={`/auction/${t.code}/team`} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.25, color: A.ink, textDecoration: "none", borderTop: `1px solid ${A.line}`, "&:first-of-type": { borderTop: 0, pt: 0 }, "&:last-of-type": { pb: 0 }, "&:focus-visible": { outline: `3px solid ${A.goldDeep}`, outlineOffset: 2 } }}>
+                  <Paddle team={{ name: t.team, color: t.color, logoUrl: t.logoUrl }} size={34} />
+                  <Box sx={{ minWidth: 0 }}><Typography sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.25, overflowWrap: "anywhere" }}>{t.team}</Typography><Note>{t.name}</Note></Box>
+                </Box>
+              ))}
+            </Panel>
+          )}
+          {data?.playing?.length ? <Panel title="You play in">{data.playing.map((c) => <AuctionRow key={c.code} card={c} note={howItWent(c)} />)}</Panel> : null}
           {list("Live now", data?.live)}
+          {data?.wanted?.length ? <Panel title="Players wanted"><Note sx={{ mb: 1.5 }}>These auctions take new players. Tap one to put your name in.</Note>{data.wanted.map((c) => <AuctionRow key={c.code} card={c} join />)}</Panel> : null}
           {list("Coming up", data?.soon)}
           <Panel title="Do you have a code?">
             <Box component="form" onSubmit={open} sx={{ display: "flex", gap: 1, maxWidth: 420 }}>
@@ -146,7 +170,7 @@ const AuctionHome: React.FC = () => {
                 </Box>
               ))}
             </Box>
-            <LinkButton to="/auction/new" variant="contained" sx={{ mt: 3 }}>Create an auction</LinkButton>
+            <Box sx={{ mt: 3, display: "flex", flexWrap: "wrap", gap: 1 }}><LinkButton to="/auction/new" variant="contained">Create an auction</LinkButton><LinkButton to="/player-auction" variant="outlined">Take the tour</LinkButton></Box>
           </Box>
         </Box>
       </AuctionFrame>

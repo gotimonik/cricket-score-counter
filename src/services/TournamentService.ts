@@ -576,6 +576,8 @@ export const TournamentService = {
     if (options.status) params.set("status", options.status);
     // Trimmed match snapshots -- see the matching comment in getTournament.
     params.set("view", "summary");
+    // Lists show names, dates and teams: the matches aren't needed at all.
+    params.set("matches", "0");
     const query = `?${params.toString()}`;
 
     const data = await AuthService.request<TournamentsResponse>(

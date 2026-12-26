@@ -6,6 +6,7 @@ import { amountText } from "../../utils/auctionMoney";
 import { bidProblem, nextBid } from "../../utils/auctionRules";
 import { AmountField, Choice } from "./fields";
 import { A, Empty, figures, Note, Paddle, Panel, poster } from "./kit";
+import { BoardSwitch } from "./AllTeams";
 import Stage, { leaderOf, playerOnStage, teamById } from "./Stage";
 import { PlayersList } from "./Squads";
 
@@ -70,6 +71,10 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
         {status === "paused" && (
           <Panel title="The auction is paused">
             <Button fullWidth variant="contained" color="secondary" startIcon={<PlayArrowRounded />} disabled={busy} onClick={() => act("resume")} sx={big}>Carry on</Button>
+            <Box sx={{ mt: 1, display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+              <BoardSwitch state={state} act={act} busy={busy} />
+              <Button disabled={busy} onClick={onDone}>Finish the auction</Button>
+            </Box>
           </Panel>
         )}
         {status === "live" && live?.phase === "rtm" && (
@@ -120,6 +125,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
               <MenuItem onClick={() => { setMenu(null); void act("clock"); }}>Start the clock again</MenuItem>
               {live?.endsAt ? <MenuItem onClick={() => { setMenu(null); void act("clock", { seconds: 0 }); }}>Stop the clock</MenuItem> : null}
               <MenuItem disabled={Boolean(top)} onClick={() => { setMenu(null); void act("skip"); }}>Not now, call this player later</MenuItem>
+              <MenuItem onClick={() => { setMenu(null); onDone(); }}>Finish the auction</MenuItem>
             </Menu>
           </Panel>
         )}
@@ -145,7 +151,8 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
           </Panel>
         )}
         {(bidding || free) && <Note sx={{ display: { xs: "none", md: "block" } }}>Keyboard: a number bids for that team, Enter sells and calls the next player, Z takes back, P pauses.</Note>}
-        {free && waiting.length > 0 && <Button onClick={onDone} disabled={busy} sx={{ justifySelf: "start" }}>Finish the auction now</Button>}
+        {free && <Box sx={{ justifySelf: "start" }}><BoardSwitch state={state} act={act} busy={busy} /></Box>}
+        {free && waiting.length > 0 && <Button variant="outlined" onClick={onDone} disabled={busy} sx={{ justifySelf: "start" }}>Finish the auction now</Button>}
       </Box>
 
       <Dialog open={picking} onClose={() => setPicking(false)} maxWidth="sm">

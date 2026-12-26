@@ -16,6 +16,7 @@ import { goldButtonSx } from "../ui/Pavilion";
 import { ListRowSkeleton, SkeletonGroup } from "../ui/Skeletons";
 import { SportyHeader, SportyNotice, SportyPage } from "../ui/SportyKit";
 import { BarChips, BarSwitch, FilterBar, barButtonSx, usePhone } from "../ui/FilterBar";
+import { keepPage, peekPage } from "../../utils/pageCache";
 import type { Shirt } from "../home/sporty";
 import { KINDS } from "./labels";
 import { PostDialog, ReplyDialog, ReportDialog, type About } from "./LookingDialogs";
@@ -41,8 +42,12 @@ const LookingPage: React.FC = () => {
   const [kind, setKind] = React.useState<LookingKind | "">("");
   const [query, setQuery] = React.useState("");
   const [search, setSearch] = React.useState("");
-  const [posts, setPosts] = React.useState<LookingPost[] | null>(null);
-  const [meta, setMeta] = React.useState<PageMeta | null>(null);
+  type Board = { posts: LookingPost[]; pagination: PageMeta };
+  const [before] = React.useState(() => peekPage<Board>("looking||"));
+  const [posts, setPosts] = React.useState<LookingPost[] | null>(before?.posts ?? null);
+  const [meta, setMeta] = React.useState<PageMeta | null>(before?.pagination ?? null);
+  /** Another filter's posts are on their way; the ones shown are the last filter's. */
+  const [filtering, setFiltering] = React.useState(false);
   const [mine, setMine] = React.useState<MyLooking | null>(null);
   const [problem, setProblem] = React.useState("");
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -65,13 +70,22 @@ const LookingPage: React.FC = () => {
     if (tab !== "board") return undefined;
     let cancelled = false;
     setProblem("");
+    const key = `looking|${kind}|${search}`;
+    const known = peekPage<Board>(key);
+    if (known) {
+      setPosts(known.posts);
+      setMeta(known.pagination);
+    }
+    setFiltering(!known);
     LookingService.list({ kind, q: search })
       .then((r) => {
+        keepPage<Board>(key, { posts: r.posts, pagination: r.pagination });
         if (cancelled) return;
         setPosts(r.posts);
         setMeta(r.pagination);
       })
-      .catch((error) => !cancelled && setProblem(error instanceof Error ? error.message : t("Couldn't load the board.")));
+      .catch((error) => !cancelled && setProblem(error instanceof Error ? error.message : t("Couldn't load the board.")))
+      .finally(() => !cancelled && setFiltering(false));
     return () => {
       cancelled = true;
     };
@@ -218,7 +232,7 @@ const LookingPage: React.FC = () => {
               ? box(t("Nothing here yet"), t("Try another city, or post what you need yourself."))
               : box(t("The board is empty"), t("Be the first: post what you need and people nearby can reply."))
           ) : (
-            <>
+            <Box aria-busy={filtering} sx={{ opacity: filtering ? 0.45 : 1, transition: "opacity 160ms ease", pointerEvents: filtering ? "none" : undefined }}>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>
                 {posts.map((post, i) => {
                   const about: About = { postId: post.id, name: post.by.name };
@@ -240,7 +254,7 @@ const LookingPage: React.FC = () => {
                   <Button onClick={more} disabled={loadingMore} sx={{ ...quietButtonSx, background: "#fff" }}>{t(loadingMore ? "Loading…" : "Show more")}</Button>
                 </Box>
               )}
-            </>
+            </Box>
           )}
       </SportyPage>
 

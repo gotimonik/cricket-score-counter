@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { Alert, Box, Button, IconButton, Tab, Typography } from "@mui/material";
 import { StarBorderRounded, StarRounded, VolumeOffRounded, VolumeUpRounded } from "@mui/icons-material";
 import AuctionService, { type AuctionPlayer } from "../../services/AuctionService";
-import useAuction, { rememberKey, useSecondsLeft } from "../../hooks/useAuction";
+import useAuction, { rememberKey, rememberTeam, useSecondsLeft } from "../../hooks/useAuction";
 import useUrlTab from "../../hooks/useUrlTab";
 import { amountText } from "../../utils/auctionMoney";
 import { bidProblem, nextBid } from "../../utils/auctionRules";
@@ -13,8 +13,11 @@ import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField } from "./fields";
 import { A, AuctionFrame, Empty, figures, LinkButton, Note, Paddle, Panel, poster, useDo, inAuction, RoundButton } from "./kit";
+import { TeamsView } from "./AllTeams";
+import { BestSquad } from "./FanCorner";
+import { SquadCardButton } from "./Results";
 import Stage, { leaderOf, playerOnStage, teamById } from "./Stage";
-import { balanceText, missingText, PlayerRow, PlayersList, squadOf, TeamsList } from "./Squads";
+import { balanceText, missingText, PlayerRow, PlayersList, squadOf } from "./Squads";
 import { TeamTrades } from "./Trades";
 import { announce, callText, keepSound, readSound } from "./voice";
 
@@ -83,6 +86,10 @@ const TeamPage: React.FC = () => {
   const left = useSecondsLeft(state?.live?.endsAt, offset);
 
   const me = state ? teamById(state, state.me.teamId) : undefined;
+  const seen = state && me ? JSON.stringify({ code, name: state.auction.name, team: me.name, color: me.color, logoUrl: me.logoUrl }) : "";
+  React.useEffect(() => {
+    if (seen) rememberTeam(JSON.parse(seen));
+  }, [seen]);
   if (!state || !me) {
     return (
       <AuctionFrame title="Your team">
@@ -132,13 +139,13 @@ const TeamPage: React.FC = () => {
           <Paddle team={me} size={40} up={Boolean(bidding && leading)} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography sx={{ fontSize: 15, lineHeight: 1.35 }}><Box component="b" sx={{ ...figures, fontSize: 20 }}>{amountText(me.left, unit)}</Box> left, {squad.length} of {auction.maxSquad} players</Typography>
-            <Note>{me.maxBid ? `Highest bid you can make: ${amountText(me.maxBid, unit)}` : "Your squad is full"}</Note>
+            <Note>{status === "done" ? "The auction is over" : me.maxBid ? `Highest bid you can make: ${amountText(me.maxBid, unit)}` : "Your squad is full"}</Note>
           </Box>
         </Box>
       )} actions={<RoundButton aria-label={sound ? "Sound off" : "Sound on"} onClick={() => { unlockSound(); if (sound) speak(""); else if (live?.phase === "bidding") speak(callText(state)); keepSound("team", !sound); setSound(!sound); }}>{sound ? <VolumeUpRounded /> : <VolumeOffRounded />}</RoundButton>}>
         {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
         <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Show" fill sx={{ mb: 1.5 }}>
-          <Tab value="bid" label="Bid" />
+          <Tab value="bid" label={status === "done" ? "Squad" : "Bid"} />
           <Tab value="players" label="Players" />
           <Tab value="teams" label="Teams" />
         </SlideTabs>
@@ -192,7 +199,7 @@ const TeamPage: React.FC = () => {
               </Box>
             )}
             <TeamTrades state={state} code={code} authKey={authKey} show={show} doing={doing} />
-            <Panel title={`My squad in ${auction.name}`}>
+            <Panel title={`My squad in ${auction.name}`} aside={<SquadCardButton state={state} team={me} big={status === "done"} />}>
               {squad.length ? (
                 <>
                   <Note>{[balanceText(squad), missing].filter(Boolean).join(". ")}</Note>
@@ -200,14 +207,15 @@ const TeamPage: React.FC = () => {
                 </>
               ) : <Note>The players you win appear here.</Note>}
             </Panel>
-            <Panel title="My wish list">
+            {status === "done" && <BestSquad state={state} />}
+            {status !== "done" && <Panel title="My wish list">
               {wishList.length ? <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>{wishList.map((p) => <PlayerRow key={p.id} state={state} player={p} aside={star(p)} />)}</Box>
                 : <><Note sx={{ mb: 1 }}>Put a star on the players you want. Your phone buzzes when one is called. Only you see this list.</Note><Button variant="outlined" onClick={() => setTab("players")}>Choose players</Button></>}
-            </Panel>
+            </Panel>}
           </Box>
         )}
         {tab === "players" && <Panel><PlayersList state={state} players={state.players} aside={star} /></Panel>}
-        {tab === "teams" && <TeamsList state={state} />}
+        {tab === "teams" && <TeamsView state={state} />}
       </AuctionFrame>
       {toast}
     </>

@@ -18,7 +18,7 @@ test("the newest feature is first in the list and in the line at the top", () =>
   const links = screen.getAllByRole("link");
   expect(links[0]).toHaveAttribute("href", "/auction");
   expect(links[1]).toHaveAttribute("href", "/auction");
-  expect(links.length).toBeLessThanOrEqual(7);
+  expect(links.length).toBeLessThanOrEqual(8);
 });
 
 test("a link to a section of the page scrolls there", () => {

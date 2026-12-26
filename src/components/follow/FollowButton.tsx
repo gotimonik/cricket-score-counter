@@ -10,11 +10,12 @@ import { enablePush } from "../../utils/push";
 const GETS: Record<FollowKind, string> = {
   player: "We'll tell you when they play, and about fifties, hundreds and wicket hauls.",
   tournament: "We'll tell you when matches start and who wins.",
+  auction: "We'll remind you before it starts, and tell you when it is live and when the squads are ready.",
   match: "We'll tell you about wickets, fifties, the innings break and the result.",
 };
 
 /**
- * Follow a player, a tournament or one match, and get its alerts. Made for
+ * Follow a player, a tournament, an auction or one match, and get its alerts. Made for
  * dark board-green surfaces. Asks to sign in first when needed.
  */
 const FollowButton: React.FC<{ kind: FollowKind; id: string; fullWidth?: boolean; sx?: SxProps<Theme> }> = ({ kind, id, fullWidth, sx }) => {
@@ -88,7 +89,7 @@ const FollowButton: React.FC<{ kind: FollowKind; id: string; fullWidth?: boolean
           ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
         ]}
       >
-        {following ? "Following" : kind === "match" ? "Get match alerts" : "Follow"}
+        {kind === "auction" ? (following ? "Reminder is on" : "Remind me") : following ? "Following" : kind === "match" ? "Get match alerts" : "Follow"}
       </Button>
       <Snackbar open={Boolean(notice)} autoHideDuration={6000} onClose={() => setNotice("")} message={notice} />
     </>

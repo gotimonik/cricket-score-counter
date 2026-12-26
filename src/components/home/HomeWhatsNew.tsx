@@ -21,7 +21,8 @@ export const LIVE_STREAMING_ID = "live-streaming";
 /**
  * What was added lately, most useful first. To announce something: put it on
  * top, take the oldest one off (six at most), and only list what people can
- * use today. The hero line below and the pop-up
+ * use today. The whole list, with details, is on /whats-new
+ * (components/showcase/news.ts): add it there too. The hero line below and the pop-up
  * (FirstVisitModal, new ANNOUNCEMENT_ID) name the first one in their own words.
  */
 const NEWS: Array<{ title: string; body: string; to: string; icon: React.ReactNode; shirt: Shirt; ga: string }> = [
@@ -158,6 +159,15 @@ const HomeWhatsNew: React.FC = () => {
             </Box>
           </Box>
         ))}
+      </Box>
+      <Box
+        component={RouterLink}
+        to="/whats-new"
+        data-ga-click="home_new_all"
+        sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, mt: 1.5, minHeight: 44, fontWeight: 800, fontSize: 16, color: `${BOARD.goldLight} !important`, textDecoration: "none", "&:hover": { textDecoration: "underline" }, "&:focus-visible": { outline: `3px solid ${BOARD.gold}`, outlineOffset: 2 } }}
+      >
+        {t("See everything new")}
+        <ChevronRightRounded aria-hidden sx={{ fontSize: 22 }} />
       </Box>
     </Box>
   );

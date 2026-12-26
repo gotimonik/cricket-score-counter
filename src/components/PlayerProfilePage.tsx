@@ -1,6 +1,7 @@
 import React from "react";
 import { statCardsSx } from "./ui/statCards";
 import { useNavigate, useParams } from "react-router-dom";
+import useSWR from "swr";
 import {
   Alert,
   Box,
@@ -22,6 +23,8 @@ import {
   SportsCricketRounded,
   TrackChangesRounded,
 } from "@mui/icons-material";
+import AuthService from "../services/AuthService";
+import useSlow from "../hooks/useSlow";
 import AppBar from "./AppBar";
 import { CardSkeleton, HeroSkeleton, SkeletonGroup } from "./ui/Skeletons";
 import MetaHelmet from "./MetaHelmet";
@@ -48,6 +51,8 @@ import HighlightsSection from "./profile/HighlightsSection";
 import FollowButton from "./follow/FollowButton";
 import ProfileHero from "./profile/ProfileHero";
 import {
+  FigureSkeleton,
+  FiguresLoading,
   Section,
   StatTile,
   dash,
@@ -169,9 +174,6 @@ const CareerFilterChips: React.FC<{
 const PlayerProfilePage: React.FC = () => {
   const { playerId = "" } = useParams();
   const navigate = useNavigate();
-  const [data, setData] = React.useState<PlayerCareerResponse | null>(null);
-  const [error, setError] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
   // In the URL so Back from a match or tournament returns to the same tab.
   const [scope, setScope] = useUrlTab<Scope>("scope", SCOPES, "overall");
   const [view, setView] = useUrlTab<View>("tab", VIEWS, "overview");
@@ -182,26 +184,33 @@ const PlayerProfilePage: React.FC = () => {
   // Tennis-ball / leather-ball and match-length filters (kept apart, like
   // different games).
   const [filters, setFilters] = React.useState<CareerFilters>({});
+  const viewerId = (AuthService.getUser() as { id?: string } | null)?.id ?? "";
+  // Kept per filter: one used before, or coming back to this page, shows at
+  // once while the latest is fetched. With a new filter the page stays as it
+  // is and only its figures shimmer until the new ones are here.
+  const { data: answer, error: problem, isLoading } = useSWR<PlayerCareerResponse, Error>(
+    playerId ? ["player-career", viewerId, playerId, filters.ball ?? "", filters.length ?? ""] : null,
+    () => PlayerStatsService.getCareer(playerId, filters),
+    { keepPreviousData: true, revalidateOnFocus: false, shouldRetryOnError: false },
+  );
+  // An old record now linked to a profile: go there.
+  const movedTo = answer?.redirectTo && answer.redirectTo !== playerId ? answer.redirectTo : "";
   React.useEffect(() => {
-    if (!playerId) return;
-    let cancelled = false;
-    setLoading(true);
-    setError("");
-    PlayerStatsService.getCareer(playerId, filters)
-      .then((res) => {
-        if (cancelled) return;
-        if (res.redirectTo && res.redirectTo !== playerId) {
-          navigate(`/players/${res.redirectTo}`, { replace: true });
-          return;
-        }
-        setData(res);
-      })
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Unable to load player stats."))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId, navigate, filters]);
+    if (movedTo) navigate(`/players/${movedTo}`, { replace: true });
+  }, [movedTo, navigate]);
+  // While another player's page loads, never show the last player on it.
+  const data = answer && !movedTo && answer.player.id === playerId ? answer : null;
+  const refreshing = useSlow(Boolean(data) && isLoading);
+  const loading = !data && (isLoading || Boolean(movedTo) || (Boolean(answer) && !problem));
+  const error = data ? "" : problem ? problem.message || "Unable to load player stats." : "";
+  // A filter that couldn't be loaded: back to the one whose figures are shown.
+  React.useEffect(() => {
+    if (!problem || !data || isLoading) return;
+    const shown = { ball: data.filters?.ball ?? undefined, length: data.filters?.length ?? undefined };
+    if (shown.ball === filters.ball && shown.length === filters.length) return;
+    setFilters(shown);
+    setNotice("Couldn't load those matches. Please try again.");
+  }, [problem, data, isLoading, filters]);
 
   const stats = data ? data[scope] : null;
   const insights = data?.insights?.[scope];
@@ -382,7 +391,7 @@ const PlayerProfilePage: React.FC = () => {
                   { label: "Runs", value: stats.batting.runs },
                   { label: "Wickets", value: stats.bowling.wickets },
                   { label: "Won", value: winPct === null ? "–" : `${winPct}%` },
-                ]}
+                ].map((x) => (refreshing ? { ...x, value: <FigureSkeleton tone="dark" center /> } : x))}
                 onShare={share}
                 onEdit={() => navigate("/me")}
                 follow={!isOwner && <FollowButton kind="player" id={player.id} />}
@@ -443,17 +452,19 @@ const PlayerProfilePage: React.FC = () => {
               </SlideTabs>
               )}
 
-              <Stack spacing={2} {...swipe.handlers} key={view} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
+              {refreshing && <Box role="status" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>Loading the figures</Box>}
+              <FiguresLoading.Provider value={refreshing}>
+              <Stack spacing={2} aria-busy={refreshing} {...swipe.handlers} key={view} sx={{ ...swipe.enterSx, minHeight: "55vh" }}>
               {stats.matches === 0 && view !== "achievements" ? (
                 <Alert severity="info">
                   No completed matches here yet. Stats appear once a match this player is in is completed and saved.
                 </Alert>
               ) : view === "overview" ? (
                 <>
-                  <Section title="Batting">
+                  <Section title="Batting" tiles>
                     <BattingTiles s={stats} />
                   </Section>
-                  <Section title="Bowling & fielding">
+                  <Section title="Bowling & fielding" tiles>
                     <BowlingTiles s={stats} />
                   </Section>
                   {chartsUnlocked && (
@@ -554,6 +565,7 @@ const PlayerProfilePage: React.FC = () => {
                 </>
               )}
               </Stack>
+              </FiguresLoading.Provider>
 
               {careerUnlocked && <PremiumNote sx={{ px: 0.5 }} />}
 

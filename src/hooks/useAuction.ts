@@ -32,6 +32,32 @@ export const rememberKey = (code: string, kind: "host" | "team", fromLink: strin
   }
 };
 
+/** A team this phone bids for, so its page is found again without the link. */
+export interface KnownTeam {
+  code: string;
+  name: string;
+  team: string;
+  color: string;
+  logoUrl: string;
+  at: number;
+}
+const TEAMS = "csc-auction-teams";
+export const knownTeams = (): KnownTeam[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(TEAMS) ?? "[]") as KnownTeam[];
+    return Array.isArray(list) ? list.filter((t) => t?.code && t.team && Date.now() - t.at < 90 * 24 * 60 * 60_000) : [];
+  } catch {
+    return [];
+  }
+};
+export const rememberTeam = (team: Omit<KnownTeam, "at">) => {
+  try {
+    localStorage.setItem(TEAMS, JSON.stringify([{ ...team, at: Date.now() }, ...knownTeams().filter((t) => t.code !== team.code)].slice(0, 6)));
+  } catch {
+    // Only for this visit then.
+  }
+};
+
 interface Options {
   key?: string;
   onEvent?: (event: AuctionEvent, state: AuctionState) => void;

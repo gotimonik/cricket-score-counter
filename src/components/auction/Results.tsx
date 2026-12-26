@@ -2,8 +2,9 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
 import { DownloadRounded, IosShareRounded } from "@mui/icons-material";
-import AuctionService, { type AuctionPlayer, type AuctionState } from "../../services/AuctionService";
-import { drawSoldCard } from "../../utils/auctionCards";
+import AuctionService, { type AuctionPlayer, type AuctionState, type AuctionTeam } from "../../services/AuctionService";
+import { drawHighlightsCard, drawSoldCard, drawSquadCard } from "../../utils/auctionCards";
+import { auctionHighlights } from "../../utils/auctionHighlights";
 import { toCsv } from "../../utils/auctionImport";
 import { amountText } from "../../utils/auctionMoney";
 import { APP_URL } from "../../utils/constant";
@@ -23,45 +24,37 @@ const save = (blob: Blob, name: string) => {
   window.setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 
-/** A sold player's picture, to save or to send on. */
-export const SoldCardDialog: React.FC<{ state: AuctionState; player: AuctionPlayer; onClose: () => void }> = ({ state, player, onClose }) => {
-  const team = teamById(state, player.teamId);
-  const { auction } = state;
+/** A picture to save or to send on. `id` changes when it has to be drawn again. */
+const PictureDialog: React.FC<{ title: string; alt: string; text: string; file: string; id: string; state: AuctionState; draw: () => Promise<Blob>; onClose: () => void }> = ({ title, alt, text, file, id, state, draw, onClose }) => {
   const [card, setCard] = React.useState<{ blob: Blob; url: string } | null>(null);
   const [problem, setProblem] = React.useState("");
-  const id = `${player.id}-${player.price}-${player.teamId}`;
   React.useEffect(() => {
     let url = "";
     let gone = false;
-    if (team) {
-      drawSoldCard(player, team, auction).then(
-        (blob) => {
-          if (gone) return;
-          url = URL.createObjectURL(blob);
-          setCard({ blob, url });
-        },
-        () => setProblem("The picture couldn't be made on this phone."),
-      );
-    }
+    draw().then(
+      (blob) => {
+        if (gone) return;
+        url = URL.createObjectURL(blob);
+        setCard({ blob, url });
+      },
+      () => !gone && setProblem("The picture couldn't be made on this phone."),
+    );
     return () => {
       gone = true;
       if (url) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  if (!team) return null;
-  const file = pdfFileName(player.name, "sold").replace(/pdf$/, "png");
   const share = async () => {
     if (!card) return;
-    const text = `${player.name} goes to ${team.name} for ${amountText(player.price, auction.unit)} in ${auction.name}`;
-    if ((await shareNative({ title: auction.name, text, url: `${APP_URL}/auction/${auction.code}`, image: card.blob, fileName: file })) === "unsupported") save(card.blob, file);
+    if ((await shareNative({ title: state.auction.name, text, url: `${APP_URL}/auction/${state.code}`, image: card.blob, fileName: file })) === "unsupported") save(card.blob, file);
   };
   return (
     <Dialog open onClose={onClose}>
-      <DialogTitle>{player.name}</DialogTitle>
+      <DialogTitle>{title}</DialogTitle>
       <DialogContent>
-        <Box sx={{ aspectRatio: "4 / 5", borderRadius: "12px", overflow: "hidden", background: team.color, display: "grid", placeItems: "center" }}>
-          {card ? <Box component="img" src={card.url} alt={`${player.name}, sold to ${team.name} for ${amountText(player.price, auction.unit)}`} sx={{ width: "100%", display: "block" }} /> : <Typography sx={{ color: "#fff" }}>{problem || "Drawing the card"}</Typography>}
+        <Box sx={{ minHeight: 260, borderRadius: "12px", overflow: "hidden", background: A.board, display: "grid", placeItems: "center" }}>
+          {card ? <Box component="img" src={card.url} alt={alt} sx={{ width: "100%", display: "block" }} /> : <Typography sx={{ color: "#fff", p: 2 }}>{problem || "Drawing the picture"}</Typography>}
         </Box>
       </DialogContent>
       <DialogActions>
@@ -70,6 +63,30 @@ export const SoldCardDialog: React.FC<{ state: AuctionState; player: AuctionPlay
         <Button variant="contained" startIcon={<IosShareRounded />} disabled={!card} onClick={share}>Send</Button>
       </DialogActions>
     </Dialog>
+  );
+};
+const pngName = (name: string, what: string) => pdfFileName(name, what).replace(/pdf$/, "png");
+
+export const SoldCardDialog: React.FC<{ state: AuctionState; player: AuctionPlayer; onClose: () => void }> = ({ state, player, onClose }) => {
+  const team = teamById(state, player.teamId);
+  if (!team) return null;
+  const price = amountText(player.price, state.auction.unit);
+  return <PictureDialog state={state} onClose={onClose} title={player.name} id={`${player.id}-${player.price}-${player.teamId}`} file={pngName(player.name, "sold")} alt={`${player.name}, sold to ${team.name} for ${price}`} text={`${player.name} goes to ${team.name} for ${price} in ${state.auction.name}`} draw={() => drawSoldCard(player, team, state.auction)} />;
+};
+
+/** A team's squad as a picture: what owners send to their WhatsApp group. */
+export const SquadCardDialog: React.FC<{ state: AuctionState; team: AuctionTeam; onClose: () => void }> = ({ state, team, onClose }) => {
+  const squad = squadOf(state, team.id);
+  return <PictureDialog state={state} onClose={onClose} title={team.name} id={squad.map((p) => `${p.id}${p.price}`).join()} file={pngName(team.name, "squad")} alt={`The squad of ${team.name}: ${squad.map((p) => p.name).join(", ")}`} text={`The squad of ${team.name} in ${state.auction.name}`} draw={() => drawSquadCard(team, squad, state.auction)} />;
+};
+export const SquadCardButton: React.FC<{ state: AuctionState; team: AuctionTeam; big?: boolean }> = ({ state, team, big }) => {
+  const [open, setOpen] = React.useState(false);
+  if (!squadOf(state, team.id).length) return null;
+  return (
+    <>
+      <Button size={big ? "medium" : "small"} variant={big ? "contained" : "outlined"} startIcon={<IosShareRounded />} aria-label={`Share the squad of ${team.name}`} data-ga-click="auction_squad_card" onClick={() => setOpen(true)}>Share squad</Button>
+      {open && <SquadCardDialog state={state} team={team} onClose={() => setOpen(false)} />}
+    </>
   );
 };
 /** In the apps a file goes through the share menu; in a browser it is downloaded. */
@@ -82,21 +99,33 @@ export const auctionCsv = (state: AuctionState) =>
     ...state.players.filter((p) => p.status !== "sold").map((p) => ["", p.name, p.role, categoryOf(state, p), p.city, "", "", p.status === "unsold" ? "Unsold" : "Not called"]),
   ]);
 
-/** The auction in figures: the most wanted players and how each team spent. */
+/** The highlights, the most wanted players and how each team spent. */
 export const Results: React.FC<{ state: AuctionState; onPlayer: (p: AuctionPlayer) => void }> = ({ state, onPlayer }) => {
+  const [sharing, setSharing] = React.useState(false);
   const { unit } = state.auction;
   const bought = state.players.filter((p) => p.status === "sold" && !p.retained);
   if (!bought.length) return null;
+  const highlights = auctionHighlights(state);
   const top = [...bought].sort((a, b) => b.price - a.price).slice(0, 5);
-  const steals = [...bought].filter((p) => p.base > 0).sort((a, b) => b.price / b.base - a.price / a.base).slice(0, 1);
   const total = bought.reduce((n, p) => n + p.price, 0);
   const most = Math.max(...state.teams.map((t) => t.spent), 1);
+  const line = `${bought.length} ${bought.length === 1 ? "player" : "players"} sold for ${amountText(total, unit)}, about ${amountText(Math.round(total / bought.length), unit)} each`;
   return (
-    <Panel title="The auction in figures">
-      <Typography sx={{ fontSize: 16, lineHeight: 1.5 }}>
-        {bought.length} players sold for {amountText(total, unit)}, about {amountText(Math.round(total / bought.length), unit)} each.
-        {steals[0] && steals[0].price >= steals[0].base * 2 ? ` The biggest fight was over ${steals[0].name}, who went for ${Math.round((steals[0].price / steals[0].base) * 10) / 10} times the base price.` : ""}
-      </Typography>
+    <Panel title="Highlights" aside={<Button size="small" variant="contained" color="secondary" startIcon={<IosShareRounded />} data-ga-click="auction_highlights_card" onClick={() => setSharing(true)}>Share</Button>}>
+      <Typography sx={{ fontSize: 16, lineHeight: 1.5, mb: 1 }}>{line}.</Typography>
+      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
+        {highlights.map((h) => (
+          <Box component="li" key={h.title} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.1, borderTop: `1px solid ${A.line}` }}>
+            {h.player ? <PlayerPhoto player={h.player} plain sx={{ width: 50, height: 50, borderRadius: "10px" }} /> : h.team ? <Box sx={{ width: 50, display: "grid", placeItems: "center", flex: "none" }}><Paddle team={h.team} size={38} /></Box> : <PlayerPhoto player={{ name: h.name, photoUrl: "" }} plain sx={{ width: 50, height: 50, borderRadius: "10px" }} />}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 700, color: A.goldDeep, lineHeight: 1.3 }}>{h.title}</Typography>
+              <Typography sx={{ fontSize: 17, fontWeight: 800, lineHeight: 1.25, overflowWrap: "anywhere" }}>{h.name}</Typography>
+              <Note>{h.text}</Note>
+            </Box>
+          </Box>
+        ))}
+      </Box>
+      {sharing && <PictureDialog state={state} onClose={() => setSharing(false)} title="Highlights" id="highlights" file={pngName(state.auction.name, "highlights")} alt={highlights.map((h) => `${h.title}: ${h.name}, ${h.text}`).join(". ")} text={`The highlights of ${state.auction.name}`} draw={() => drawHighlightsCard(highlights, line, state.auction)} />}
       <Typography sx={{ mt: 2.25, mb: 0.5, fontWeight: 800 }}>Most expensive players</Typography>
       <Box component="ol" sx={{ listStyle: "none", m: 0, p: 0 }}>
         {top.map((p) => (

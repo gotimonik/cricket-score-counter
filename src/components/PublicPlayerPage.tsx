@@ -4,6 +4,7 @@ import { Alert, Box, Button, Chip, Paper, Snackbar, Stack, Typography } from "@m
 import { InsightsRounded, IosShareRounded, SportsCricketRounded } from "@mui/icons-material";
 import BackToListButton from "./BackToListButton";
 import { HeroSkeleton, SkeletonGroup, StatTilesSkeleton } from "./ui/Skeletons";
+import { keepPage, peekPage } from "../utils/pageCache";
 import MetaHelmet from "./MetaHelmet";
 import PlayerAccountService, { type PublicProfileResponse } from "../services/PlayerAccountService";
 import { battingLines, bowlingLines, formatOvers } from "../utils/matchStats";
@@ -24,14 +25,14 @@ const dash = (v: number | null | undefined, digits = 2) => (v === null || v === 
 const PublicPlayerPage: React.FC = () => {
   const { username = "" } = useParams();
   const navigate = useNavigate();
-  const [data, setData] = React.useState<PublicProfileResponse | null>(null);
+  const [data, setData] = React.useState<PublicProfileResponse | null>(() => peekPage<PublicProfileResponse>(`u|${username}`));
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [shareOpen, setShareOpen] = React.useState(false);
 
   React.useEffect(() => {
     PlayerAccountService.publicProfile(username)
-      .then(setData)
+      .then((res) => setData(keepPage(`u|${username}`, res)))
       .catch(() => setError("This player profile doesn't exist or is private."));
   }, [username]);
 

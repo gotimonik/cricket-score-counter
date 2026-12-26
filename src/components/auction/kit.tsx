@@ -3,6 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, IconButton, Snackbar, ThemeProvider, Typography, createTheme, type SxProps, type Theme } from "@mui/material";
 import type { AuctionPlayer, AuctionTeam } from "../../services/AuctionService";
 import { theme as appTheme } from "../../theme";
+import { inkOn, letters } from "../../utils/auctionLook";
 import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
 import AppBar from "../AppBar";
@@ -111,11 +112,6 @@ export const AuctionFrame: React.FC<{ title?: string; back?: string; line?: Reac
   </>
 );
 
-const letters = (name: string) => {
-  const words = name.split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words.slice(0, 3).map((w) => w[0]) : [name.slice(0, 2)]).join("").toUpperCase();
-};
-
 /** A team's paddle. Goes up when the team has the highest bid. */
 export const Paddle: React.FC<{ team: Pick<AuctionTeam, "name" | "color" | "logoUrl">; size?: number | string; up?: boolean; dim?: boolean }> = ({ team, size = 54, up, dim }) => (
   <Box
@@ -126,36 +122,39 @@ export const Paddle: React.FC<{ team: Pick<AuctionTeam, "name" | "color" | "logo
   >
     <path d="M25 50h10l1.6 30a4 4 0 0 1-4 4h-5.2a4 4 0 0 1-4-4z" fill="#c99a62" />
     <path d="M25 50h10l.5 9h-11z" fill="#8a6236" />
-    <rect x="3" y="2" width="54" height="54" rx="17" fill={team.color} />
-    <rect x="6" y="5" width="48" height="48" rx="14.5" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="1.5" />
+    <rect x="3" y="2" width="54" height="54" rx="17" fill={team.color} stroke={inkOn(team.color) === "#ffffff" ? "none" : "#0f2e25"} strokeOpacity=".28" />
+    <rect x="6" y="5" width="48" height="48" rx="14.5" fill="none" stroke={inkOn(team.color)} strokeOpacity={inkOn(team.color) === "#ffffff" ? 0.55 : 0.3} strokeWidth="1.5" />
     {team.logoUrl ? (
       <>
         <rect x="11" y="10" width="38" height="38" rx="9" fill="#fff" />
         <image href={resolveApiMediaUrl(team.logoUrl)} x="13" y="12" width="34" height="34" preserveAspectRatio="xMidYMid meet" />
       </>
     ) : (
-      <text x="30" y="30" textAnchor="middle" dominantBaseline="central" fill="#fff" style={{ fontFamily: FONT, fontWeight: 900, fontSize: letters(team.name).length > 2 ? 17 : 23 }}>{letters(team.name)}</text>
+      <text x="30" y="30" textAnchor="middle" dominantBaseline="central" fill={inkOn(team.color)} style={{ fontFamily: FONT, fontWeight: 900, fontSize: letters(team.name).length > 2 ? 17 : 23 }}>{letters(team.name)}</text>
     )}
   </Box>
 );
 
-/** A player's photo, or a drawn batter's helmet on the board when there is none. */
+/** Quiet colours of the board, one for each name, so a list of players without a photo doesn't look like one person. */
+const TONES = [["#dcebe4", "#1d5140"], ["#f6ebcb", "#735311"], ["#dfe8f3", "#274b73"], ["#f3e1da", "#85402a"], ["#e8e3f2", "#4f3f7c"], ["#e4ebd6", "#47601f"]] as const;
+const toneOf = (name: string) => TONES[Array.from(name).reduce((n, c) => (n * 31 + (c.codePointAt(0) ?? 0)) % 9973, 7) % TONES.length];
+
+/** A player's photo, or the first letters of the name when there is none. */
 export const PlayerPhoto: React.FC<{ player: Pick<AuctionPlayer, "name" | "photoUrl">; sx?: SxProps<Theme>; plain?: boolean }> = ({ player, sx, plain }) => {
   const [broken, setBroken] = React.useState(false);
   React.useEffect(() => setBroken(false), [player.photoUrl]);
   const src = !broken && player.photoUrl ? resolveApiMediaUrl(player.photoUrl) : "";
+  const [tint, ink] = plain ? toneOf(player.name) : [`radial-gradient(120% 90% at 50% 0%, #2c6a55 0%, ${A.boardLight} 45%, #123a2e 100%)`, A.gold];
+  const text = letters(player.name).slice(0, 2);
   return (
-    <Box sx={[{ position: "relative", overflow: "hidden", flex: "none", background: plain ? "#e3ece8" : A.boardLight, display: "grid", placeItems: "center" }, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Box sx={[{ position: "relative", overflow: "hidden", flex: "none", background: src ? A.boardLight : tint, display: "grid", placeItems: "center" }, ...(Array.isArray(sx) ? sx : [sx])]}>
       {src ? (
         <Box component="img" src={src} alt={player.name} onError={() => setBroken(true)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 20%" }} />
       ) : (
         <Box component="svg" aria-hidden viewBox="0 0 100 100" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-          <g fill={plain ? "#a9bfb6" : "#3d7a65"}>
-            <path d="M12 104c2-20 18-29 38-29s36 9 38 29z" />
-            <path d="M31 47c0-15 8-25 20-25 13 0 21 10 21 24v5c0 13-9 23-20 23-12 0-21-10-21-23z" />
-          </g>
-          <path d="M24 45c0-18 11-30 27-30 15 0 26 10 27 25l12 4c2 1 2 4 0 4H38l-3 13c-7-2-11-8-11-16z" fill={plain ? "#6d8a7f" : A.boardDeep} />
-          <path d="M42 53h36M41 60h34M43 67h27M56 49l-1 20M68 49l-3 20" stroke={plain ? "#6d8a7f" : A.boardDeep} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          {/* A seam, as on a ball. */}
+          {!plain && <g fill="none" stroke={A.gold} strokeOpacity=".22" strokeWidth="1.2"><circle cx="50" cy="50" r="40" /><path d="M24 20c15 18 15 42 0 60M76 20c-15 18-15 42 0 60" strokeDasharray="3 2.6" /></g>}
+          <text x="50" y="51" textAnchor="middle" dominantBaseline="central" fill={ink} style={{ fontFamily: FONT, fontWeight: 900, fontSize: plain ? 42 : 36 }}>{text}</text>
         </Box>
       )}
     </Box>

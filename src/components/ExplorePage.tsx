@@ -31,6 +31,7 @@ import useSwipeTabs from "../hooks/useSwipeTabs";
 import LiveMatchCard, { livePulseDotSx as pulseDotSx } from "./live/LiveMatchCard";
 import { keepLiveMatchOrder } from "../utils/liveMatchOrder";
 import { FadeIn, ListRowSkeleton, LiveMatchCardSkeleton, SkeletonGroup } from "./ui/Skeletons";
+import { keepPage, peekPage } from "../utils/pageCache";
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 import SlideTabs from "./ui/SlideTabs";
 
@@ -138,6 +139,14 @@ const TournamentCard: React.FC<{ t: PublicTournamentSummary; onOpen: () => void 
   </Paper>
 );
 
+/** One answer of the server for the page: what to show for a tab, search and filter. */
+type Found =
+  | { kind: "live"; matches: LiveMatchSummary[] }
+  | { kind: "players"; players: PublicPlayer[]; meta: PageMeta }
+  | { kind: "sections"; sections: Record<SectionStatus, TournamentSection> }
+  | { kind: "tournaments"; tournaments: PublicTournamentSummary[]; meta: PageMeta };
+const cacheKey = (kind: Kind, q: string, status: StatusFilter) => `explore|${kind}|${q.length >= 2 ? q : ""}|${kind === "tournaments" ? status : ""}`;
+
 /** /explore — find public players and tournaments, no login needed. */
 const ExplorePage: React.FC = () => {
   const navigate = useNavigate();
@@ -147,50 +156,53 @@ const ExplorePage: React.FC = () => {
   const [query, setQuery] = React.useState("");
   const [status, setStatus] = React.useState<StatusFilter>("");
   const q = useDebounced(query.trim());
-  const [players, setPlayers] = React.useState<PublicPlayer[]>([]);
+  // Coming back from a player or tournament: what was here, at once.
+  const [before] = React.useState(() => peekPage<Found>(cacheKey(initialKind, "", "")));
+  const [players, setPlayers] = React.useState<PublicPlayer[]>(before?.kind === "players" ? before.players : []);
   const [tournaments, setTournaments] = React.useState<PublicTournamentSummary[]>([]);
-  const [sections, setSections] = React.useState<Record<SectionStatus, TournamentSection> | null>(null);
-  const [liveMatches, setLiveMatches] = React.useState<LiveMatchSummary[] | null>(null);
+  const [sections, setSections] = React.useState<Record<SectionStatus, TournamentSection> | null>(before?.kind === "sections" ? before.sections : null);
+  const [liveMatches, setLiveMatches] = React.useState<LiveMatchSummary[] | null>(before?.kind === "live" ? before.matches : null);
   const [liveUpdatedAt, setLiveUpdatedAt] = React.useState<number | null>(null);
   const [liveRefreshing, setLiveRefreshing] = React.useState(false);
   const [meta, setMeta] = React.useState<PageMeta | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!before);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState("");
 
   const load = React.useCallback(
-    async (page: number) => {
+    async (page: number): Promise<Found> => {
       const searchTerm = q.length >= 2 ? q : "";
-      if (kind === "live") {
-        const res = await ExploreService.live();
-        setLiveMatches((prev) => keepLiveMatchOrder(prev, res.matches ?? []));
-        setLiveUpdatedAt(Date.now());
-        setMeta(null);
-        return;
-      }
+      if (kind === "live") return { kind: "live", matches: (await ExploreService.live()).matches ?? [] };
       if (kind === "players") {
         const res = await ExploreService.players(searchTerm, page);
-        setPlayers((prev) => (page === 1 ? res.players : [...prev, ...res.players]));
-        setMeta(res.pagination);
-      } else if (!status && !searchTerm) {
-        // No filter or search: Live, Upcoming and Recent sections.
-        const [live, upcoming, recent] = await Promise.all(
-          (["live", "upcoming", "recent"] as const).map((w) => ExploreService.tournaments("", w, 1)),
-        );
-        const section = (res: typeof live): TournamentSection => ({
-          items: res.tournaments.slice(0, SECTION_PREVIEW),
-          total: res.pagination?.total ?? res.tournaments.length,
-        });
-        setSections({ live: section(live), upcoming: section(upcoming), recent: section(recent) });
-        setMeta(null);
-      } else {
-        const res = await ExploreService.tournaments(searchTerm, status, page);
-        setTournaments((prev) => (page === 1 ? res.tournaments : [...prev, ...res.tournaments]));
-        setMeta(res.pagination);
+        return { kind: "players", players: res.players, meta: res.pagination };
       }
+      if (status || searchTerm) {
+        const res = await ExploreService.tournaments(searchTerm, status, page);
+        return { kind: "tournaments", tournaments: res.tournaments, meta: res.pagination };
+      }
+      // No filter or search: Live, Upcoming and Recent sections.
+      const [live, upcoming, recent] = await Promise.all(
+        (["live", "upcoming", "recent"] as const).map((w) => ExploreService.tournaments("", w, 1)),
+      );
+      const section = (res: typeof live): TournamentSection => ({
+        items: res.tournaments.slice(0, SECTION_PREVIEW),
+        total: res.pagination?.total ?? res.tournaments.length,
+      });
+      return { kind: "sections", sections: { live: section(live), upcoming: section(upcoming), recent: section(recent) } };
     },
     [kind, q, status],
   );
+  const show = React.useCallback((found: Found, page: number) => {
+    const add = <T,>(prev: T[], next: T[]) => (page === 1 ? next : [...prev, ...next]);
+    if (found.kind === "live") {
+      setLiveMatches((prev) => keepLiveMatchOrder(prev, found.matches));
+      setLiveUpdatedAt(Date.now());
+    } else if (found.kind === "players") setPlayers((prev) => add(prev, found.players));
+    else if (found.kind === "sections") setSections(found.sections);
+    else setTournaments((prev) => add(prev, found.tournaments));
+    setMeta("meta" in found ? found.meta : null);
+  }, []);
 
   // The Live tab's count shows on every tab, so fetch it once up front.
   React.useEffect(() => {
@@ -233,15 +245,23 @@ const ExplorePage: React.FC = () => {
 
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    const key = cacheKey(kind, q, status);
+    const known = peekPage<Found>(key);
+    if (known) show(known, 1);
+    // Seen before: it stays as it is until the latest is here.
+    setLoading(!known);
     setError("");
     load(1)
+      .then((found) => {
+        keepPage(key, found);
+        if (!cancelled) show(found, 1);
+      })
       .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Couldn't load results."))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, show, kind, q, status]);
 
   const switchKind = (next: Kind) => {
     setKind(next);
@@ -253,7 +273,7 @@ const ExplorePage: React.FC = () => {
     if (!meta?.hasMore) return;
     setLoadingMore(true);
     try {
-      await load(meta.page + 1);
+      show(await load(meta.page + 1), meta.page + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load more.");
     } finally {

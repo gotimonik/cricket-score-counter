@@ -16,6 +16,7 @@ import {
   TuneRounded,
   WhatshotRounded,
 } from "@mui/icons-material";
+import { keepPage, peekPage } from "../utils/pageCache";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
 import type { Shirt } from "./home/sporty";
@@ -69,9 +70,10 @@ const LeaderboardsPage: React.FC = () => {
   const kind: LeaderboardKind = kindParam && KINDS.includes(kindParam) ? kindParam : "runs";
   const teamParam = params.get("board") as TeamBoardKind | null;
   const teamKind: TeamBoardKind = teamParam && TEAM_KINDS.includes(teamParam) ? teamParam : "teamWins";
-  const [data, setData] = React.useState<LeaderboardsResponse | null>(null);
+  const cacheKey = `leaderboards|${period}|${city}`;
+  const [data, setData] = React.useState<LeaderboardsResponse | null>(() => peekPage<LeaderboardsResponse>(cacheKey));
   const [error, setError] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!data);
   const [preparing, setPreparing] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
 
@@ -88,7 +90,10 @@ const LeaderboardsPage: React.FC = () => {
   React.useEffect(() => {
     let cancelled = false;
     let retryTimer: number | undefined;
-    setLoading(true);
+    // Seen before: shown at once, and replaced when the latest is here.
+    const known = peekPage<LeaderboardsResponse>(cacheKey);
+    if (known) setData(known);
+    setLoading(!known);
     setPreparing(false);
     setError("");
     // Right after a server deploy a board can take a moment to build: the
@@ -105,7 +110,7 @@ const LeaderboardsPage: React.FC = () => {
           if (res.preparing) {
             setError("The leaderboards are still being prepared. Please try again in a minute.");
           } else {
-            setData(res);
+            setData(keepPage(cacheKey, res));
           }
           setPreparing(false);
           setLoading(false);
@@ -122,7 +127,7 @@ const LeaderboardsPage: React.FC = () => {
       cancelled = true;
       if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, [period, city, reloadKey]);
+  }, [period, city, cacheKey, reloadKey]);
 
   const board = forTeams ? TEAM_BOARDS.find((b) => b.kind === teamKind)! : BOARDS.find((b) => b.kind === kind)!;
   const matchesText = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;

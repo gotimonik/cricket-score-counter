@@ -58,6 +58,8 @@ export interface AuctionPlayer {
   teamId: string;
   price: number;
   retained: boolean;
+  /** Bids before the hammer fell; missing from an older server. */
+  bids?: number;
   lot: number;
   previousTeamId: string;
   profileId: string;
@@ -113,6 +115,8 @@ export interface AuctionMoving {
   status: AuctionStatus;
   round: number;
   live: AuctionLive | null;
+  /** The big screen shows all teams; missing from an older server. */
+  summary?: boolean;
   guessing: boolean;
   teams: AuctionTeam[];
   fans: AuctionFan[];
@@ -146,6 +150,16 @@ export interface AuctionCard {
   registration: boolean;
   teams: { name: string; color: string; logoUrl: string }[];
 }
+/** One this person put their name in for, or is listed in. */
+export interface PlayingAuction extends AuctionCard {
+  unit: string;
+  me: { status: PlayerStatus; team: string; price: number };
+}
+export interface SquadVotes {
+  votes: Record<string, number>;
+  total: number;
+  mine: string;
+}
 /** A running auction with what is on its stage. */
 export interface LiveAuction extends AuctionCard {
   unit: string;
@@ -178,7 +192,7 @@ const send = async <T,>(path: string, method = "GET", body?: unknown): Promise<T
 const at = (code: string, rest = "") => `/${encodeURIComponent(code)}${rest}`;
 
 const AuctionService = {
-  list: () => send<{ mine: AuctionCard[]; live: AuctionCard[]; soon: AuctionCard[]; done: AuctionCard[] }>(""),
+  list: () => send<{ mine: AuctionCard[]; playing?: PlayingAuction[]; wanted?: AuctionCard[]; live: AuctionCard[]; soon: AuctionCard[]; done: AuctionCard[] }>(""),
   live: () => send<{ live: LiveAuction[] }>("/live"),
   create: (body: Json) => send<{ code: string }>("", "POST", body),
   get: (code: string, key = "") => send<AuctionState>(at(code, key ? `?key=${encodeURIComponent(key)}` : "")),
@@ -201,6 +215,8 @@ const AuctionService = {
   offerTrade: (code: string, key: string, trade: Json) => send<AuctionState>(at(code, "/trades"), "POST", { ...trade, key }),
   answerTrade: (code: string, key: string, id: string, ok: boolean) => send<AuctionState>(at(code, `/trades/${id}`), "POST", { key, ok }),
   guess: (code: string, body: { fan: string; name: string; amount: number }) => send<{ guess: number; playing: number }>(at(code, "/guess"), "POST", body),
+  votes: (code: string, fan: string) => send<SquadVotes>(at(code, `/votes?fan=${encodeURIComponent(fan)}`)),
+  vote: (code: string, fan: string, teamId: string) => send<SquadVotes>(at(code, "/vote"), "POST", { fan, teamId }),
   importTournament: (code: string, body: Json) => send<AuctionState & { added: number; addedTeams: number }>(at(code, "/import"), "POST", body),
   makeTournament: (code: string, body: Json) => send<{ tournamentId: string }>(at(code, "/tournament"), "POST", body),
   copy: (code: string, name: string) => send<{ code: string }>(at(code, "/copy"), "POST", { name }),

@@ -73,8 +73,8 @@ export const Stamp: React.FC<{ sold: boolean; size?: string | number }> = ({ sol
 /** Phones: a long word gets smaller letters, so a name doesn't break in the middle. */
 const nameSize = (name: string, room: number, largest: number) => Math.max(15, Math.min(largest, Math.floor(room / (0.64 * Math.max(...name.split(/\s+/).map((w) => w.length), 1)))));
 
-/** The player being sold, with the bid and who has it. Phones and the auctioneer's desk. */
-const Stage: React.FC<{ state: AuctionState; offset: number; children?: React.ReactNode; idle?: React.ReactNode; compact?: boolean }> = ({ state, offset, children, idle, compact }) => {
+/** The player being sold, with the bid and who has it. Phones and the auctioneer's desk. `narrow`: a phone's sizes on every screen. */
+const Stage: React.FC<{ state: AuctionState; offset: number; children?: React.ReactNode; idle?: React.ReactNode; compact?: boolean; narrow?: boolean }> = ({ state, offset, children, idle, compact, narrow }) => {
   const { live, auction } = state;
   const player = playerOnStage(state);
   const career = useCareer(player?.profileId || undefined);
@@ -87,12 +87,12 @@ const Stage: React.FC<{ state: AuctionState; offset: number; children?: React.Re
   return (
     <Box sx={box}>
       <Box sx={{ display: "flex", gap: { xs: 1.5, sm: 2.5 }, alignItems: "stretch" }}>
-        <PlayerPhoto key={player.id} player={player} sx={{ width: { xs: compact ? 76 : 112, sm: 190 }, minHeight: { xs: compact ? 88 : 140, sm: 226 }, borderRadius: "12px" }} />
+        <PlayerPhoto key={player.id} player={player} sx={{ width: { xs: compact ? 76 : 112, sm: narrow ? 76 : 190 }, minHeight: { xs: compact ? 88 : 140, sm: narrow ? 88 : 226 }, borderRadius: "12px" }} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {/* The name goes around the clock and below it. */}
           <Box sx={{ float: "right", ml: 1, mb: 0.5 }}><Clock endsAt={live.endsAt} offset={offset} total={auction.clock || 15} size={54} /></Box>
           <Typography sx={{ fontSize: 14.5, fontWeight: 650, color: "rgba(255,255,255,.82)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}{state.round > 1 ? `, round ${state.round}` : ""}</Typography>
-          <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: nameSize(player.name, compact ? 215 : 180, compact ? 25 : 29), sm: 46 }, overflowWrap: "anywhere" }}>{player.name}</Typography>
+          <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: nameSize(player.name, compact ? 215 : 180, compact ? 25 : 29), sm: narrow ? nameSize(player.name, 215, 25) : 46 }, overflowWrap: "anywhere" }}>{player.name}</Typography>
           <Typography sx={{ mt: 0.75, fontSize: { xs: 14.5, sm: 16.5 }, lineHeight: 1.35, color: "rgba(255,255,255,.88)" }}>{detailsOf(player)}</Typography>
           {player.about && <Typography sx={{ mt: 0.5, fontSize: { xs: 14.5, sm: 16.5 }, lineHeight: 1.35, color: "#f1d68a" }}>{player.about}</Typography>}
           {over && <Box sx={{ mt: 1.5 }}><Stamp key={live.phase} sold={live.phase === "sold"} size={30} /></Box>}
@@ -108,7 +108,7 @@ const Stage: React.FC<{ state: AuctionState; offset: number; children?: React.Re
       <Box aria-live="polite" sx={{ mt: { xs: compact ? 1.25 : 1.75, sm: 2.25 }, p: { xs: compact ? 1.25 : 1.5, sm: 2 }, borderRadius: "12px", color: A.ink, background: live.phase === "sold" ? "#fff" : goldSurface, display: "flex", alignItems: "center", gap: 1.5 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontSize: 14.5, fontWeight: 700, color: A.ink }}>{live.phase === "sold" ? (live.usedRtm ? "Matched for" : "Sold for") : top ? "Highest bid" : "Base price"}</Typography>
-          <Typography key={top?.amount ?? live.base} sx={{ ...poster, ...{ fontVariantNumeric: "tabular-nums" }, color: A.ink, fontSize: { xs: compact ? 32 : 38, sm: 56 }, overflowWrap: "anywhere" }}>{amountText(live.price ?? top?.amount ?? live.base, auction.unit)}</Typography>
+          <Typography key={top?.amount ?? live.base} sx={{ ...poster, ...{ fontVariantNumeric: "tabular-nums" }, color: A.ink, fontSize: { xs: compact ? 32 : 38, sm: narrow ? 34 : 56 }, overflowWrap: "anywhere" }}>{amountText(live.price ?? top?.amount ?? live.base, auction.unit)}</Typography>
           <Typography sx={{ mt: 0.5, fontSize: { xs: 16, sm: 18 }, fontWeight: 750, color: A.ink, overflowWrap: "anywhere" }}>
             {leader ? leader.name : live.phase === "unsold" ? "No team wanted this player" : "Waiting for the first bid"}
             {top?.by === "auto" && !over ? " (automatic bid)" : ""}

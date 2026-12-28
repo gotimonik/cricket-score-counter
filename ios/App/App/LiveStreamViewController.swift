@@ -127,7 +127,8 @@ final class LiveStreamViewController: UIViewController {
         // Tells the page it's drawn on the video of this screen.
         var link = URLComponents(url: overlayURL, resolvingAgainstBaseURL: false)
         // Added to the text as it is: the key must not be encoded again.
-        link?.percentEncodedQuery = [link?.percentEncodedQuery, "camera=1"].compactMap { $0 }.joined(separator: "&")
+        let query = link?.percentEncodedQuery.map { $0 + "&" } ?? ""
+        link?.percentEncodedQuery = query + "camera=1"
         self.overlayURL = link?.url ?? overlayURL
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
@@ -878,7 +879,7 @@ final class LiveStreamViewController: UIViewController {
                 if lost { self.connectionLost(id) }
             }
         }
-        Task {
+        Task { [self] in
             let events = await connection.status
             guard attempt == id else { return }
             statusWatcher = Task { [weak self] in

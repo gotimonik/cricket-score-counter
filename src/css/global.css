@@ -102,6 +102,17 @@ body {
     color-mix(in srgb, var(--app-accent-start, #43cea2) 12%, transparent 88%);
 }
 
+/* Fields: select, copy, cut and paste as everywhere else. Without this the
+ * rule above takes that away, most of all on iPhones. */
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable="true"] * {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 img,
 svg,
 canvas,
@@ -1013,6 +1024,13 @@ ins.adsbygoogle.adsense-fixed-slot {
 
   .app-header:has(.app-header-title .page-title-bar) .app-header-get-app svg {
     font-size: 20px;
+  }
+
+  /* The smallest phones: the title needs that room. */
+  @media (max-width: 345px) {
+    .app-header:has(.app-header-title .page-title-bar) .app-header-get-app {
+      display: none;
+    }
   }
 
   /* The bottom menu has Home. */

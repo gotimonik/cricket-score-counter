@@ -42,6 +42,7 @@ import {
   getStoredAppPreferences,
 } from "./utils/appPreferences";
 import { IS_IOS_APP } from "./utils/platform";
+import { isTextField } from "./utils/textField";
 
 const loadHome = () => import("./components/Home");
 const loadCricketScorer = () => import("./components/CricketScorer");
@@ -136,6 +137,7 @@ const AuctionDeskPage = lazy(() => import("./components/auction/DeskPage"));
 const AuctionTeamPage = lazy(() => import("./components/auction/TeamPage"));
 const AuctionRegisterPage = lazy(() => import("./components/auction/RegisterPage"));
 const AuctionScreenPage = lazy(() => import("./components/auction/ScreenPage"));
+const SearchPage = lazy(() => import("./components/search/SearchPage"));
 const LookingPage = lazy(() => import("./components/looking/LookingPage"));
 const PlayerComparePage = lazy(() => import("./components/PlayerComparePage"));
 const PublicTournamentPage = lazy(loadPublicTournamentPage);
@@ -386,21 +388,14 @@ const App = () => {
     document.head.appendChild(adsenseScript);
   }, [isPrerenderUserAgent, routeContentReady, adsHere]);
   React.useEffect(() => {
-    const preventDefault = (event: Event) => {
-      event.preventDefault();
+    // A double tap must not zoom the page. Fields keep it: there it selects a
+    // word. Copy, cut and selecting are never blocked here: that also broke
+    // them in every field. What can be selected is up to css/global.css.
+    const noZoom = (event: Event) => {
+      if (!isTextField(event.target)) event.preventDefault();
     };
-
-    document.addEventListener("copy", preventDefault);
-    document.addEventListener("cut", preventDefault);
-    document.addEventListener("selectstart", preventDefault);
-    document.addEventListener("dblclick", preventDefault, { passive: false });
-
-    return () => {
-      document.removeEventListener("copy", preventDefault);
-      document.removeEventListener("cut", preventDefault);
-      document.removeEventListener("selectstart", preventDefault);
-      document.removeEventListener("dblclick", preventDefault);
-    };
+    document.addEventListener("dblclick", noZoom, { passive: false });
+    return () => document.removeEventListener("dblclick", noZoom);
   }, []);
   React.useEffect(() => {
     if (isPrerenderUserAgent) {
@@ -665,6 +660,7 @@ const App = () => {
                 <Route path="/explore/tournaments" element={<ExplorePage />} />
                 <Route path="/explore/live" element={<ExplorePage />} />
                 <Route path="/explore/leaderboards" element={<LeaderboardsPage />} />
+                <Route path="/search" element={<SearchPage />} />
                 <Route path="/looking" element={<LookingPage />} />
                 <Route path="/auction" element={<AuctionHome />} />
                 <Route path="/auction/new" element={<NewAuctionPage />} />

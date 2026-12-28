@@ -3,6 +3,7 @@ import {
   CloseRounded,
   CampaignRounded,
   ScienceRounded,
+  SearchRounded,
   // SportsCricket,
   // FiberManualRecord,
   DownloadRounded,
@@ -27,6 +28,7 @@ import {
 import {
   Avatar,
   Button,
+  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -315,6 +317,10 @@ export default function AppBar({
     handleProfileClose();
     go("/my-teams");
   };
+  const handleSearchClick = () => {
+    handleProfileClose();
+    go("/search");
+  };
   const handleJoinGameClick = () => {
     handleProfileClose();
     go("/join-game");
@@ -551,6 +557,28 @@ export default function AppBar({
             </IconButton>
           )}
         </ListSubheader>
+
+        <MenuItem
+          data-ga-click="open_search_from_profile"
+          selected={location.pathname === "/search"}
+          onClick={handleSearchClick}
+          sx={{
+            ...profileRowSx,
+            mx: { xs: 1.5, sm: 1.25 },
+            mt: 0.5,
+            mb: 0.25,
+            px: 1.75,
+            borderRadius: 99,
+            fontWeight: 600,
+            color: "#4b5a54 !important",
+            background: "#fff !important",
+            border: "1.5px solid rgba(15,46,37,0.22)",
+            "&:hover": { borderColor: BOARD.gold },
+          }}
+        >
+          <SearchRounded sx={{ fontSize: 22, color: BOARD.green }} />
+          {t("Search players, tournaments, auctions")}
+        </MenuItem>
 
         {/* Quick actions: the four things people open most, as tiles. */}
         {[
@@ -927,6 +955,38 @@ export default function AppBar({
               flexShrink: 0,
             }}
           >
+            {/* Phones have no room for it next to a match's own buttons. */}
+            {location.pathname !== "/search" && !(phone && (gameId || inMatch)) && (
+              <ButtonBase
+                className="app-header-search"
+                aria-label={t("Search players, tournaments, auctions")}
+                data-ga-click="open_search_from_appbar"
+                onClick={handleSearchClick}
+                sx={{
+                  flexShrink: 0,
+                  width: { xs: 40, md: gameId || inMatch ? 40 : "auto" },
+                  height: 40,
+                  gap: 1,
+                  px: { xs: 0, md: gameId || inMatch ? 0 : 1.75 },
+                  borderRadius: { xs: 2, md: gameId || inMatch ? 2 : 99 },
+                  fontFamily: "inherit",
+                  fontWeight: 600,
+                  fontSize: "calc(14px * var(--app-font-scale, 1))",
+                  color: "var(--app-header-icon-color, #fff)",
+                  background:
+                    "var(--app-header-icon-bg, linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%))",
+                  border: "var(--app-header-icon-border, 1px solid rgba(255,255,255,0.35))",
+                  "&:hover, &.Mui-focusVisible": { boxShadow: "0 0 0 3px rgba(217,180,90,0.35)" },
+                }}
+              >
+                <SearchRounded sx={{ fontSize: 22 }} />
+                {!(gameId || inMatch) && (
+                  <Box component="span" sx={{ display: { xs: "none", md: "inline" }, color: "#fff" }}>
+                    {t("Search players, tournaments, auctions")}
+                  </Box>
+                )}
+              </ButtonBase>
+            )}
             {profileControl}
             {gameId || inMatch ? (
               <>

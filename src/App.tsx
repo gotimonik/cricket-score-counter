@@ -13,6 +13,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import AdBannerController from "./components/AdBannerController";
+import AdFreePageGate from "./components/AdFreePageGate";
 import WebSideRailAds from "./components/WebSideRailAds";
 import { useAdSenseAnchorInset } from "./hooks/useAdSenseAnchorInset";
 import { useAdFreeRouteGuard } from "./hooks/useAdFreeRouteGuard";
@@ -765,7 +766,9 @@ const App = () => {
 
 const AppWithRouter = () => (
   <BrowserRouter>
-    <App />
+    <AdFreePageGate>
+      <App />
+    </AdFreePageGate>
   </BrowserRouter>
 );
 

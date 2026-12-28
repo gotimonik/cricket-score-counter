@@ -90,7 +90,6 @@ import { getStoredAppPreferences } from "../utils/appPreferences";
 import AuthService, { API_ROOT_URL, ApiError } from "../services/AuthService";
 import PlayerMatchService from "../services/PlayerMatchService";
 import LoadingOverlay from "./LoadingOverlay";
-import { useAdMob } from "../hooks/useAdMob";
 import TournamentService from "../services/TournamentService";
 import type {
   TournamentMatchCompletionInput,
@@ -607,7 +606,6 @@ const ModalsSection: React.FC<{
     winningTeam: string,
   ) => void | boolean | Promise<void | boolean>;
 }> = (props) => {
-  const { showInterstitial } = useAdMob();
   return (
     <>
       {/* TargetOverModal removed: overs input is now in TeamNameModal */}
@@ -702,9 +700,6 @@ const ModalsSection: React.FC<{
               props.setTeamNameModalOpen(false);
             }
             props.onCloseMatchWinnerModal();
-            if (!superOverNext) {
-              showInterstitial();
-            }
           }}
         />
       )}

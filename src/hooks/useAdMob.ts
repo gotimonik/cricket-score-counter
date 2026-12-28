@@ -15,7 +15,7 @@ import {
   ADMOB_INTERSTITIAL_AD_ID,
   ADMOB_REWARDED_AD_ID,
 } from "../utils/constant";
-import { adsAllowed } from "../utils/adRules";
+import { hasAds } from "../utils/adRules";
 
 // Play Store's Families ad-format review flagged this app for "ad walls" /
 // interstitials that "interfere with normal app use" -- every one of
@@ -287,7 +287,7 @@ const initializeAds = (): Promise<void> => {
 };
 
 const showInterstitial = async (): Promise<void> => {
-  if (!Capacitor.isNativePlatform() || !adsAllowed()) return;
+  if (!Capacitor.isNativePlatform() || !hasAds(window.location.pathname)) return;
 
   const now = Date.now();
   if (now - lastInterstitialShownAt < MIN_INTERSTITIAL_INTERVAL_MS) {
@@ -312,6 +312,9 @@ const showInterstitial = async (): Promise<void> => {
     void preloadInterstitial();
     return;
   }
+
+  // Moved on to scoring or a live match while waiting above.
+  if (!hasAds(window.location.pathname)) return;
 
   try {
     interstitialState = "loading"; // the Dismissed listener loads the next one

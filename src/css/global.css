@@ -685,6 +685,13 @@ html[data-native-android="true"] {
   }
 }
 
+/* Pages that never have ads (AdFreePageGate, utils/adRules.ts): nothing Google
+ * adds may show there, wherever it puts it. */
+html[data-no-ads] ins.adsbygoogle,
+html[data-no-ads] .google-auto-placed {
+  display: none !important;
+}
+
 /* ---- Web ads: never cover content ------------------------------------ */
 /* Set by useAdSenseAnchorInset when Google injects an anchor ad, so the
  * page reserves room for it instead of hiding content underneath. */

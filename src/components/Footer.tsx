@@ -1,5 +1,9 @@
 import React from "react";
 import { Box, Typography, Link } from "@mui/material";
+import FacebookIcon from "@mui/icons-material/Facebook";
+import InstagramIcon from "@mui/icons-material/Instagram";
+import XIcon from "@mui/icons-material/X";
+import YouTubeIcon from "@mui/icons-material/YouTube";
 import { useTranslation } from "react-i18next";
 import { openAdFreeDialog } from "./AdFreeDialog";
 import {
@@ -116,6 +120,14 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/site-map", label: "Site Map" },
     ],
   },
+];
+
+/** Our own pages elsewhere. */
+const socialLinks = [
+  { href: "https://www.youtube.com/@cricketscorecounter", label: "YouTube", Icon: YouTubeIcon },
+  { href: "https://www.facebook.com/cricketscorecounter", label: "Facebook", Icon: FacebookIcon },
+  { href: "https://www.instagram.com/cricket_score_counter", label: "Instagram", Icon: InstagramIcon },
+  { href: "https://x.com/csc_play", label: "X", Icon: XIcon },
 ];
 
 const Footer: React.FC = () => {
@@ -258,6 +270,22 @@ const Footer: React.FC = () => {
               </Box>
             </Box>
           ))}
+      </Box>
+      <Box component="nav" aria-label={t("Follow us")} sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", columnGap: { xs: 0, sm: 2 }, px: { xs: 0.5, sm: 1 }, mt: { xs: 0, sm: 1.5 } }}>
+        {socialLinks.map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            target="_blank"
+            rel="noopener"
+            underline="hover"
+            data-ga-click={`footer_social_${label.toLowerCase()}`}
+            sx={{ display: "inline-flex", alignItems: "center", gap: { xs: 0.5, sm: 0.75 }, minHeight: 44, px: { xs: 0.5, sm: 1 }, color: "#fff", fontWeight: 600, fontSize: { xs: 13, sm: 14 } }}
+          >
+            <Icon aria-hidden sx={{ fontSize: label === "X" ? 17 : 21 }} />
+            {label}
+          </Link>
+        ))}
       </Box>
       <Typography variant="body2" sx={{ mt: 1.5, fontFamily: 'inherit', color: '#fff', fontWeight: 500 }}>
         © {new Date().getFullYear()} {t("Cricket Score Counter. All rights reserved.")}

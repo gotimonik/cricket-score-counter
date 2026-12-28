@@ -27,6 +27,7 @@ import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
 import { hasAds, isAuctionRoom } from "./utils/adRules";
 import AdFreeDialog from "./components/AdFreeDialog";
+import VideoPassDialog from "./components/VideoPassDialog";
 import PageBottomAd from "./components/PageBottomAd";
 import GetAppRedirect from "./components/GetAppRedirect";
 import ScrollToTop from "./components/ScrollToTop";
@@ -594,6 +595,7 @@ const App = () => {
           <PushHandler />
           <AppUpdatePrompt />
           {Capacitor.isNativePlatform() && <AdFreeDialog />}
+          {Capacitor.isNativePlatform() && <VideoPassDialog />}
           <Box
             component="main"
             sx={{

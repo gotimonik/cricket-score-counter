@@ -61,7 +61,8 @@ import type {
   TournamentSquadMode,
   TournamentStatus,
 } from "../types/tournament";
-import { useAdMob } from "../hooks/useAdMob";
+import { canUnlockWithVideo, useAdMob } from "../hooks/useAdMob";
+import { mayCreate, spendPass } from "../utils/videoPass";
 
 // The phone's own day: toISOString() is still yesterday in the early morning in India.
 const today = new Date().toLocaleDateString("en-CA");
@@ -165,6 +166,8 @@ const TournamentManager: React.FC = () => {
     if (interstitialShown.current) return;
 
     interstitialShown.current = true;
+    // Coming to create one: a video may be asked for next, so not two in a row.
+    if (canUnlockWithVideo() && new URLSearchParams(window.location.search).get("create") === "1") return;
     showInterstitial();
   }, [showInterstitial]);
 
@@ -345,6 +348,11 @@ const TournamentManager: React.FC = () => {
     setShowTournamentForm(true);
   };
 
+  /** In the apps, every tournament after the first one asks for a video. */
+  const startCreating = async () => {
+    if (await mayCreate("tournament")) openCreateForm();
+  };
+
   // Each step starts at its top, not where the last one was left.
   useEffect(() => {
     if (showTournamentForm) window.scrollTo({ top: 0, behavior: "auto" });
@@ -357,7 +365,7 @@ const TournamentManager: React.FC = () => {
     if (!isLoggedIn) return;
     const params = new URLSearchParams(location.search);
     if (params.get("create") !== "1") return;
-    openCreateForm();
+    void startCreating();
     params.delete("create");
     const rest = params.toString();
     navigate({ pathname: location.pathname, search: rest ? `?${rest}` : "" }, { replace: true, state: location.state });
@@ -383,6 +391,7 @@ const TournamentManager: React.FC = () => {
     setSuccess("");
     try {
       const saved = await TournamentService.createTournament(payload);
+      spendPass("tournament");
       setTournamentForm(defaultTournamentForm);
       setShowTournamentForm(false);
       // "New tournament with this team" on My Teams: put the team in straight away.
@@ -465,7 +474,7 @@ const TournamentManager: React.FC = () => {
                   : `${tournamentsTotal} ${tournamentsTotal === 1 ? "tournament" : "tournaments"}`
               }
               action="New tournament"
-              onAction={openCreateForm}
+              onAction={() => void startCreating()}
               gaClick="create_tournament"
             />
           )}

@@ -4,8 +4,11 @@ import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
 import { AddRounded, CloseRounded } from "@mui/icons-material";
 import AuctionService from "../../services/AuctionService";
 import AuthService from "../../services/AuthService";
+import { canUnlockWithVideo } from "../../hooks/useAdMob";
+import { mayCreate, spendPass } from "../../utils/videoPass";
 import { enablePush } from "../../utils/push";
 import { amountText } from "../../utils/auctionMoney";
+import AppSpinner from "../AppSpinner";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField, Choice, Toggle } from "./fields";
 import { softCardSx } from "../tournament/softCard";
@@ -31,8 +34,23 @@ const NewAuctionPage: React.FC = () => {
   const [max, setMax] = React.useState("15");
   const [phoneBids, setPhoneBids] = React.useState(true);
 
+  // In the apps, every auction after the first one asks for a video.
+  const [open, setOpen] = React.useState(() => !canUnlockWithVideo());
+
   React.useEffect(() => {
-    if (!AuthService.isLoggedIn()) navigate("/login", { replace: true, state: { next_redirect: "/auction/new" } });
+    if (!AuthService.isLoggedIn()) {
+      navigate("/login", { replace: true, state: { next_redirect: "/auction/new" } });
+      return undefined;
+    }
+    let here = true;
+    void mayCreate("auction").then((yes) => {
+      if (!here) return;
+      if (yes) setOpen(true);
+      else navigate("/auction", { replace: true });
+    });
+    return () => {
+      here = false;
+    };
   }, [navigate]);
 
   const named = teams.map((t) => t.trim()).filter(Boolean);
@@ -54,6 +72,7 @@ const NewAuctionPage: React.FC = () => {
       }),
     );
     if (made) {
+      spendPass("auction");
       navigate(`/auction/${made.code}/desk`, { replace: true });
       // So a reminder to start or finish it can reach their phone.
       void enablePush();
@@ -65,7 +84,7 @@ const NewAuctionPage: React.FC = () => {
     <>
       <MetaHelmet pageTitle="Create a cricket player auction" canonical="/auction/new" robots="noindex,follow" />
       <AuctionFrame title="New auction">
-        <Box component="form" onSubmit={next} sx={{ ...softCardSx, maxWidth: 560, mx: "auto", p: { xs: 2, sm: 3 } }}>
+        {!open ? <Box sx={{ py: 8, textAlign: "center" }}><AppSpinner /></Box> : <Box component="form" onSubmit={next} sx={{ ...softCardSx, maxWidth: 560, mx: "auto", p: { xs: 2, sm: 3 } }}>
           <Box role="img" aria-label={`Step ${step + 1} of 3: ${STEPS[step]}`} sx={{ display: "flex", gap: 0.75, mb: 2.5 }}>
             {STEPS.map((s, i) => <Box key={s} sx={{ flex: 1, height: 6, borderRadius: 9, minWidth: 0, background: i <= step ? A.board : "#d3dfd9" }} />)}
           </Box>
@@ -112,7 +131,7 @@ const NewAuctionPage: React.FC = () => {
             {step > 0 && <Button variant="outlined" onClick={() => setStep(step - 1)}>Back</Button>}
             <Button type="submit" variant="contained" color="secondary" disabled={busy} sx={{ flex: 1, minHeight: 52, fontSize: 17 }}>{step < 2 ? "Continue" : busy ? "Creating" : "Create the auction"}</Button>
           </Box>
-        </Box>
+        </Box>}
       </AuctionFrame>
       {toast}
     </>

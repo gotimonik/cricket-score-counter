@@ -93,7 +93,7 @@ const tierOutline = (tier: typeof LOWER, from: number, to: number) => {
   return line;
 };
 
-export const buildStadium = (lowPower: boolean): StadiumParts => {
+export const buildStadium = (lowPower: boolean, players = true): StadiumParts => {
   const root = new THREE.Group();
   const roof = new THREE.Group();
   const screens = new THREE.Group();
@@ -649,7 +649,7 @@ export const buildStadium = (lowPower: boolean): StadiumParts => {
     [61, 20, BLUE], [-58, 30, BLUE], [-44, -50, BLUE], [30, -62, BLUE],
     [0.8, 9, "#f2c230"], [-1.6, -9, "#f2c230"], [1.6, -12.5, "#f4f1ea"], [-22, 9.5, "#f4f1ea"],
   ];
-  team.forEach(([x, z, shirt]) => {
+  (players ? team : []).forEach(([x, z, shirt]) => {
     people.push({ x, y: 0, z, turn: Math.atan2(-x, 9 - z), shirt, legs: shirt === "#f4f1ea" ? "#23252b" : shirt, hair: shirt });
     if (shirt !== "#f2c230") return;
     // Batters: pads and a bat.

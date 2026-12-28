@@ -3,7 +3,7 @@ import { Box, ButtonBase, CircularProgress, Stack, Switch, Typography } from "@m
 import { FullscreenExitRounded, FullscreenRounded, LightbulbRounded } from "@mui/icons-material";
 import { BOARD } from "../../utils/brand";
 import type { CricketGround } from "../../content/grounds";
-import type { StadiumParts } from "./stadiumParts";
+import { loadStadium } from "./stadiumLoader";
 import type { StadiumMode, StadiumPart, StadiumScene, StadiumSpot, WalkSpot } from "./StadiumScene";
 
 const MODES: { id: StadiumMode; label: string }[] = [
@@ -18,8 +18,6 @@ const SPOTS: { id: StadiumSpot; label: string }[] = [
   { id: "pavilion", label: "Pavilion" },
   { id: "seat", label: "Top seat" },
 ];
-/** Ahmedabad has a model of its own; the other grounds are built from their details. */
-const OWN_MODEL = "narendra-modi-stadium";
 const PARTS: { id: Exclude<StadiumPart, "lights">; label: string }[] = [
   { id: "roof", label: "Roof" },
   { id: "screens", label: "Screens" },
@@ -180,11 +178,7 @@ const StadiumViewer: React.FC<{ ground: CricketGround }> = ({ ground }) => {
     watcher?.observe(wrap);
     document.addEventListener("visibilitychange", update);
 
-    const own = groundRef.current.slug === OWN_MODEL;
-    const model: Promise<(phone: boolean) => StadiumParts> = own
-      ? import("./stadiumModel").then((m) => m.buildStadium)
-      : import("./groundModel").then((m) => (phone: boolean) => m.buildGround(groundRef.current, phone));
-    Promise.all([import("./StadiumScene"), model])
+    Promise.all([import("./StadiumScene"), loadStadium(groundRef.current)])
       .then(([module, build]) => {
         if (gone || !mountRef.current) return;
         if (!module.hasWebGL()) {

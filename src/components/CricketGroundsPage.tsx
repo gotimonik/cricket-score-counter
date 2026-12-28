@@ -201,6 +201,8 @@ const CricketGroundsPage: React.FC = () => {
             <StadiumViewer key={ground.slug} ground={ground} />
           ) : (
             <Ground3DViewer
+              key={ground.slug}
+              stadium
               ground={ground}
               preset={preset}
               handedness={handedness}

@@ -203,7 +203,7 @@ const viewAngle = (ground: CricketGround, tunnel: number) => {
   return tunnel;
 };
 
-export const buildGround = (ground: CricketGround, lowPower: boolean): StadiumParts => {
+export const buildGround = (ground: CricketGround, lowPower: boolean, players = true): StadiumParts => {
   const root = new THREE.Group();
   const roof = new THREE.Group();
   const screens = new THREE.Group();
@@ -1226,7 +1226,7 @@ export const buildGround = (ground: CricketGround, lowPower: boolean): StadiumPa
     [61 * scale, 20 * scale, field], [-58 * scale, 30 * scale, field], [-44 * scale, -50 * scale, field], [30 * scale, -60 * scale, field],
     [0.8, 9, whites ? "#fffdf6" : look.batters], [-1.6, -9, whites ? "#fffdf6" : look.batters], [1.6, -12.5, "#dfe8ef"], [-22, 9.5, "#dfe8ef"],
   ];
-  team.forEach(([x, z, shirt], i) => {
+  (players ? team : []).forEach(([x, z, shirt], i) => {
     const batter = i === 11 || i === 12;
     const turn = Math.atan2(-x, 9 - z);
     people.push({ x, y: 0, z, turn, shirt, legs: i > 12 ? "#23252b" : shirt, hair: whites && !batter ? "#1f3a2c" : batter ? "#1d2f55" : shirt });

@@ -29,6 +29,10 @@ type Props = {
   onClose: () => void;
   onRotate: () => void;
   onFullscreen: () => void;
+  /** The spoken commentary; missing = this device has no voice. */
+  /** Language of the commentary. */
+  lang?: { hindi: boolean; toggle: () => void };
+  listen?: { on: boolean; toggle: () => void };
   /** A card is on screen: hide the title so it doesn't show around it. */
   quiet?: boolean;
   /** Narrow screen (upright phone): Rotate and Full screen show icons only. */
@@ -56,7 +60,7 @@ const iconButton: React.CSSProperties = {
   flex: "none",
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, quiet, compact, hasVideo }) => (
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, lang, listen, quiet, compact, hasVideo }) => (
   <div
     data-testid="tv-backdrop"
     style={{
@@ -101,7 +105,43 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, 
       <button type="button" aria-label="Back to live score" data-ga-click="tv_view_close" onClick={onClose} style={iconButton}>
         <span aria-hidden style={{ fontSize: 18, lineHeight: 1 }}>‹</span> Live score
       </button>
-      <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ display: "flex", gap: compact ? 6 : 8 }}>
+        {lang && (
+          // Shows the language it switches to.
+          <button
+            type="button"
+            data-ga-click="tv_view_commentary_lang"
+            aria-label={lang.hindi ? "Commentary in English" : "Commentary in Hindi"}
+            onClick={lang.toggle}
+            style={compact ? { ...iconButton, width: 38, padding: 0, justifyContent: "center" } : iconButton}
+          >
+            {lang.hindi ? (compact ? "EN" : "English") : compact ? "हि" : "हिन्दी"}
+          </button>
+        )}
+        {listen && (
+          <button
+            type="button"
+            data-ga-click="tv_view_listen"
+            aria-label={listen.on ? "Stop commentary" : "Listen to commentary"}
+            aria-pressed={listen.on}
+            onClick={listen.toggle}
+            style={{
+              ...iconButton,
+              ...(compact ? { width: 38, padding: 0, justifyContent: "center" } : {}),
+              ...(listen.on ? { background: "#F1D68A", color: "#0F2E25" } : {}),
+            }}
+          >
+            <svg aria-hidden viewBox="0 0 24 24" width={18} height={18} fill="currentColor">
+              <path d="M3 9v6h4l5 5V4L7 9H3z" />
+              {listen.on ? (
+                <path d="M14 7.8v2.1a2.4 2.4 0 0 1 0 4.2v2.1a4.4 4.4 0 0 0 0-8.4zm0-4.3v2.1a6.6 6.6 0 0 1 0 12.8v2.1a8.7 8.7 0 0 0 0-17z" />
+              ) : (
+                <path d="M21 9.4 19.6 8 17 10.6 14.4 8 13 9.4l2.6 2.6L13 14.6l1.4 1.4 2.6-2.6 2.6 2.6 1.4-1.4-2.6-2.6z" />
+              )}
+            </svg>
+            {!compact && (listen.on ? " Commentary on" : " Listen")}
+          </button>
+        )}
         <button
           type="button"
           data-ga-click="tv_view_rotate"

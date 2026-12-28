@@ -3,15 +3,16 @@
 // Pure code, no React.
 
 import {
-  SHOT_ZONE_LABELS,
   batterRunsOf,
   eventTotalRuns,
   isLegalBall,
+  isOffSideZone,
   isValidShot,
   shotZoneOf,
   type OversMap,
   type StatEvent,
 } from "./matchStats";
+import { wordsOf, type Area, type CommentaryLang, type CommentaryWords, type OutFacts } from "./commentaryWords";
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -196,6 +197,8 @@ export const buildWinSeries = (
 
 export type CommentaryTag = "dot" | "run" | "four" | "six" | "wicket" | "extra";
 
+export type NoteKind = "duck" | "fall" | "hatTrick" | "onHatTrick" | "wickets" | "haul" | "pair" | "row" | "dropped" | "milestone" | "stand" | "team" | "target";
+
 export interface CommentaryBall {
   kind: "ball";
   key: string;
@@ -215,8 +218,37 @@ export interface CommentaryBall {
   batterScore?: string;
   /** Milestones and moments: fifties, team 100, hat-tricks, partnerships... */
   notes?: string[];
+  /** What each note is about, in the same order. */
+  noteKinds?: NoteKind[];
   /** Highlights filter: boundaries, wickets and milestones. */
   highlight: boolean;
+  /** With a recorded direction: exactly where it went, and how often it has gone there. */
+  detail?: string;
+  // The facts, for the spoken commentary (utils/liveCommentary.ts).
+  striker: string;
+  bowler: string;
+  /** Off the bat. */
+  runs: number;
+  /** Team score after the ball: "56/2". */
+  total: string;
+  freeHit?: boolean;
+  noBall?: boolean;
+  /** The striker's score after the ball. */
+  batterRuns?: number;
+  batterBalls?: number;
+  out?: string;
+  /** "caught by Jay" */
+  how?: string;
+  outFacts?: OutFacts;
+  /** The bowler, when the wicket is theirs and `how` doesn't say so. */
+  bowledBy?: string;
+  outRuns?: number;
+  outBalls?: number;
+  /** The stumps were hit. */
+  stumps?: boolean;
+  /** Chase only: runs and balls left. */
+  need?: number;
+  left?: number;
 }
 
 export interface CommentaryOverEnd {
@@ -234,6 +266,9 @@ export interface CommentaryOverEnd {
   balls: string[];
   /** Chase only: "Need 62 from 30 balls · RRR 12.40". */
   chase?: string;
+  need?: number;
+  left?: number;
+  rate?: string;
 }
 
 /** A line between balls: a new batter, a bowler into the attack. */
@@ -246,60 +281,30 @@ export interface CommentaryEvent {
 
 export type CommentaryItem = CommentaryBall | CommentaryOverEnd | CommentaryEvent;
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Where the ball went, as a phrase for the runs scored (needs a recorded shot). */
-const shotPhrase = (e: StatEvent, runs: number): string => {
-  if (!isValidShot(e.shot)) return "";
-  const zone = SHOT_ZONE_LABELS[shotZoneOf(e.shot)].toLowerCase();
-  if (runs >= 6) return ` over ${zone}`;
-  if (runs === 4) {
-    switch (shotZoneOf(e.shot)) {
-      case "cover":
-        return " through the covers";
-      case "point":
-      case "squareLeg":
-        return ` past ${zone}`;
-      case "midWicket":
-        return " through mid-wicket";
-      case "thirdMan":
-      case "fineLeg":
-        return ` down to ${zone}`;
-      default:
-        return ` past ${zone}`;
-    }
-  }
-  return ` to ${zone}`;
+/** The part of the ground, finer than the eight zones. "" = straight back past the bowler. */
+const areaOf = (shot: { x: number; y: number; lh?: boolean }): Area => {
+  let deg = (Math.atan2(shot.lh ? -shot.x : shot.x, shot.y) * 180) / Math.PI;
+  if (deg < 0) deg += 360;
+  const areas: Array<[number, Area]> = [
+    [8, ""], [45, "long off"], [67, "extra cover"], [82, "cover"], [103, "point"], [135, "backward point"], [168, "third man"],
+    [192, "long stop"], [225, "fine leg"], [252, "backward square leg"], [270, "square leg"], [292, "mid-wicket"], [315, "cow corner"], [352, "long on"], [361, ""],
+  ];
+  return areas.find(([to]) => deg < to)![1];
 };
 
-const dismissalText = (e: StatEvent, bowler: string) => {
-  const fielder = str(e.dismissalBy);
-  switch (e.wicketType) {
-    case "caught":
-      return fielder && fielder !== bowler ? `caught by ${fielder}` : "caught and bowled";
-    case "lbw":
-      return "LBW";
-    case "run-out":
-      return fielder ? `run out (${fielder})` : "run out";
-    case "stumped":
-      return fielder ? `stumped by ${fielder}` : "stumped";
-    case "hit-wicket":
-      return "hit wicket";
-    case "bowled":
-      return "bowled";
-    default:
-      return "out";
-  }
-};
+/** Exactly where a ball with a recorded direction went. */
+const shotDetail = (e: StatEvent, runs: number, say: CommentaryWords): string =>
+  isValidShot(e.shot) && runs > 0 ? say.shotDetail(areaOf(e.shot), runs, Math.hypot(e.shot.x, e.shot.y)) : "";
 
 const oversText = (balls: number, bpo: number) => `${Math.floor(balls / bpo)}.${balls % bpo}`;
-const ordinal = (n: number) => (n === 1 ? "First" : n === 2 ? "Second" : n === 3 ? "Third" : n === 4 ? "Fourth" : `${n}th`);
 
 export interface CommentaryOptions {
   /** Legal balls in the innings (0 when not fixed). */
   inningsBalls?: number;
   /** Chase only: runs to win. */
   target?: number;
+  lang?: CommentaryLang;
 }
 
 /**
@@ -317,6 +322,7 @@ export const buildCommentary = (
   const opts: CommentaryOptions = typeof options === "number" ? { inningsBalls: options } : options;
   const inningsBalls = opts.inningsBalls ?? 0;
   const target = opts.target ?? 0;
+  const say = wordsOf(opts.lang ?? "en");
 
   const items: CommentaryItem[] = [];
   const bat = new Map<string, { runs: number; balls: number; fours: number; sixes: number }>();
@@ -325,6 +331,8 @@ export const buildCommentary = (
   const seenBatters = new Set<string>();
   const seenBowlers = new Set<string>();
   const boundaryRun = new Map<string, number>();
+  // Recorded directions per batter: boundaries by area, and runs on each side.
+  const wheel = new Map<string, { boundaries: Map<string, number>; shots: number; off: number; leg: number }>();
   // Consecutive bowler wickets per bowler (hat-tricks): reset by any other legal ball they bowl.
   const wicketStreak = new Map<string, number>();
   let total = 0;
@@ -359,7 +367,7 @@ export const buildCommentary = (
             kind: "event",
             key: `${key}-open`,
             overIndex: over,
-            text: `${arrivals.join(" and ")} ${arrivals.length > 1 ? "open" : "opens"} the batting${bowler ? `. ${bowler} to bowl.` : "."}`,
+            text: say.openers(arrivals, bowler),
           });
         }
         arrivals.forEach((n) => seenBatters.add(n));
@@ -367,11 +375,11 @@ export const buildCommentary = (
       } else {
         arrivals.forEach((n) => {
           seenBatters.add(n);
-          items.push({ kind: "event", key: `${key}-in-${n}`, overIndex: over, text: `${n} comes to the crease.` });
+          items.push({ kind: "event", key: `${key}-in-${n}`, overIndex: over, text: say.newBatter(n) });
         });
         if (bowler && !seenBowlers.has(bowler)) {
           seenBowlers.add(bowler);
-          items.push({ kind: "event", key: `${key}-bowl`, overIndex: over, text: `${bowler} comes into the attack.` });
+          items.push({ kind: "event", key: `${key}-bowl`, overIndex: over, text: say.newBowler(bowler) });
         }
       }
       if (bowler) overBowler = bowler;
@@ -431,7 +439,14 @@ export const buildCommentary = (
       let badge = String(totalRuns);
       let text = "";
       let extra: string | undefined;
+      let facts: Partial<CommentaryBall> = {};
       const notes: string[] = [];
+      const noteKinds: NoteKind[] = [];
+      const note = (kind: NoteKind, words: string) => {
+        notes.push(words);
+        noteKinds.push(kind);
+      };
+      const zone = isValidShot(e.shot) ? shotZoneOf(e.shot) : undefined;
 
       if (e.type === "wicket") {
         tag = "wicket";
@@ -440,10 +455,17 @@ export const buildCommentary = (
         overWickets += 1;
         const out = str(e.outBatsman) || striker;
         if (out) outBatters.add(out);
-        const how = dismissalText(e, bowler);
         const offWide = e.extra_type === "wide";
-        const completed = offWide ? value - 1 : value;
-        text = `OUT! ${how[0].toUpperCase()}${how.slice(1)}${completed > 0 ? `, ${plural(completed, "run", "runs")} completed` : ""}${isNoBall ? " off a no ball" : offWide ? " off a wide" : ""}.`;
+        const fielder = str(e.dismissalBy);
+        const outFacts: OutFacts = {
+          type: e.wicketType,
+          fielder: fielder !== bowler || e.wicketType !== "caught" ? fielder : "",
+          bowler,
+          completed: offWide ? value - 1 : value,
+          off: isNoBall ? "no ball" : offWide ? "wide" : "",
+        };
+        const how = say.how(outFacts);
+        text = say.out(outFacts);
         const o = out ? bat.get(out) : undefined;
         if (out) {
           const caughtBy = e.wicketType === "caught" && str(e.dismissalBy) && str(e.dismissalBy) !== bowler ? ` c ${str(e.dismissalBy)}` : "";
@@ -451,85 +473,101 @@ export const buildCommentary = (
           const bowledPart = e.wicketType === "run-out" ? "" : bowler ? ` b ${bowler}` : "";
           const boundaries = o && (o.fours || o.sixes) ? ` · 4s ${o.fours} · 6s ${o.sixes}` : "";
           extra = `${out}${caughtBy}${stumpedBy}${bowledPart} ${o ? `${o.runs} (${o.balls})` : ""}${boundaries}`.replace(/\s+/g, " ").trim();
-          if (o && o.runs === 0) notes.push(o.balls <= 1 ? "Golden duck." : "Out for a duck.");
+          if (o && o.runs === 0) note("duck", o.balls <= 1 ? say.goldenDuck : say.duck);
         }
-        notes.push(`Fall of wicket: ${total}/${wicketsDown} (${oversText(legalTotal, ballsPerOver)} ov).`);
+        facts = {
+          outFacts,
+          ...(out ? { out, how, ...(o ? { outRuns: o.runs, outBalls: o.balls } : {}) } : {}),
+          ...(isBowlerWicket && bowler && (e.wicketType !== "caught" || outFacts.fielder) ? { bowledBy: bowler } : {}),
+          stumps: e.wicketType === "bowled" || e.wicketType === "stumped" || e.wicketType === "run-out" || e.wicketType === "hit-wicket",
+        };
+        note("fall", say.fallOfWicket(total, wicketsDown, oversText(legalTotal, ballsPerOver)));
         if (isBowlerWicket && bowler) {
           const streak = wicketStreak.get(bowler) ?? 0;
-          if (streak === 3) notes.push(`HAT-TRICK for ${bowler}!`);
-          else if (streak === 2) notes.push(`${bowler} is on a hat-trick.`);
-          if (bowlerWicketsNow === 3 || bowlerWicketsNow === 5) notes.push(`${ordinal(bowlerWicketsNow)} wicket for ${bowler}${bowlerWicketsNow === 5 ? ": a five-wicket haul!" : "."}`);
+          if (streak === 3) note("hatTrick", say.hatTrick(bowler));
+          else if (streak === 2) note("onHatTrick", say.onHatTrick(bowler));
+          if (bowlerWicketsNow === 3 || bowlerWicketsNow === 5) note(bowlerWicketsNow === 5 ? "haul" : "wickets", say.nthWicket(bowlerWicketsNow, bowler));
         }
       } else if (e.type === "wide") {
         tag = "extra";
         badge = `${totalRuns}wd`;
-        text = totalRuns > 1 ? `Wide, ${plural(totalRuns - 1, "extra run", "extra runs")} as well.` : "Wide.";
+        text = say.wide(totalRuns - 1);
       } else if (isNoBall) {
         tag = batRuns >= 6 ? "six" : batRuns >= 4 ? "four" : "extra";
         badge = batRuns > 0 ? `${batRuns}nb` : "nb";
-        text =
-          batRuns >= 6
-            ? `No ball, and SIX${shotPhrase(e, 6)}!`
-            : batRuns >= 4
-              ? `No ball, and FOUR${shotPhrase(e, 4)}!`
-              : batRuns > 0
-                ? `No ball, ${plural(batRuns, "run", "runs")} off the bat${shotPhrase(e, batRuns)}.`
-                : "No ball.";
-        text += " Free hit to come.";
+        text = say.noBall(batRuns, zone);
       } else if (e.type === "bye" || e.type === "leg-bye") {
         tag = "extra";
-        const name = e.type === "bye" ? "bye" : "leg bye";
         badge = `${value}${e.type === "bye" ? "b" : "lb"}`;
-        text = value >= 4 ? `${value} ${name}s to the boundary.` : `${plural(value, name, `${name}s`)}.`;
+        text = say.byes(value, e.type === "leg-bye");
       } else if (e.type === "penalty") {
         tag = "extra";
         badge = `${value}p`;
-        text = `${plural(value, "penalty run", "penalty runs")}.`;
+        text = say.penalty(value);
       } else if (value === 0) {
         tag = "dot";
         badge = "•";
-        text = "No run.";
+        text = say.noRun;
       } else if (value === 6) {
         tag = "six";
-        text = `SIX${shotPhrase(e, 6)}!`;
+        text = say.six(zone);
       } else if (value === 4) {
         tag = "four";
-        text = `FOUR${shotPhrase(e, 4)}!`;
+        text = say.four(zone);
       } else {
-        text = `${plural(value, "run", "runs")}${shotPhrase(e, value)}.`;
+        text = say.runs(value, zone);
       }
-      // "Free hit: no run." but keep shouted words: "Free hit: FOUR!".
-      if (freeHit) text = `Free hit: ${/^[A-Z]{2,}/.test(text) ? text : `${text[0].toLowerCase()}${text.slice(1)}`}`;
+      if (freeHit) text = say.freeHit(text);
+
+      let detail = e.type === "wicket" ? "" : shotDetail(e, batRuns, say);
+      if (detail && striker && isValidShot(e.shot)) {
+        const w = wheel.get(striker) ?? { boundaries: new Map<string, number>(), shots: 0, off: 0, leg: 0 };
+        wheel.set(striker, w);
+        w.shots += 1;
+        if (isOffSideZone(shotZoneOf(e.shot))) w.off += batRuns;
+        else w.leg += batRuns;
+        if (batRuns >= 4) {
+          const place = shotZoneOf(e.shot);
+          const there = (w.boundaries.get(place) ?? 0) + 1;
+          w.boundaries.set(place, there);
+          if (there >= 2) detail += ` ${say.boundaryThere(there, striker)}`;
+        }
+        // Now and then: where the runs come from, when one side stands out.
+        const side = w.off >= w.leg ? "off" : "leg";
+        const there = w[side];
+        const all = w.off + w.leg;
+        if (w.shots % 8 === 0 && there / all >= 0.7) detail += ` ${say.side(side, there, all, striker)}`;
+      }
 
       // Boundaries in a row by the same batter.
       if (striker && (tag === "four" || tag === "six")) {
         const run = (boundaryRun.get(striker) ?? 0) + 1;
         boundaryRun.set(striker, run);
-        if (run === 2) notes.push("Back-to-back boundaries.");
-        else if (run >= 3) notes.push(`${run} boundaries in a row for ${striker}!`);
+        if (run === 2) note("pair", say.backToBack);
+        else if (run >= 3) note("row", say.inARow(run, striker));
       } else if (striker && legal) {
         boundaryRun.set(striker, 0);
       }
 
-      if (str(e.dropped)) notes.push(`Dropped! ${str(e.dropped)} puts down a catch${striker ? ` off ${striker}` : ""}.`);
+      if (str(e.dropped)) note("dropped", say.dropped(str(e.dropped), striker));
 
       // Batting milestones.
       if (striker && e.type !== "wicket") {
         const now = bat.get(striker)!;
         [50, 100].forEach((m) => {
-          if (before < m && now.runs >= m) notes.push(`${m === 50 ? "FIFTY" : "HUNDRED"} for ${striker}: ${now.runs} off ${now.balls} balls.`);
+          if (before < m && now.runs >= m) note("milestone", say.milestone(m, striker, now.runs, now.balls));
         });
       }
       // Partnership and team milestones.
       [50, 100, 150].forEach((m) => {
         if (pairBefore < m && pair.runs >= m && pair.names.length === 2 && e.type !== "wicket") {
-          notes.push(`${m}-run partnership between ${pair.names[0]} and ${pair.names[1]} (${pair.balls} balls).`);
+          note("stand", say.stand(m, pair.names[0], pair.names[1], pair.balls));
         }
       });
       teamMilestones.forEach((m) => {
-        if (totalBefore < m && total >= m) notes.push(`${team} reach ${m} in ${oversText(legalTotal, ballsPerOver)} overs.`);
+        if (totalBefore < m && total >= m) note("team", say.teamReach(team, m, oversText(legalTotal, ballsPerOver)));
       });
-      if (target > 0 && totalBefore < target && total >= target) notes.push(`${team} reach the target of ${target}!`);
+      if (target > 0 && totalBefore < target && total >= target) note("target", say.targetReached(team, target));
 
       const sb = striker && e.type !== "wicket" ? bat.get(striker) : undefined;
       overBalls.push(badge);
@@ -540,11 +578,21 @@ export const buildCommentary = (
         overBall: `${over}.${ballNo}`,
         tag,
         badge,
-        who: bowler && striker ? `${bowler} to ${striker}` : striker || bowler,
+        who: bowler && striker ? say.who(bowler, striker) : striker || bowler,
         text,
         ...(extra ? { extra } : {}),
         ...(sb ? { batterScore: `${striker} ${sb.runs} (${sb.balls})` } : {}),
-        ...(notes.length ? { notes } : {}),
+        ...(notes.length ? { notes, noteKinds } : {}),
+        ...(detail ? { detail } : {}),
+        striker,
+        bowler,
+        runs: batRuns,
+        total: `${total}/${wicketsDown}`,
+        ...(freeHit ? { freeHit } : {}),
+        ...(isNoBall ? { noBall: true } : {}),
+        ...(sb ? { batterRuns: sb.runs, batterBalls: sb.balls } : {}),
+        ...facts,
+        ...(target > 0 && inningsBalls > 0 ? { need: Math.max(target - total, 0), left: Math.max(inningsBalls - legalTotal, 0) } : {}),
         highlight: tag === "four" || tag === "six" || tag === "wicket" || notes.length > 0,
       });
     });
@@ -560,11 +608,14 @@ export const buildCommentary = (
       const atCrease = lastStriker
         ? [str(lastStriker.striker), str(lastStriker.nonStriker)].filter((n) => n && !outBatters.has(n))
         : [];
-      let chase: string | undefined;
+      let chase: { chase: string; need: number; left: number; rate: string } | undefined;
       if (target > 0 && inningsBalls > 0 && total < target) {
         const need = target - total;
         const left = inningsBalls - legalTotal;
-        if (left > 0) chase = `Need ${plural(need, "run", "runs")} from ${plural(left, "ball", "balls")} · RRR ${((need * ballsPerOver) / left).toFixed(2)}`;
+        if (left > 0) {
+          const rate = ((need * ballsPerOver) / left).toFixed(2);
+          chase = { chase: say.chase(need, left, rate), need, left, rate };
+        }
       }
       items.push({
         kind: "overEnd",
@@ -587,7 +638,7 @@ export const buildCommentary = (
           })
           .filter(Boolean),
         balls: overBalls,
-        ...(chase ? { chase } : {}),
+        ...(chase ?? {}),
       });
     }
   });

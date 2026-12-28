@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { StadiumParts } from "./stadiumParts";
+import { DAY, makeSky, placeSun } from "./stadiumSky";
 
 export type StadiumMode = "model" | "walk" | "plan";
 export type StadiumSpot = "overview" | "entrance" | "pitch" | "pavilion" | "seat";
@@ -41,8 +42,8 @@ export class StadiumScene {
   private parts: StadiumParts;
   private planLabels: CSS2DObject[] = [];
   private sky: THREE.ShaderMaterial;
-  private sun = new THREE.DirectionalLight("#fff0d6", 2.5);
-  private air = new THREE.HemisphereLight("#eef3fb", "#cdbfa8", 1.7);
+  private sun = new THREE.DirectionalLight(DAY.sun, DAY.sunStrength);
+  private air = new THREE.HemisphereLight(DAY.air, DAY.ground, DAY.airStrength);
   private beams: THREE.SpotLight[] = [];
   private mode: StadiumMode = "model";
   private spot: StadiumSpot = "overview";
@@ -84,21 +85,9 @@ export class StadiumScene {
     Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none", overflow: "hidden" });
     container.appendChild(this.labels.domElement);
 
-    this.sky = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: { night: { value: 0 } },
-      vertexShader: "varying vec3 way; void main(){ way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: `
-        varying vec3 way; uniform float night;
-        void main(){
-          float h = clamp(normalize(way).y, 0.0, 1.0);
-          vec3 day = mix(vec3(0.925, 0.890, 0.835), vec3(0.58, 0.745, 0.88), smoothstep(0.02, 0.6, h));
-          vec3 dark = mix(vec3(0.105, 0.135, 0.205), vec3(0.018, 0.03, 0.075), smoothstep(0.0, 0.5, h));
-          gl_FragColor = vec4(mix(day, dark, night), 1.0);
-        }`,
-    });
-    this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 24), this.sky));
+    const { dome, material } = makeSky();
+    this.sky = material;
+    this.scene.add(dome);
     // The table the model stands on: only its shadow is seen.
     const table = new THREE.Mesh(
       new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2),
@@ -110,14 +99,7 @@ export class StadiumScene {
 
     this.parts = options.build(phone);
     const { sun, reach, beamAt } = this.parts;
-    const spread = Math.max(330, reach.x * 1.35);
-    this.sun.position.set(Math.sin(sun) * spread * 0.95, spread, -Math.cos(sun) * spread * 0.95);
-    this.sun.castShadow = true;
-    const map = phone ? 2048 : 4096;
-    this.sun.shadow.mapSize.set(map, map);
-    Object.assign(this.sun.shadow.camera, { left: -spread, right: spread, top: spread, bottom: -spread, near: 60, far: spread * 2.8 });
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.5;
+    placeSun(this.sun, sun, reach.x, phone ? 2048 : 4096);
     this.scene.add(this.sun, this.air);
 
     // The roof lamps, as a few wide beams.
@@ -373,11 +355,11 @@ export class StadiumScene {
     const n = this.night;
     const dusk = smooth(n / 0.55);
     this.sky.uniforms.night.value = dusk;
-    this.sun.color.set("#fff0d6").lerp(new THREE.Color("#7f9bd8"), dusk);
-    this.sun.intensity = THREE.MathUtils.lerp(2.5, 0.5, dusk);
-    this.air.color.set("#eef3fb").lerp(new THREE.Color("#6f86bd"), dusk);
-    this.air.groundColor.set("#cdbfa8").lerp(new THREE.Color("#6a5a48"), dusk);
-    this.air.intensity = THREE.MathUtils.lerp(1.75, 1.35, dusk);
+    this.sun.color.set(DAY.sun).lerp(new THREE.Color("#7f9bd8"), dusk);
+    this.sun.intensity = THREE.MathUtils.lerp(DAY.sunStrength, 0.5, dusk);
+    this.air.color.set(DAY.air).lerp(new THREE.Color("#6f86bd"), dusk);
+    this.air.groundColor.set(DAY.ground).lerp(new THREE.Color("#6a5a48"), dusk);
+    this.air.intensity = THREE.MathUtils.lerp(DAY.airStrength, 1.35, dusk);
 
     const { lamps, glow, nightGlow, root } = this.parts;
     const lit = Math.max(0, (n - 0.4) / 0.6);

@@ -1,4 +1,7 @@
 import { DEFAULT_ALL_OUT } from "../../utils/teamSize";
+import CommentaryLangToggle from "./CommentaryLangToggle";
+import useCommentaryLang from "../../hooks/useCommentaryLang";
+import { wordsOf, type CommentaryLang } from "../../utils/commentaryWords";
 import React from "react";
 import { Box, Button, Chip, Tab, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -429,7 +432,7 @@ const MiniBall: React.FC<{ badge: string }> = ({ badge }) => {
   );
 };
 
-const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
+export const CommentaryRow: React.FC<{ item: CommentaryItem; lang?: CommentaryLang }> = ({ item, lang = "en" }) => {
   if (item.kind === "event") {
     return (
       <Typography
@@ -469,9 +472,7 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
           }}
         >
           <Typography sx={{ fontWeight: 900, fontSize: 13.5, color: "#fff" }}>
-            End of over {item.over} · {item.runs} run
-            {item.runs === 1 ? "" : "s"}
-            {item.wickets ? ` · ${item.wickets} wkt` : ""} ·{" "}
+            {wordsOf(lang).overEnd(item.over, item.runs, item.wickets)} ·{" "}
             <Box component="span" sx={{ color: LIVE_BOARD.goldLight }}>
               {item.total}
             </Box>
@@ -565,6 +566,11 @@ const CommentaryRow: React.FC<{ item: CommentaryItem }> = ({ item }) => {
             {item.text}
           </Box>
         </Typography>
+        {item.detail && (
+          <Typography sx={{ mt: 0.2, fontSize: 14, color: "#40505e", lineHeight: 1.35 }}>
+            {item.detail}
+          </Typography>
+        )}
         {item.extra && (
           <Typography
             sx={{ mt: 0.3, fontSize: 13, fontWeight: 800, color: WICKET_COLOR }}
@@ -779,6 +785,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
   const selectedInnings =
     inningsList.find((i) => i.key === inningsPick) ??
     inningsList[inningsList.length - 1];
+  const [lang] = useCommentaryLang();
   const commentary = React.useMemo(
     () =>
       selectedInnings
@@ -789,10 +796,11 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
             {
               inningsBalls: selectedInnings.inningsBalls,
               target: selectedInnings.target,
+              lang,
             },
           ).reverse()
         : [],
-    [selectedInnings],
+    [selectedInnings, lang],
   );
   const [highlightsOnly, setHighlightsOnly] = React.useState(false);
   // Newest first; by default only the latest overs (Highlights shows all).
@@ -1090,6 +1098,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
                 />
               );
             })}
+            <Box sx={{ ml: "auto" }}><CommentaryLangToggle /></Box>
             <Chip
               size="small"
               label={t("Highlights")}
@@ -1102,7 +1111,6 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
               }
               variant={highlightsOnly ? "filled" : "outlined"}
               sx={{
-                ml: "auto",
                 fontWeight: 800,
                 ...(highlightsOnly
                   ? {
@@ -1125,7 +1133,7 @@ const MatchCentre: React.FC<MatchCentreProps> = ({
           ) : (
             <>
               {commentaryShown.map((item) => (
-                <CommentaryRow key={item.key} item={item} />
+                <CommentaryRow key={item.key} item={item} lang={lang} />
               ))}
               {olderOver > 0 && (
                 <Box sx={{ textAlign: "center", mt: 1 }}>

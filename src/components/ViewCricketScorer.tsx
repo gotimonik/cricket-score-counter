@@ -4,6 +4,7 @@ import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Snackbar, Tab, Typography , useMediaQuery } from "@mui/material";
 import {
+  CampaignRounded,
   EmojiEventsRounded,
   HomeRounded,
   LiveTvRounded,
@@ -46,8 +47,15 @@ import MetaHelmet from "./MetaHelmet";
 import PlayerScorecardModal from "../modals/PlayerScorecardModal";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
 import { hasShotData } from "../utils/matchCentre";
+import ListenBar from "./live/ListenBar";
+import CommentaryLangToggle from "./live/CommentaryLangToggle";
+import useCommentaryLang from "../hooks/useCommentaryLang";
+import useCommentator from "../hooks/useCommentator";
+import { liveItems } from "../utils/liveCommentary";
+import PreMatchView from "./live/PreMatchView";
+import { tossText } from "../utils/preMatch";
 import InningsSnapshot from "./live/InningsSnapshot";
-import MatchCentre from "./live/MatchCentre";
+import MatchCentre, { CommentaryRow } from "./live/MatchCentre";
 import NewPlayerPreview from "./preview/NewPlayerPreview";
 import PlayerSheet, { type PlayerSheetTarget } from "./preview/PlayerSheet";
 import { useSquadPreviews } from "../hooks/useSquadPreviews";
@@ -267,6 +275,7 @@ const ViewCricketScorer: React.FC = () => {
     return () => phoneLandscape.removeEventListener?.("change", onChange);
   }, [gameId]);
   const lastStateRef = useRef<ScoreState | null>(null);
+  const listeningRef = useRef(false);
   useEffect(() => {
     setLiveStatus(null);
     setLiveStatusReason("");
@@ -329,6 +338,8 @@ const ViewCricketScorer: React.FC = () => {
       if (document.visibilityState === "hidden") {
         window.clearTimeout(hiddenTimer);
         hiddenTimer = window.setTimeout(() => {
+          // Listening while another window is in front.
+          if (listeningRef.current) return;
           paused = true;
           webSocketService.close();
         }, HIDDEN_DISCONNECT_MS);
@@ -440,7 +451,8 @@ const ViewCricketScorer: React.FC = () => {
         setScoreState(nextState);
         setHasScoreData(true);
         setWaitingTooLong(false);
-        if (cacheKey) {
+        // Before the match there is no score to keep.
+        if (cacheKey && !nextState.preMatch) {
           try {
             localStorage.setItem(cacheKey, JSON.stringify(nextState));
           } catch {
@@ -631,6 +643,8 @@ const ViewCricketScorer: React.FC = () => {
   // ball as live. Tournament codes fall back to the saved score instead.
   const casualNotLive =
     !isTournamentCode && (liveStatus === "ended" || liveStatus === "not_found");
+  // The link was shared before the match: teams and toss instead of a score.
+  const beforeMatch = Boolean(rawScoreState.preMatch);
   const statusCard = (() => {
     if (!gameId) return null;
     const offline = liveStatus === "scorer_offline";
@@ -641,12 +655,18 @@ const ViewCricketScorer: React.FC = () => {
       ? t("Scorer is offline")
       : finished
         ? t("This match has finished")
+        : beforeMatch
+          ? t("The match hasn't started yet")
         : liveStatus === "ended"
           ? t("This match has ended")
           : seenScore
             ? t("This match isn't live anymore")
             : t("No live match with code {{id}}", { id: gameId });
-    const body = offline
+    const body = beforeMatch
+      ? offline
+        ? t("The scorer's connection dropped. This page updates by itself as soon as they're back.")
+        : t("The scorer closed the match for now. This page updates by itself when they open it again.")
+      : offline
       ? t("The scorer's connection dropped. The score updates again as soon as they're back.")
       : finished
         ? t("Final score below. Thanks for watching!")
@@ -734,6 +754,12 @@ const ViewCricketScorer: React.FC = () => {
     if (!winningTeam) return "";
     return getWinningSummaryFromSnapshot(mergedMatch(phaseView), winningTeam).resultText;
   }, [phaseView, winningTeam]);
+
+  // Somebody listens: the voice, and the last lines on the Live tab.
+  const [commentaryLang] = useCommentaryLang();
+  const commentator = useCommentator(hasScoreData ? scoreState : null, winningResultText, commentaryLang);
+  listeningRef.current = commentator.on;
+  const latestLines = useMemo(() => liveItems(scoreState, commentaryLang).slice(-3).reverse(), [scoreState, commentaryLang]);
 
   // Show the result once per finished match. Once the viewer closes it, it
   // stays closed (it used to reopen immediately, leaving them stuck on it).
@@ -1047,9 +1073,9 @@ const ViewCricketScorer: React.FC = () => {
             justifyContent: "center",
             alignItems: "center",
             // Stays on screen only while it is just the score: with the players it would cover half a phone.
-            position: { xs: scoreOnly || !currentStrikerStats ? "sticky" : "relative", sm: "relative" },
+            position: { xs: (scoreOnly || !currentStrikerStats) && !beforeMatch ? "sticky" : "relative", sm: "relative" },
             // Under the top bar, which stays as well.
-            top: { xs: scoreOnly || !currentStrikerStats ? "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px))" : "auto", sm: "unset" },
+            top: { xs: (scoreOnly || !currentStrikerStats) && !beforeMatch ? "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px))" : "auto", sm: "unset" },
             zIndex: 9,
             boxSizing: "border-box",
             // Same side margin as the back button and status card above.
@@ -1062,7 +1088,7 @@ const ViewCricketScorer: React.FC = () => {
             },
           }}
         >
-          <ScoreDisplay
+          {beforeMatch ? <PreMatchView state={rawScoreState} /> : <ScoreDisplay
             score={score}
             wickets={wickets}
             overs={Number(`${currentOver}.${currentBallOfOver}`)}
@@ -1079,7 +1105,7 @@ const ViewCricketScorer: React.FC = () => {
             currentBowler={scoreOnly ? undefined : currentBowlerStats}
             partnership={scoreOnly ? undefined : currentPartnership}
             onPlayerClick={(name, role) => setSheetTarget({ name, team: role === "batter" ? battingTeam : bowlingTeam })}
-          />
+          />}
         </Box>
         {/* Main content scrollable on mobile */}
         <Box
@@ -1118,6 +1144,27 @@ const ViewCricketScorer: React.FC = () => {
               >
                 {t("Watch in TV view")}
               </Button>
+              {commentator.available && !commentator.on && !winningResultText && !casualNotLive && (
+                <Button
+                  data-ga-click="commentary_listen"
+                  onClick={commentator.start}
+                  startIcon={<CampaignRounded />}
+                  sx={{
+                    borderRadius: 99,
+                    px: 2,
+                    py: 0.75,
+                    textTransform: "none",
+                    fontWeight: 900,
+                    fontSize: "calc(14px * var(--app-font-scale, 1))",
+                    color: `${LIVE_BOARD.onGold} !important`,
+                    background: `linear-gradient(180deg, ${LIVE_BOARD.goldLight} 0%, ${LIVE_BOARD.gold} 100%)`,
+                    "&:hover": { background: LIVE_BOARD.gold },
+                  }}
+                >
+                  {t("Listen to commentary")}
+                </Button>
+              )}
+              {commentator.on && <ListenBar onStop={commentator.stop} />}
               {!winningResultText && (
                 <FollowButton
                   kind="match"
@@ -1126,6 +1173,14 @@ const ViewCricketScorer: React.FC = () => {
                 />
               )}
             </Box>
+          )}
+          {rawScoreState.toss && !beforeMatch && (
+            <Typography
+              data-testid="toss-result"
+              sx={{ width: "100%", maxWidth: 620, mb: sectionGap, px: 2, py: 1, boxSizing: "border-box", borderRadius: 3, textAlign: "center", fontWeight: 800, fontSize: "calc(15px * var(--app-font-scale, 1))", lineHeight: 1.35, overflowWrap: "anywhere", color: "#1d2b26", background: statCardBackground }}
+            >
+              {t(...tossText(rawScoreState.toss))}
+            </Typography>
           )}
           {sponsors.length > 0 && (
             <Box sx={{ width: "100%", maxWidth: 940, mb: sectionGap }}>
@@ -1221,7 +1276,7 @@ const ViewCricketScorer: React.FC = () => {
             </Box>
           )}
 
-          {activeTab === "live" && (
+          {activeTab === "live" && !beforeMatch && (
             <>
               <Box
                 sx={{
@@ -1238,6 +1293,18 @@ const ViewCricketScorer: React.FC = () => {
                   label={recentEventsLabel}
                 />
               </Box>
+              {latestLines.length > 0 && (
+                <Box data-testid="latest-commentary" sx={{ width: "100%", maxWidth: 940, boxSizing: "border-box", mb: sectionGap, px: { xs: 1.5, sm: 2 }, pt: 1.25, pb: 0.5, borderRadius: 3, background: statCardBackground, boxShadow: "0 6px 18px rgba(8,26,56,0.14)" }}>
+                  <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+                    <Typography component="h2" sx={{ fontWeight: 900, fontSize: "calc(16px * var(--app-font-scale, 1))", color: "#1d2b26" }}>{t("Commentary")}</Typography>
+                    <CommentaryLangToggle />
+                    <Button data-ga-click="viewer_all_commentary" onClick={() => setViewTab("commentary")} sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, fontSize: "calc(14px * var(--app-font-scale, 1))", color: "#14543f" }}>
+                      {t("See all")}
+                    </Button>
+                  </Box>
+                  {latestLines.map((item) => <CommentaryRow key={item.key} item={item} lang={commentaryLang} />)}
+                </Box>
+              )}
               <Box sx={{ width: "100%", maxWidth: 940, mb: 1.5, display: "grid", gap: 1.5 }}>
                 <MatchCentre
                   view="winbar"

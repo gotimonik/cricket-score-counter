@@ -11,6 +11,7 @@ import { BOARD } from "../../utils/brand";
 import type { CricketGround, FieldPreset, Handedness } from "../../content/grounds";
 import type { RuleLesson } from "../../content/rules3d";
 import type { CameraView, GroundScene } from "./GroundScene";
+import { loadStadium } from "./stadiumLoader";
 
 const ZONE_LEGEND: { label: string; color: string }[] = [
   { label: "Keeper", color: "#f1d68a" },
@@ -36,6 +37,11 @@ interface Ground3DViewerProps {
   /** Rules-in-3D lesson to draw over the ground. */
   lesson?: RuleLesson | null;
   fieldersVisible?: boolean;
+  /**
+   * The full stadium of the tour instead of a simple ground. Needs a `key` for
+   * each ground: one viewer then shows one ground.
+   */
+  stadium?: boolean;
 }
 
 const isPrerender = () =>
@@ -49,11 +55,13 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
   onSelect,
   lesson = null,
   fieldersVisible = true,
+  stadium = false,
 }) => {
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const mountRef = React.useRef<HTMLDivElement | null>(null);
   const sceneRef = React.useRef<GroundScene | null>(null);
   const onSelectRef = React.useRef(onSelect);
+  const stadiumRef = React.useRef(stadium ? ground : null);
   const [status, setStatus] = React.useState<"loading" | "ready" | "unsupported">("loading");
   const [view, setView] = React.useState<CameraView>("broadcast");
   // Phones: fielder names start hidden. On a narrow screen 11+ name tags
@@ -71,8 +79,8 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
     if (isPrerender()) return undefined;
     let cancelled = false;
     let instance: GroundScene | null = null;
-    import("./GroundScene")
-      .then((module) => {
+    Promise.all([import("./GroundScene"), stadiumRef.current ? loadStadium(stadiumRef.current) : undefined])
+      .then(([module, build]) => {
         if (cancelled || !mountRef.current) return;
         if (!module.supportsWebGL()) {
           setStatus("unsupported");
@@ -84,6 +92,7 @@ const Ground3DViewer: React.FC<Ground3DViewerProps> = ({
         try {
           instance = new module.GroundScene(mountRef.current, {
             lowPower,
+            stadium: build,
             onSelectFielder: (id) => onSelectRef.current(id),
           });
           sceneRef.current = instance;

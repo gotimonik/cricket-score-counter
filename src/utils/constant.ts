@@ -49,6 +49,11 @@ export const ADMOB_INTERSTITIAL_AD_ID = isIosApp
 export const ADMOB_REWARDED_AD_ID = isIosApp
   ? envId(process.env.REACT_APP_ADMOB_IOS_REWARDED_AD_ID)
   : envId(process.env.REACT_APP_ADMOB_REWARDED_AD_ID);
+/** Rewarded video: one more tournament or auction. Until it has its own ID, the one above. */
+export const ADMOB_UNLOCK_AD_ID =
+  (isIosApp
+    ? envId(process.env.REACT_APP_ADMOB_IOS_UNLOCK_AD_ID)
+    : envId(process.env.REACT_APP_ADMOB_UNLOCK_AD_ID)) || ADMOB_REWARDED_AD_ID;
 export const APP_VERSION = "1.0.3";
 export const EXTRA_PLAYER_NAME = "Extra Player (Dummy)";
 export const scoringOptions: BallEvent[] = [

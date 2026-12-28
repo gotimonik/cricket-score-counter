@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import "../../i18n";
 import ViewCricketScorer from "../ViewCricketScorer";
 
 // Fake live socket: records mockListeners so the test can push score updates.
@@ -105,4 +106,30 @@ test("viewers see a notice when the scorer resets the match", async () => {
   await waitFor(() => expect(screen.getAllByText("22/0").length).toBeGreaterThan(0));
   push("GAME_SCORE_UPDATED", { ...casualState, score: 0, currentOver: 0, currentBallOfOver: 0 });
   expect(await screen.findByText(/The scorer reset the match/)).toBeInTheDocument();
+});
+
+test("a link shared before the match: teams, the toss live, then the score", async () => {
+  renderAt("ABC123");
+  const waiting = { ...casualState, score: 0, currentOver: 0, currentBallOfOver: 0, playerRosterByTeam: { "INDIA A": ["Asha"], "INDIA B": ["Mira"] }, preMatch: {} };
+  push("GAME_SCORE_UPDATED", waiting);
+  expect(await screen.findByText("Match starting soon")).toBeInTheDocument();
+  expect(screen.getByText("Asha")).toBeInTheDocument();
+  expect(screen.queryByText("0/0")).not.toBeInTheDocument();
+  expect(localStorage.getItem("cricket-view-score-state:ABC123")).toBeNull();
+
+  const toss = { phase: "flying", kind: "gold", caller: "INDIA B", call: 0 };
+  push("GAME_SCORE_UPDATED", { ...waiting, preMatch: { toss } });
+  expect(await screen.findByText("Toss time")).toBeInTheDocument();
+  expect(screen.getByText("INDIA B called heads")).toBeInTheDocument();
+  push("GAME_SCORE_UPDATED", { ...waiting, preMatch: { toss: { ...toss, phase: "landed", result: 1, winner: "INDIA A" } } });
+  expect(await screen.findByText("INDIA A won the toss")).toBeInTheDocument();
+
+  push("GAME_STATUS", { gameId: "ABC123", status: "ended", reason: "ended" });
+  expect(await screen.findByText("The match hasn't started yet")).toBeInTheDocument();
+
+  const { preMatch, ...started } = waiting;
+  push("GAME_SCORE_UPDATED", { ...started, toss: { winner: "INDIA A", decision: "bat" } });
+  expect(await screen.findByText("INDIA A won the toss and chose to bat")).toBeInTheDocument();
+  expect(screen.queryByTestId("pre-match")).not.toBeInTheDocument();
+  expect(screen.getAllByText("0/0").length).toBeGreaterThan(0);
 });

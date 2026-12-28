@@ -32,6 +32,10 @@ import { overlayLook, overlayLookVars, parseOverlayTheme } from "../utils/overla
 import type { ThumbnailInfo } from "../utils/streamThumbnail";
 import { DEFAULT_OVERLAY_BAR, parseOverlayBar } from "../utils/overlayBars";
 import { detectMoments, dismissalText, inningsFor, MOMENT_MS, sortMoments, trimQueue, type Moment } from "./streamOverlay/moments";
+import useCommentaryLang from "../hooks/useCommentaryLang";
+import useCommentator from "../hooks/useCommentator";
+import { lineText, liveItems } from "../utils/liveCommentary";
+import TossCard, { hasToss } from "./streamOverlay/TossCard";
 import CardHeader from "./streamOverlay/CardHeader";
 import { OVERLAY_DEMO_MESSAGE, OVERLAY_TRIAL_MESSAGE, type OverlayDemo, type OverlayDemoMessage, type OverlayTrialMessage } from "./streamOverlay/demo";
 import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
@@ -206,9 +210,10 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
       cards: q.get("cards") !== "0",
       anim: q.get("anim") !== "0",
       sponsors: q.get("sponsors") !== "0",
+      toss: q.get("toss") === "1",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, camera: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
+        ? { x: null, y: null, preview: false, top: false, camera: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true, toss: true }
         : {}),
       // The preview shows what the scorer picks, not the automatic cards.
       ...(trial ? { cards: false } : {}),
@@ -724,10 +729,16 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
   autoKeyRef.current = autoKey;
   const autoScene: SceneKind | "bar" =
     autoKey && autoKey !== dismissedAuto ? (autoKey.split(":")[0] as SceneKind) : "bar";
+  // TV view: the last ball in words above the score bar, and the voice.
+  const [commentaryLang, setCommentaryLang] = useCommentaryLang();
+  const commentator = useCommentator(tv ? state : null, "", commentaryLang);
+  const tvItems = tv && state && !state.winningTeam ? liveItems(state, commentaryLang) : [];
+  const tvLine = tvItems.length ? lineText(tvItems[tvItems.length - 1], commentaryLang) : "";
+  const showToss = autoScene === "pre" && opts.toss && Boolean(shownState && hasToss(shownState));
   // Before the first ball and after the result, tournament streams take turns
   // between that card and the upcoming matches (about 20s each).
   const rotateFixtures =
-    (autoScene === "pre" || autoScene === "result") && upcoming.length > 0 && statTick % 6 >= 3;
+    (autoScene === "pre" || autoScene === "result") && !showToss && upcoming.length > 0 && statTick % 6 >= 3;
   const autoOrBar: SceneKind | "bar" = rotateFixtures ? "fixtures" : autoScene;
   // Tournament cards wait for their figures, and upcoming matches in TV view for the list (never for a private
   // tournament); until then the bar stays on its own.
@@ -889,6 +900,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
           onClose={closeTv}
           onRotate={() => setRotated((r) => !r)}
           onFullscreen={toggleFullscreen}
+          lang={{ hindi: commentaryLang === "hi", toggle: () => setCommentaryLang(commentaryLang === "hi" ? "en" : "hi") }}
+          listen={commentator.available ? { on: commentator.on, toggle: commentator.on ? commentator.stop : commentator.start } : undefined}
           quiet={showingCard || Boolean(videoLayout)}
           compact={viewport.w < 520}
           hasVideo={Boolean(videoLayout)}
@@ -1697,7 +1710,9 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
         style={{ ...card, animation: CARD_IN }}
       >
         <style>{LOOK_KEYFRAMES}</style>
-        {renderCard({
+        {showToss && scene === "pre" ? (
+          <TossCard state={shownState} stacked={cardStacked} tournamentName={tournamentName} colors={{ ink, sub, strip, accent }} />
+        ) : renderCard({
           scene: scene as SceneKind,
           state: shownState,
           next: manualScene?.next,
@@ -1765,6 +1780,15 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
             stacked={stacked}
             colors={{ ink, sub, panel, strip, line, accent }}
           />
+        </div>
+      )}
+      {tvLine && !showingMoment && !videoLayout && (
+        <div
+          key={tvLine}
+          data-testid="tv-commentary"
+          style={{ alignSelf: "center", boxSizing: "border-box", maxWidth: stacked ? "100%" : "82%", marginBottom: 12, padding: stacked ? "10px 18px" : "10px 26px", borderRadius: 8, background: "rgba(4,16,11,0.78)", color: "#fff", fontSize: stacked ? 26 : 25, lineHeight: 1.35, fontWeight: 700, textAlign: "center", overflowWrap: "anywhere", animation: CARD_IN }}
+        >
+          {tvLine}
         </div>
       )}
       <div ref={barOnlyRef} style={{ position: "relative" }}>
@@ -2649,7 +2673,7 @@ function renderCard({
           <span style={{ flex: "none", fontSize: 22, fontWeight: 800, color: sub }}>vs</span>
           <Fit style={{ maxWidth: stacked ? "100%" : "42%", fontSize: 40, fontWeight: 900, textTransform: "uppercase" }}>{b}</Fit>
         </div>
-        {footer(info, true)}
+        {footer([scene === "pre" && state.toss ? `${state.toss.winner} won the toss and chose to ${state.toss.decision}` : "", info].filter(Boolean).join(" · "), true)}
       </>
     );
   }

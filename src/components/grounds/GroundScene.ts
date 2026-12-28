@@ -21,6 +21,9 @@ import {
   positionById,
   resolveFieldPosition,
 } from "../../content/grounds";
+import type { StadiumBuilder } from "./stadiumLoader";
+import type { StadiumParts } from "./stadiumParts";
+import { DAY, makeSky, placeSun } from "./stadiumSky";
 import type { P3, RuleLesson, RuleOverlay } from "../../content/rules3d";
 
 export type CameraView = "broadcast" | "top" | "batter" | "side" | "bowler";
@@ -49,12 +52,18 @@ interface FielderFigure {
 interface SceneOptions {
   onSelectFielder?: (positionId: string | null) => void;
   lowPower?: boolean;
+  /**
+   * Builds the ground of the stadium tour, to stand the fielders on. Without
+   * it the scene draws its own simple ground (Rules in 3D).
+   */
+  stadium?: StadiumBuilder;
 }
 
 const disposeObject = (root: THREE.Object3D) => {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
+    if (obj instanceof THREE.InstancedMesh) obj.dispose();
     const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
     const materials = Array.isArray(material) ? material : material ? [material] : [];
     materials.forEach((m) => {
@@ -159,6 +168,12 @@ export class GroundScene {
   private pointerDown = { x: 0, y: 0 };
   private options: SceneOptions;
   private slopeK = 0;
+  private stadium: StadiumParts | null = null;
+  private sun: THREE.DirectionalLight | null = null;
+  private inView = true;
+  private viewWatcher: IntersectionObserver | null = null;
+  private ratio: number;
+  private slow = { frames: 0, time: 0, last: 0 };
   private clock = new THREE.Clock();
 
   constructor(container: HTMLElement, options: SceneOptions = {}) {
@@ -168,16 +183,24 @@ export class GroundScene {
     const height = container.clientHeight || 400;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !options.lowPower,
+      antialias: !options.lowPower || !!options.stadium,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.lowPower ? 1.5 : 2));
+    this.ratio = Math.min(window.devicePixelRatio || 1, options.lowPower ? 1.5 : 2);
+    this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(width, height);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = !options.lowPower;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (options.stadium) {
+      this.renderer.toneMapping = THREE.NeutralToneMapping;
+      this.renderer.toneMappingExposure = 1;
+      // The stadium stands still: shadows are drawn again only while fielders run.
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.autoUpdate = false;
+    }
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.touchAction = "none";
     container.appendChild(this.renderer.domElement);
@@ -212,7 +235,8 @@ export class GroundScene {
       this.cameraTween = null;
     });
 
-    this.buildEnvironment();
+    if (options.stadium) this.buildStadiumSky();
+    else this.buildEnvironment();
     this.scene.add(this.groundRoot);
     this.scene.add(this.fieldRoot);
 
@@ -222,6 +246,13 @@ export class GroundScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     document.addEventListener("visibilitychange", this.handleVisibility);
+    if (typeof IntersectionObserver !== "undefined") {
+      this.viewWatcher = new IntersectionObserver((entries) => {
+        this.inView = entries[entries.length - 1].isIntersecting;
+        this.handleVisibility();
+      });
+      this.viewWatcher.observe(container);
+    }
     this.start();
   }
 
@@ -234,7 +265,8 @@ export class GroundScene {
     const drop = ground.scene.slopeDrop || 0;
     const width = ground.boundary.square[0] + ground.boundary.square[1] + FENCE_GAP * 2;
     this.slopeK = drop ? (drop * SLOPE_EXAGGERATION) / width : 0;
-    this.buildGround(ground);
+    if (this.options.stadium) this.placeStadium(ground, this.options.stadium);
+    else this.buildGround(ground);
     // Reposition the current field to the new boundary shape.
     this.fielders.forEach((f) => {
       f.from.copy(f.group.position);
@@ -388,6 +420,7 @@ export class GroundScene {
     this.running = false;
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
+    this.viewWatcher?.disconnect();
     document.removeEventListener("visibilitychange", this.handleVisibility);
     this.renderer.domElement.removeEventListener("pointerdown", this.handlePointerDown);
     this.renderer.domElement.removeEventListener("pointerup", this.handlePointerUp);
@@ -404,10 +437,12 @@ export class GroundScene {
     if (this.running) return;
     this.running = true;
     this.clock.getDelta();
+    this.slow = { frames: 0, time: 0, last: 0 };
     const tick = () => {
       if (!this.running) return;
       this.frame = requestAnimationFrame(tick);
       this.update();
+      if (this.stadium) this.keepUp();
     };
     this.frame = requestAnimationFrame(tick);
   }
@@ -418,7 +453,7 @@ export class GroundScene {
   }
 
   private handleVisibility = () => {
-    if (document.hidden) this.stop();
+    if (document.hidden || !this.inView) this.stop();
     else this.start();
   };
 
@@ -434,6 +469,12 @@ export class GroundScene {
     }
 
     const moveT = ease((now - this.moveStart) / 900);
+    if (this.stadium) {
+      this.stadium.ribbon.offset.x = (now / 24000) % 1;
+      const running = now - this.moveStart < 1100;
+      // Phones: once, when everyone has arrived.
+      if (running && (!this.options.lowPower || moveT >= 1)) this.renderer.shadowMap.needsUpdate = true;
+    }
     const bob = Math.sin(now / 260);
     this.fielders.forEach((f, i) => {
       f.group.position.lerpVectors(f.from, f.to, moveT);
@@ -461,6 +502,24 @@ export class GroundScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
+  }
+
+  /** A device that draws too slowly gets fewer pixels. */
+  private keepUp() {
+    const now = performance.now();
+    const past = now - this.slow.last;
+    this.slow.last = now;
+    if (past > 400) return;
+    this.slow.frames += 1;
+    this.slow.time += past;
+    if (this.slow.frames < 45) return;
+    const average = this.slow.time / this.slow.frames;
+    this.slow = { frames: 0, time: 0, last: now };
+    if (average > 34 && this.ratio > 0.8) {
+      this.ratio = Math.max(0.8, this.ratio * 0.78);
+      this.renderer.setPixelRatio(this.ratio);
+      this.renderer.render(this.scene, this.camera); // a new size wipes the picture
+    }
   }
 
   private resize() {
@@ -537,6 +596,32 @@ export class GroundScene {
 
   private heightAt(x: number, _z: number) {
     return this.slopeK * x;
+  }
+
+  private buildStadiumSky() {
+    this.scene.add(makeSky().dome);
+    this.scene.add(new THREE.HemisphereLight(DAY.air, DAY.ground, DAY.airStrength));
+    this.sun = new THREE.DirectionalLight(DAY.sun, DAY.sunStrength);
+    this.scene.add(this.sun);
+  }
+
+  /** The ground of the stadium tour, with its field left empty for our fielders. */
+  private placeStadium(ground: CricketGround, build: StadiumBuilder) {
+    const parts = build(!!this.options.lowPower, false);
+    this.stadium = parts;
+    // The slope (Lord's): everything goes up with it, walls stay upright.
+    const slope = new THREE.Matrix4();
+    slope.elements[1] = this.slopeK;
+    this.groundRoot.matrixAutoUpdate = false;
+    this.groundRoot.matrix.copy(slope);
+    this.groundRoot.matrixWorldNeedsUpdate = true;
+    this.groundRoot.add(parts.root);
+    this.addEndNames(ground, this.groundRoot);
+    if (this.sun) placeSun(this.sun, parts.sun, parts.reach.x, this.options.lowPower ? 2048 : 4096);
+    this.renderer.shadowMap.needsUpdate = true;
+    // Further away than this the stands hide the field.
+    const far = Math.max(...ground.boundary.straight, ...ground.boundary.square);
+    this.controls.maxDistance = far * 2.8;
   }
 
   private buildEnvironment() {
@@ -709,35 +794,37 @@ export class GroundScene {
     // Stands / banks around the field.
     this.addStands(ground, fence, rnd);
 
-    // End names floating behind each end.
-    if (ground.ends) {
-      ground.ends.forEach((end, i) => {
-        const sign = i === 0 ? -1 : 1;
-        const r = boundaryRadius(ground, 0, sign) + FENCE_GAP + 4;
-        const el = document.createElement("div");
-        el.textContent = end;
-        Object.assign(el.style, {
-          padding: "3px 9px",
-          borderRadius: "999px",
-          background: "rgba(217,180,90,0.92)",
-          color: "#0A1F1A",
-          fontWeight: "800",
-          fontSize: "11px",
-          fontFamily: "inherit",
-          whiteSpace: "nowrap",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
-        });
-        const label = new CSS2DObject(el);
-        label.position.set(0, 10, sign * r);
-        root.add(label);
-      });
-    }
+    this.addEndNames(ground, root);
 
     // Features (pavilion, landmarks, scenery).
     ground.scene.features.forEach((feature) => this.addFeature(ground, feature, rnd));
 
     // Floodlights.
     this.addFloodlights(ground, fence);
+  }
+
+  /** End names floating behind each end. */
+  private addEndNames(ground: CricketGround, root: THREE.Object3D) {
+    ground.ends?.forEach((end, i) => {
+      const sign = i === 0 ? -1 : 1;
+      const r = boundaryRadius(ground, 0, sign) + FENCE_GAP + 4;
+      const el = document.createElement("div");
+      el.textContent = end;
+      Object.assign(el.style, {
+        padding: "3px 9px",
+        borderRadius: "999px",
+        background: "rgba(217,180,90,0.92)",
+        color: "#0A1F1A",
+        fontWeight: "800",
+        fontSize: "11px",
+        fontFamily: "inherit",
+        whiteSpace: "nowrap",
+        boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
+      });
+      const label = new CSS2DObject(el);
+      label.position.set(0, 10, sign * r);
+      root.add(label);
+    });
   }
 
   private applySlope(geo: THREE.BufferGeometry) {

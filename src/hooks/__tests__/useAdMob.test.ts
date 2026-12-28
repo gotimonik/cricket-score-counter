@@ -25,7 +25,7 @@ jest.mock("@capacitor-community/admob", () => ({
   AdmobConsentStatus: { REQUIRED: "REQUIRED" },
 }));
 jest.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios" } }));
-jest.mock("../../utils/constant", () => ({ ADMOB_BANNER_AD_ID: "b", ADMOB_INTERSTITIAL_AD_ID: undefined, ADMOB_REWARDED_AD_ID: "r" }));
+jest.mock("../../utils/constant", () => ({ ADMOB_BANNER_AD_ID: "b", ADMOB_INTERSTITIAL_AD_ID: undefined, ADMOB_REWARDED_AD_ID: "r", ADMOB_UNLOCK_AD_ID: "u" }));
 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
 const height = () => document.documentElement.style.getPropertyValue("--app-ad-banner-height");
@@ -82,6 +82,17 @@ test("no ads for 24 hours: only for a video watched to the end", async () => {
   mockOn.dismissed();
   expect(await result).toBe("rewarded");
   expect(reward).toHaveBeenCalledTimes(1);
+  expect(mockAds.prepareRewardVideoAd).toHaveBeenLastCalledWith({ adId: "r" });
+
+  // A video that never loads doesn't keep anyone waiting.
+  jest.useFakeTimers();
+  mockAds.prepareRewardVideoAd.mockReturnValue(new Promise(() => undefined));
+  result = watchVideo(reward, "u");
+  await settle();
+  expect(mockAds.prepareRewardVideoAd).toHaveBeenLastCalledWith({ adId: "u" });
+  act(() => { jest.advanceTimersByTime(20_000); });
+  expect(await result).toBe("none");
+  jest.useRealTimers();
 
   mockAds.prepareRewardVideoAd.mockRejectedValue(new Error("no fill"));
   expect(await watchVideo(reward)).toBe("none");

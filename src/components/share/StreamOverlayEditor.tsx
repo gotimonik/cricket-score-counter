@@ -53,7 +53,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; bg?: string; bar?: string },
+  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; toss?: boolean; bg?: string; bar?: string },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -69,6 +69,7 @@ export const buildOverlayUrl = (
   if (!s.balls) url.searchParams.set("balls", "0");
   if (s.anim === false) url.searchParams.set("anim", "0");
   if (s.sponsors === false) url.searchParams.set("sponsors", "0");
+  if (s.toss) url.searchParams.set("toss", "1");
   const bg = overlayBgParam(s.bg ?? "");
   if (bg) url.searchParams.set("bg", bg);
   return url.toString();
@@ -97,6 +98,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
   const [balls, setBalls] = React.useState(true);
   const [anim, setAnim] = React.useState(true);
   const [sponsors, setSponsors] = React.useState(true);
+  const [toss, setToss] = React.useState(false);
   // CSS colour, or "transparent" (drawn over the stream's video).
   const [bg, setBg] = React.useState("transparent");
   const [customBg, setCustomBg] = React.useState("#1e3a5f");
@@ -118,8 +120,8 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
   }, [previewUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, theme, bar, players, balls, anim, sponsors, bg, top: false, layout: "auto" }),
-    [x, y, scale, theme, bar, players, balls, anim, sponsors, bg],
+    () => ({ x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg, top: false, layout: "auto" }),
+    [x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg],
   );
 
   const send = React.useCallback(() => {
@@ -158,7 +160,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, bar, players, balls, anim, sponsors, bg });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -309,6 +311,9 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
             <ToggleButton size="small" value="anim" selected={anim} onChange={() => setAnim((v) => !v)} sx={toggleSx}>
               {t("Animations")}
             </ToggleButton>
+            <ToggleButton size="small" value="toss" selected={toss} onChange={() => setToss((v) => !v)} sx={toggleSx}>
+              {t("Live toss")}
+            </ToggleButton>
             {/* Only tournament matches ("T" + 6 characters) have sponsors. */}
             {/\/overlay\/T[A-Z0-9]{6}(\?|$)/.test(previewUrl) && (
               <ToggleButton size="small" value="sponsors" selected={sponsors} onChange={() => setSponsors((v) => !v)} sx={toggleSx}>
@@ -316,6 +321,11 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
               </ToggleButton>
             )}
           </Box>
+          {toss && (
+            <Typography sx={{ gridColumn: "1 / -1", fontWeight: 600, fontSize: 13.5, color: "#0c3558 !important" }}>
+              {t("Your video runs a few seconds behind, so viewers may read the toss result before they see it.")}
+            </Typography>
+          )}
         </Box>
 
         {frame === "landscape" && (

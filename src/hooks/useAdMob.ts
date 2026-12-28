@@ -14,6 +14,7 @@ import {
   ADMOB_BANNER_AD_ID,
   ADMOB_INTERSTITIAL_AD_ID,
   ADMOB_REWARDED_AD_ID,
+  ADMOB_UNLOCK_AD_ID,
 } from "../utils/constant";
 import { hasAds } from "../utils/adRules";
 
@@ -330,13 +331,18 @@ const showInterstitial = async (): Promise<void> => {
 
 // ---- Rewarded video ----------------------------------------------------
 export const canEarnAdFree = (): boolean => Capacitor.isNativePlatform() && Boolean(ADMOB_REWARDED_AD_ID);
+export const canUnlockWithVideo = (): boolean => Capacitor.isNativePlatform() && Boolean(ADMOB_UNLOCK_AD_ID);
+
+/** On a bad connection: don't keep someone waiting for a video longer than this. */
+const VIDEO_WAIT_MS = 20_000;
 
 /**
  * Loads and shows one video, only when someone asked for it. `onReward` runs
  * when it was watched to the end.
  */
-export const watchVideo = async (onReward: () => void): Promise<"rewarded" | "closed" | "none"> => {
-  if (!canEarnAdFree()) return "none";
+export const watchVideo = async (onReward: () => void, adId = ADMOB_REWARDED_AD_ID): Promise<"rewarded" | "closed" | "none"> => {
+  if (!Capacitor.isNativePlatform() || !adId) return "none";
+  let tooLong: ReturnType<typeof setTimeout> | undefined;
   const listeners: Array<{ remove: () => Promise<void> }> = [];
   try {
     await initializeAds();
@@ -354,7 +360,12 @@ export const watchVideo = async (onReward: () => void): Promise<"rewarded" | "cl
       await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => over(rewarded ? "rewarded" : "closed")),
       await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => over("none")),
     );
-    await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED_AD_ID! });
+    await Promise.race([
+      AdMob.prepareRewardVideoAd({ adId }),
+      new Promise((_, reject) => {
+        tooLong = setTimeout(() => reject(new Error("The video took too long to load")), VIDEO_WAIT_MS);
+      }),
+    ]);
     // Answers with the reward, or never when the video is closed early.
     AdMob.showRewardVideoAd().catch(() => over("none"));
     return await end;
@@ -362,6 +373,7 @@ export const watchVideo = async (onReward: () => void): Promise<"rewarded" | "cl
     console.log("Rewarded video not shown", error);
     return "none";
   } finally {
+    clearTimeout(tooLong);
     listeners.forEach((listener) => void listener.remove());
   }
 };

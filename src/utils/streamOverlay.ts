@@ -24,6 +24,9 @@ export type OverlayOptions = {
   anim: boolean;
   /** The tournament's sponsor logos next to the bar and on the automatic cards. */
   sponsors: boolean;
+  /** The toss as it happens, before the match. Off on streams unless asked for: the video runs
+   *  behind, so the card would tell before viewers see it land. Always on in TV view. */
+  toss: boolean;
   layout: "wide" | "stacked" | "auto";
 };
 

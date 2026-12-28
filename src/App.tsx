@@ -22,6 +22,7 @@ import AppLoader from "./components/AppLoader";
 import AppUpdatePrompt from "./components/AppUpdatePrompt";
 import DeepLinkHandler from "./components/DeepLinkHandler";
 import PushHandler from "./components/follow/PushHandler";
+import PushWelcome from "./components/follow/PushWelcome";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
@@ -588,6 +589,7 @@ const App = () => {
           <FirstVisitModal />
           <DeepLinkHandler />
           <PushHandler />
+          {Capacitor.isNativePlatform() && <PushWelcome />}
           <AppUpdatePrompt />
           {Capacitor.isNativePlatform() && <AdFreeDialog />}
           {Capacitor.isNativePlatform() && <VideoPassDialog />}

@@ -6,6 +6,7 @@ import AuctionService, { type AuctionPlayer } from "../../services/AuctionServic
 import useAuction, { rememberKey } from "../../hooks/useAuction";
 import useUrlTab from "../../hooks/useUrlTab";
 import { auctionSounds, speak, unlockSound } from "../../utils/auctionSound";
+import { isLate, isQuiet } from "../../utils/auctionQuiet";
 import AppSpinner from "../AppSpinner";
 import SlideTabs from "../ui/SlideTabs";
 import ConfirmDialog from "../ConfirmDialog";
@@ -14,7 +15,7 @@ import { BoardSwitch } from "./AllTeams";
 import DeskStage from "./DeskStage";
 import { BestSquad } from "./FanCorner";
 import { ShareLink } from "./fields";
-import { A, AuctionFrame, Empty, LinkButton, Note, Panel, useDo, inAuction, RoundButton } from "./kit";
+import { Notice, A, AuctionFrame, Empty, LinkButton, Note, Panel, useDo, inAuction, RoundButton, whenText } from "./kit";
 import PlayersDesk from "./PlayersDesk";
 import { Downloads, Results, SoldCardDialog, TournamentPanel } from "./Results";
 import SettingsDesk from "./SettingsDesk";
@@ -66,6 +67,9 @@ const DeskPage: React.FC = () => {
 
   const { auction, status, teams } = state;
   const onStage = state.live && (state.live.phase === "bidding" || state.live.phase === "rtm") ? playerOnStage(state) : null;
+  const now = Date.now() + offset;
+  const late = isLate(status, auction.startsAt, now);
+  const quiet = isQuiet(status, state.touchedAt, now);
   const props = { state, code, authKey, show, doing };
   const ready = [
     { ok: teams.length >= 2, title: teams.length ? `${teams.length} ${teams.length === 1 ? "team" : "teams"}` : "Add the teams", tab: "teams" as const, todo: "At least two" },
@@ -78,7 +82,7 @@ const DeskPage: React.FC = () => {
       <AuctionFrame
         wide
         title={auction.name}
-        line={<Note>{[STATUS_TEXT[status], auction.city, state.players.length ? `${state.players.filter((p) => p.status === "sold").length} of ${state.players.length} sold` : ""].filter(Boolean).join(", ")}</Note>}
+        line={<Note>{[quiet ? "Not finished yet" : late ? "Not started yet" : STATUS_TEXT[status], auction.city, state.players.length ? `${state.players.filter((p) => p.status === "sold").length} of ${state.players.length} sold` : ""].filter(Boolean).join(", ")}</Note>}
         actions={<><RoundButton aria-label={voice ? "Voice is on: turn it off" : "Voice is off: turn it on"} title="Reads each player's name aloud" aria-pressed={voice} onClick={() => { unlockSound(); if (voice) speak(""); else speak((state.live?.phase === "bidding" && callText(state)) || "The voice is on."); keepSound("desk", !voice); setVoice(!voice); }}>{voice ? <RecordVoiceOverRounded /> : <VoiceOverOffRounded />}</RoundButton><Button component="a" href={`/auction/${code}/screen`} target="_blank" rel="noopener" variant="outlined" startIcon={<TvRounded />} sx={{ flex: "none", display: { xs: "none", sm: "inline-flex" } }}>Big screen</Button></>}
       >
         <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Auction desk" fill sx={{ mb: 2 }}>
@@ -89,6 +93,17 @@ const DeskPage: React.FC = () => {
           <Tab value="settings" label="Settings" />
         </SlideTabs>
         {!online && <Alert severity="warning" sx={{ mb: 2 }}>No connection. Trying again; bids are safe on the server.</Alert>}
+
+        {quiet && (
+          <Notice actions={<Button variant="outlined" disabled={busy} onClick={() => setEnding(true)}>Finish the auction</Button>}>
+            Nothing has happened since {whenText(state.touchedAt ?? null)}, so it isn't shown as live any more. Carry on and it is back, and everyone who follows it is told.
+          </Notice>
+        )}
+        {late && tab !== "settings" && (
+          <Notice actions={<Button variant="outlined" onClick={() => setTab("settings")}>Choose a new time</Button>}>
+            The start time was {whenText(auction.startsAt)}. Start the auction, or choose a new time so nobody waits.
+          </Notice>
+        )}
 
         {tab === "auction" && (status === "live" || status === "paused") && <DeskStage state={state} offset={offset} act={act} busy={busy} onDone={() => setEnding(true)} />}
         {tab === "auction" && status === "setup" && (

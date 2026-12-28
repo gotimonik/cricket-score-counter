@@ -35,7 +35,7 @@ const register = async () => {
     await PushNotifications.createChannel({
       id: "match_alerts",
       name: "Match alerts",
-      description: "Matches, players and tournaments you follow",
+      description: "What you follow, your figures and reminders",
       importance: 4,
       visibility: 1,
     });
@@ -72,7 +72,7 @@ export const savePushToken = async (token: string): Promise<void> => {
   if (!token || !AuthService.isLoggedIn()) return;
   await AuthService.request("/me/devices", {
     method: "POST",
-    body: JSON.stringify({ token, platform: Capacitor.getPlatform() }),
+    body: JSON.stringify({ token, platform: Capacitor.getPlatform(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   });
   localStorage.setItem(TOKEN_KEY, token);
 };

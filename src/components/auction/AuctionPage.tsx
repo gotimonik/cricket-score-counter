@@ -7,6 +7,7 @@ import AuctionService, { type AuctionLogRow, type AuctionPlayer, type AuctionSta
 import FollowButton from "../follow/FollowButton";
 import useAuction from "../../hooks/useAuction";
 import useUrlTab from "../../hooks/useUrlTab";
+import { isLate, isQuiet } from "../../utils/auctionQuiet";
 import { amountText } from "../../utils/auctionMoney";
 import { auctionSounds, speak, unlockSound } from "../../utils/auctionSound";
 import { APP_URL } from "../../utils/constant";
@@ -17,7 +18,7 @@ import AppSpinner from "../AppSpinner";
 import SlideTabs from "../ui/SlideTabs";
 import MetaHelmet from "../MetaHelmet";
 import { CheerBar, CheerCloud, BestSquad, GuessGame } from "./FanCorner";
-import { A, AuctionFrame, Empty, figures, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
+import { Notice, A, AuctionFrame, Empty, figures, LinkButton, Note, Panel, poster, useDo, whenText, inAuction, RoundButton } from "./kit";
 import { Downloads, Results, SoldCardDialog, SquadCardButton } from "./Results";
 import Stage from "./Stage";
 import { TeamsView } from "./AllTeams";
@@ -118,7 +119,12 @@ const AuctionPage: React.FC = () => {
     const url = `${APP_URL}/auction/${code}`;
     if ((await shareNative({ title: auction.name, text: `Watch ${auction.name} live`, url })) === "unsupported" && (await copyText(url))) say("Link copied");
   };
-  const idle = status === "setup"
+  const now = Date.now() + offset;
+  const late = isLate(status, auction.startsAt, now);
+  const quiet = isQuiet(status, state.touchedAt, now);
+  const idle = late
+    ? { title: "Not started yet", text: `It was planned for ${whenText(auction.startsAt)}. The organizer can start it any time.` }
+    : status === "setup"
     ? { title: auction.startsAt ? `Starts ${whenText(auction.startsAt)}` : "Starting soon", text: "Keep this page open: it begins by itself." }
     : status === "done" ? { title: "The auction is over", text: `${sold} players found a team.` }
     : status === "paused" ? { title: "A short break", text: "The auction goes on in a moment." }
@@ -143,6 +149,11 @@ const AuctionPage: React.FC = () => {
           </Box>
         )}
         {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
+        {quiet && (
+          <Notice actions={state.me.owner || auction.practice ? undefined : <FollowButton kind="auction" id={code} sx={{ minHeight: 44, background: A.board, "&:hover": { background: "#1b4a3c" } }} />}>
+            Nothing has happened here since {whenText(state.touchedAt ?? null)}. The organizer can carry on any time.
+          </Notice>
+        )}
         <SlideTabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Auction" fill sx={{ mb: 2 }}>
           <Tab value="live" label={status === "done" ? "Result" : "Live"} />
           <Tab value="teams" label="Teams" />
@@ -154,7 +165,7 @@ const AuctionPage: React.FC = () => {
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "minmax(0,1fr)" }}>
               <Box sx={{ position: "relative" }}>
                 <Stage state={state} offset={offset} idle={<Box><Typography sx={{ ...poster, color: "#fff", fontSize: { xs: 29, sm: 40 }, textWrap: "balance" }}>{idle.title}</Typography>{idle.text && <Typography sx={{ mt: 1, color: "rgba(255,255,255,.88)" }}>{idle.text}</Typography>}
-                    {status === "setup" && <Countdown to={auction.startsAt} offset={offset} />}
+                    {status === "setup" && !late && <Countdown to={auction.startsAt} offset={offset} />}
                     {status === "setup" && !auction.practice && <FollowButton kind="auction" id={code} sx={{ mt: 2, minHeight: 46 }} />}</Box>} />
                 <CheerCloud onCheers={onCheers} />
               </Box>

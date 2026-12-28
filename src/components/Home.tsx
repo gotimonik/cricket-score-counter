@@ -4,6 +4,8 @@ import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
 import HomeLiveMatches from "./home/HomeLiveMatches";
 import { HomeLiveAuctions } from "./auction/LiveAuctions";
+import PushOffer from "./follow/PushOffer";
+import WaitingAuctions from "./auction/WaitingAuctions";
 import HomePlayerPromo from "./home/HomePlayerPromo";
 import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
@@ -547,6 +549,8 @@ const Home: React.FC = () => {
             </Typography>
           </Box>
           )}
+          {/* For the organizer: an auction that waits for them. */}
+          {showLiveSections ? <WaitingAuctions /> : null}
           <Box
             component="section"
             aria-labelledby="home-hero-title"
@@ -743,6 +747,7 @@ const Home: React.FC = () => {
           <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
           {showLiveSections ? <HomeLiveMatches /> : null}
+          {showLiveSections ? <PushOffer /> : null}
           {showLiveSections ? <HomeLiveAuctions /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />

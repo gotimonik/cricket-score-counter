@@ -55,6 +55,7 @@ import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
 import { canEarnAdFree } from "../hooks/useAdMob";
 import { openAdFreeDialog } from "./AdFreeDialog";
 import AppLogo from "./AppLogo";
+import AppVersion from "./AppVersion";
 import ConfirmDialog from "./ConfirmDialog";
 import MatchMenu, { type MatchMenuActions } from "./MatchMenu";
 import NotificationBell from "./player/NotificationBell";
@@ -148,7 +149,6 @@ const profileSheetSx = {
   maxHeight: "calc(100% - 12px - max(16px, var(--app-top-inset, 0px)))",
   borderRadius: "22px 22px 0 0",
   pb: "calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px))",
-  overscrollBehavior: "contain",
   scrollbarWidth: "none",
   "&::-webkit-scrollbar": { display: "none" },
   "& .MuiMenuItem-root:not(.profile-menu-tile)": { minHeight: 52, mx: 1.5 },
@@ -774,6 +774,7 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><LogoutRounded /></Box>
           {t("Logout")}
         </MenuItem>
+        <AppVersion />
       </Menu>
     </>
   ) : null;

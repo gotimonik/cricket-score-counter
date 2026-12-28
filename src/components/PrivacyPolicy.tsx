@@ -110,7 +110,7 @@ const PrivacyPolicy: React.FC = () => {
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
               {t(
-                "When you are added to a team, or someone responds to a request you made, we show you a notification in the app. If you follow a player, a tournament or a match, we save what you follow and tell you about it: in the app and, if you allow notifications in our iOS or Android app, on your phone. To do that we store a notification token for your phone and send the message through Apple or Google (Firebase Cloud Messaging). You can unfollow or switch alerts off in Account Settings, turn notifications off in your phone's settings, and signing out removes the token. Deleting your account deletes all of this.",
+                "When you are added to a team, or someone responds to a request you made, we show you a notification in the app. If you follow a player, a tournament or a match, we save what you follow and tell you about it: in the app and, if you allow notifications in our iOS or Android app, on your phone. In the same way we send you a few reminders about your own cricket: your figures after a match, a tournament that starts tomorrow, a match left unfinished, and new posts in the city on your player profile. To do that we store a notification token and the time zone of your phone, so nothing comes at night, and send the message through Apple or Google (Firebase Cloud Messaging). You can unfollow or switch alerts off in Account Settings, turn notifications off in your phone's settings, and signing out removes the token. Deleting your account deletes all of this.",
               )}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

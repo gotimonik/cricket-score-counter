@@ -762,8 +762,16 @@ ins.adsbygoogle.adsense-fixed-slot {
 /* Profile menu in the app bar (AppBar.tsx). */
 .MuiMenu-paper.app-profile-menu {
   border: 0 !important;
-  background: #f7f5ee !important;
+  /* An iPhone lets a list be pulled past its end, which showed an empty strip
+     above the green top. No pulling (iOS 16 and newer); where it can't be
+     turned off, the strip is green as well. */
+  overscroll-behavior: none;
+  background: linear-gradient(#1a4638 50%, #f7f5ee 50%) !important;
   box-shadow: 0 18px 48px rgba(10, 31, 26, 0.3) !important;
+}
+
+.MuiMenu-paper.app-profile-menu > .MuiList-root {
+  background: #f7f5ee;
 }
 
 /* ==========================================================================

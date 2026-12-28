@@ -214,6 +214,14 @@ export const useDo = () => {
   return { busy, run, say, toast };
 };
 
+/** An information line with its buttons under the text, so the text keeps the whole width on phones. */
+export const Notice: React.FC<{ children: React.ReactNode; actions?: React.ReactNode }> = ({ children, actions }) => (
+  <Alert severity="info" sx={{ mb: 2, "& .MuiAlert-message": { flex: 1, minWidth: 0 } }}>
+    {children}
+    {actions && <Box sx={{ mt: 1.25, display: "flex", flexWrap: "wrap", gap: 1 }}>{actions}</Box>}
+  </Alert>
+);
+
 export const whenText = (iso: string | null): string => {
   if (!iso) return "";
   const d = new Date(iso);

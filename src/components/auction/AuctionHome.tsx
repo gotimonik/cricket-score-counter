@@ -5,6 +5,7 @@ import useSWR from "swr";
 import AuctionService, { type AuctionCard, type PlayingAuction } from "../../services/AuctionService";
 import { knownTeams } from "../../hooks/useAuction";
 import AuthService from "../../services/AuthService";
+import { isLate, isQuiet } from "../../utils/auctionQuiet";
 import { amountText } from "../../utils/auctionMoney";
 import AppSpinner from "../AppSpinner";
 import MetaHelmet from "../MetaHelmet";
@@ -40,8 +41,12 @@ const DemoRoom: React.FC = () => {
 
 const STATUS: Record<AuctionCard["status"], string> = { setup: "Getting ready", live: "Live now", paused: "On a break", done: "Finished" };
 
+const statusText = (c: AuctionCard): string =>
+  isQuiet(c.status, c.touchedAt) ? "Not finished yet" : isLate(c.status, c.startsAt) ? "Not started yet" : STATUS[c.status];
+
 const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean; join?: boolean; note?: string }> = ({ card, mine, join, note }) => {
   const live = card.status === "live" || card.status === "paused";
+  const waits = isQuiet(card.status, card.touchedAt) || isLate(card.status, card.startsAt);
   return (
     <Box
       component={RouterLink}
@@ -50,7 +55,7 @@ const AuctionRow: React.FC<{ card: AuctionCard; mine?: boolean; join?: boolean; 
     >
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.name}</Typography>
-        <Note>{[live || mine ? STATUS[card.status] : "", card.practice ? "Practice" : "", card.city, whenText(card.startsAt)].filter(Boolean).join(", ")}</Note>
+        <Note>{[live || mine || waits ? statusText(card) : "", card.practice ? "Practice" : "", card.city, whenText(card.startsAt)].filter(Boolean).join(", ")}</Note>
         {note && <Typography sx={{ mt: 0.25, fontSize: 15, fontWeight: 700, color: A.sold }}>{note}</Typography>}
       </Box>
       <Box sx={{ display: "flex", gap: 0.5, flex: "none" }}>

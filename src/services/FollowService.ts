@@ -1,7 +1,16 @@
 import AuthService from "./AuthService";
 
 export type FollowKind = "player" | "tournament" | "match" | "auction";
-export type AlertPrefs = { matchStart: boolean; wickets: boolean; milestones: boolean; results: boolean };
+export type AlertPrefs = {
+  matchStart: boolean;
+  wickets: boolean;
+  milestones: boolean;
+  results: boolean;
+  /** These three are missing from an older server. */
+  reminders?: boolean;
+  myFigures?: boolean;
+  nearby?: boolean;
+};
 export interface FollowItem {
   kind: FollowKind;
   id: string;

@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Box, Button, IconButton, Popover, Stack, Tooltip, Typography } from "@mui/material";
 import {
+  AlarmRounded,
   NotificationsRounded,
   ForumRounded,
   GavelRounded,
@@ -29,6 +30,7 @@ const ICONS: Record<AppNotification["type"], React.ReactNode> = {
   scorer_joined: <HowToRegRounded />,
   looking_reply: <ForumRounded />,
   auction: <GavelRounded />,
+  reminder: <AlarmRounded />,
 };
 
 const timeAgo = (iso: string) => {

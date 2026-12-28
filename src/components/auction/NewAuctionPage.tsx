@@ -4,6 +4,7 @@ import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
 import { AddRounded, CloseRounded } from "@mui/icons-material";
 import AuctionService from "../../services/AuctionService";
 import AuthService from "../../services/AuthService";
+import { enablePush } from "../../utils/push";
 import { amountText } from "../../utils/auctionMoney";
 import MetaHelmet from "../MetaHelmet";
 import { AmountField, Choice, Toggle } from "./fields";
@@ -52,7 +53,11 @@ const NewAuctionPage: React.FC = () => {
         teams: named.map((t, i) => ({ name: t, color: TEAM_COLORS[i % TEAM_COLORS.length] })),
       }),
     );
-    if (made) navigate(`/auction/${made.code}/desk`, { replace: true });
+    if (made) {
+      navigate(`/auction/${made.code}/desk`, { replace: true });
+      // So a reminder to start or finish it can reach their phone.
+      void enablePush();
+    }
     return undefined;
   };
 

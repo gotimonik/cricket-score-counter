@@ -12,6 +12,9 @@ const TOGGLES: Array<{ key: keyof AlertPrefs; label: string; help: string }> = [
   { key: "wickets", label: "Wickets", help: "Every wicket in the matches you follow" },
   { key: "milestones", label: "Milestones", help: "Fifties, hundreds and three or five wickets" },
   { key: "results", label: "Innings break and result", help: "The target, who won, and the squads after an auction" },
+  { key: "myFigures", label: "Your figures", help: "Your runs and wickets after a match, Man of the Match, and your week" },
+  { key: "reminders", label: "Reminders", help: "Your tournament is tomorrow, or a match was left unfinished" },
+  { key: "nearby", label: "New posts in your city", help: "Teams, players, umpires or scorers wanted near you, at most every 3 days" },
 ];
 const pageOf = (f: FollowItem) => (f.kind === "player" ? `/players/${f.id}` : f.kind === "tournament" ? `/t/${f.id}` : f.kind === "auction" ? `/auction/${f.id}` : `/join-game/${f.id}`);
 
@@ -94,11 +97,11 @@ const AlertSettings: React.FC = () => {
       )}
       {prefs && (
         <Stack sx={{ mt: 1 }}>
-          {TOGGLES.map(({ key, label, help }) => (
+          {TOGGLES.filter(({ key }) => prefs[key] !== undefined).map(({ key, label, help }) => (
             <FormControlLabel
               key={key}
               labelPlacement="start"
-              control={<Switch checked={prefs[key]} onChange={(_, on) => toggle(key, on)} />}
+              control={<Switch checked={Boolean(prefs[key])} onChange={(_, on) => toggle(key, on)} />}
               label={
                 <Box>
                   <Typography sx={{ fontWeight: 800, fontSize: "calc(14.5px * var(--app-font-scale, 1))", color: "#0c3558" }}>{label}</Typography>

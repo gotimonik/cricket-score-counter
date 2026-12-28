@@ -40,10 +40,12 @@ const LookingPage: React.FC = () => {
   const [tab, setTab] = useUrlTab<(typeof TABS)[number]>("tab", TABS, "board");
   const signedIn = AuthService.isLoggedIn();
   const [kind, setKind] = React.useState<LookingKind | "">("");
-  const [query, setQuery] = React.useState("");
-  const [search, setSearch] = React.useState("");
+  // A reminder about new posts opens the board for one city: /looking?q=Surat
+  const [asked] = React.useState(() => (params.get("q") ?? "").trim().slice(0, 60));
+  const [query, setQuery] = React.useState(asked);
+  const [search, setSearch] = React.useState(asked.length >= 2 ? asked : "");
   type Board = { posts: LookingPost[]; pagination: PageMeta };
-  const [before] = React.useState(() => peekPage<Board>("looking||"));
+  const [before] = React.useState(() => peekPage<Board>(`looking||${search}`));
   const [posts, setPosts] = React.useState<LookingPost[] | null>(before?.posts ?? null);
   const [meta, setMeta] = React.useState<PageMeta | null>(before?.pagination ?? null);
   /** Another filter's posts are on their way; the ones shown are the last filter's. */

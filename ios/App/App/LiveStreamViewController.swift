@@ -15,7 +15,8 @@ import WebKit
 /// viewers get. The Android twin is LiveStreamActivity.java.
 final class LiveStreamViewController: UIViewController {
     private enum Video {
-        static let size = CGSize(width: 1280, height: 720)
+        static let sideways = CGSize(width: 1280, height: 720)
+        static let upright = CGSize(width: 720, height: 1280)
         static let fps: Float64 = 30
         static let bitrate = 3_500_000
         static let audioBitrate = 128_000
@@ -39,10 +40,13 @@ final class LiveStreamViewController: UIViewController {
     private enum State { case idle, connecting, live, reconnecting }
 
     /// The app is portrait-only on iPhone. While this is true AppDelegate also
-    /// allows landscape, for this screen.
+    /// allows landscape; this screen then picks one (supportedInterfaceOrientations).
     private(set) static var isOpen = false
 
     private let overlayURL: URL
+    /// An upright video (9:16) instead of a sideways one. Never changes while live.
+    private var upright = false
+    private var videoSize: CGSize { upright ? Video.upright : Video.sideways }
 
     private let mixer = MediaMixer()
     private var overlay: ImageScreenObject?
@@ -67,13 +71,14 @@ final class LiveStreamViewController: UIViewController {
     private var resumeLive = false
 
     private var overlayFailed = false
+    private var adsBlocked = false
     /// The page is up and showing the score (not still loading).
     private var overlayReady = false
     private var snapshotStarted: Date?
     private var timers: [Timer] = []
     private var observers: [NSObjectProtocol] = []
 
-    private let webBox = UIView(frame: CGRect(origin: .zero, size: Video.size))
+    private let webBox = UIView(frame: CGRect(origin: .zero, size: Video.sideways))
     private let web: WKWebView
     private let preview = MTHKView(frame: .zero)
     private let status = PillLabel()
@@ -83,6 +88,16 @@ final class LiveStreamViewController: UIViewController {
     private lazy var muteButton = makeButton("Mute", color: Self.green) { [weak self] in self?.toggleMute() }
     private lazy var flipButton = makeButton("Flip", color: Self.green) { [weak self] in self?.flip() }
     private lazy var shareButton = makeButton("Share", color: Self.green) { [weak self] in self?.shareLink() }
+    private lazy var shapeButton = makeButton("Upright", color: Self.green) { [weak self] in self?.changeShape() }
+    private lazy var backButton = makeButton("‹ Back", color: Self.green) { [weak self] in self?.leaveTapped() }
+    /// The status and the score: next to each other, or one above the other.
+    private lazy var labels = UIStackView(arrangedSubviews: [status, scoreStatus])
+    private lazy var top = UIStackView(arrangedSubviews: [backButton, labels])
+    /// Everything but Go live: a column, or a row under it.
+    private lazy var tools = UIStackView(arrangedSubviews: [muteButton, flipButton, shareButton, shapeButton])
+    private lazy var side = UIStackView(arrangedSubviews: [liveButton, tools])
+    private var sidewaysLayout: [NSLayoutConstraint] = []
+    private var uprightLayout: [NSLayoutConstraint] = []
     private var panel: CameraPanel?
 
     // Going live with a YouTube account (YouTubeLive).
@@ -109,10 +124,14 @@ final class LiveStreamViewController: UIViewController {
     }
 
     init(overlayURL: URL) {
-        self.overlayURL = overlayURL
+        // Tells the page it's drawn on the video of this screen.
+        var link = URLComponents(url: overlayURL, resolvingAgainstBaseURL: false)
+        // Added to the text as it is: the key must not be encoded again.
+        link?.percentEncodedQuery = [link?.percentEncodedQuery, "camera=1"].compactMap { $0 }.joined(separator: "&")
+        self.overlayURL = link?.url ?? overlayURL
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
-        web = OverlayWebView(frame: CGRect(origin: .zero, size: Video.size), configuration: configuration)
+        web = OverlayWebView(frame: CGRect(origin: .zero, size: Video.sideways), configuration: configuration)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -122,7 +141,8 @@ final class LiveStreamViewController: UIViewController {
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape
+        if UIDevice.current.userInterfaceIdiom == .pad { return .all }
+        return upright ? .portrait : .landscape
     }
 
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
@@ -196,7 +216,7 @@ final class LiveStreamViewController: UIViewController {
         cover.backgroundColor = .black
         fill(cover)
 
-        // Same shape as the video (16:9), centred on the screen.
+        // Shows the whole video, whatever its shape (viewDidLayoutSubviews).
         preview.videoGravity = .resizeAspect
         preview.backgroundColor = .black
         preview.preferredFramesPerSecond = Int(Video.fps)
@@ -204,15 +224,13 @@ final class LiveStreamViewController: UIViewController {
         preview.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:))))
         preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
 
-        let back = makeButton("‹ Back", color: Self.green) { [weak self] in self?.leaveTapped() }
-        let top = UIStackView(arrangedSubviews: [back, status, scoreStatus])
         top.spacing = 10
         top.alignment = .center
-        let side = UIStackView(arrangedSubviews: [liveButton, muteButton, flipButton, shareButton])
         side.axis = .vertical
         side.spacing = 12
         notice.isHidden = true
         notice.textAlignment = .center
+        notice.numberOfLines = 0
 
         let safe = view.safeAreaLayoutGuide
         for box in [top, side, notice] {
@@ -223,13 +241,69 @@ final class LiveStreamViewController: UIViewController {
             top.topAnchor.constraint(equalTo: safe.topAnchor, constant: 12),
             top.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
             top.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -12),
-            side.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
-            side.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
             notice.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 10),
             notice.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            notice.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 12),
-            notice.trailingAnchor.constraint(lessThanOrEqualTo: side.leadingAnchor, constant: -12)
+            notice.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 12)
         ])
+        sidewaysLayout = [
+            side.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
+            side.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
+            notice.trailingAnchor.constraint(lessThanOrEqualTo: side.leadingAnchor, constant: -12)
+        ]
+        // Over the bottom of the video, where YouTube puts its chat anyway.
+        uprightLayout = [
+            side.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            side.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -12),
+            notice.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -12)
+        ]
+        arrange()
+    }
+
+    /// Puts the buttons where they belong for a sideways or an upright video.
+    private func arrange() {
+        NSLayoutConstraint.deactivate(upright ? sidewaysLayout : uprightLayout)
+        labels.axis = upright ? .vertical : .horizontal
+        labels.alignment = upright ? .leading : .center
+        labels.spacing = upright ? 6 : 10
+        tools.axis = upright ? .horizontal : .vertical
+        tools.spacing = upright ? 6 : 12
+        NSLayoutConstraint.activate(upright ? uprightLayout : sidewaysLayout)
+        shapeButton.configuration = Self.pill(upright ? "Sideways" : "Upright", color: Self.green)
+        shapeButton.accessibilityLabel = upright ? "Make the video sideways" : "Make the video upright"
+        view.setNeedsLayout()
+    }
+
+    /// A button, not the way the phone is held: many people lock the rotation.
+    private func changeShape() {
+        guard canChangeShape else { return }
+        upright.toggle()
+        // The old picture would be stretched.
+        showOverlay(nil)
+        let size = videoSize
+        webBox.bounds = CGRect(origin: .zero, size: size)
+        web.frame = webBox.bounds
+        resizeVideo(to: size)
+        arrange()
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            view.window?.windowScene?.requestGeometryUpdate(
+                .iOS(interfaceOrientations: upright ? .portrait : .landscape)
+            ) { _ in }
+        }
+    }
+
+    /// Turning the screen from a button needs iOS 16.
+    private var canChangeShape: Bool {
+        guard #available(iOS 16.0, *) else { return false }
+        return state == .idle && !preparing && !resumeLive
+    }
+
+    private func resizeVideo(to size: CGSize) {
+        guard let overlay else { return }
+        Task { @ScreenActor [mixer] in
+            mixer.screen.size = size
+            overlay.size = size
+        }
     }
 
     private func fill(_ child: UIView) {
@@ -240,11 +314,22 @@ final class LiveStreamViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // The page is always laid out at 1280 x 720 and only looks smaller, so
+        // The page is always as big as the video and only looks smaller, so
         // all of it lies on the screen and gets drawn.
-        let scale = min(view.bounds.width / Video.size.width, view.bounds.height / Video.size.height, 1)
+        let scale = min(view.bounds.width / videoSize.width, view.bounds.height / videoSize.height, 1)
         webBox.transform = CGAffineTransform(scaleX: scale, y: scale)
         webBox.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        // Upright: under the labels where the screen is long enough for it.
+        let picture = AVMakeRect(aspectRatio: videoSize, insideRect: view.bounds)
+        let below = max(0, min(top.frame.maxY + 8, view.bounds.height - picture.height))
+        let frame = upright ? CGRect(x: picture.minX, y: below, width: picture.width, height: picture.height) : view.bounds
+        if preview.frame != frame { preview.frame = frame }
+        // Centred, so sideways it needs the room of the buttons on both sides.
+        let room = max(200, view.safeAreaLayoutGuide.layoutFrame.width - (upright ? 24 : 240))
+        if notice.preferredMaxLayoutWidth != room {
+            notice.preferredMaxLayoutWidth = room
+            notice.invalidateIntrinsicContentSize()
+        }
         updateVideoOrientation()
     }
 
@@ -258,7 +343,10 @@ final class LiveStreamViewController: UIViewController {
 
     private func makeButton(_ title: String, color: UIColor, action: @escaping () -> Void) -> UIButton {
         let button = UIButton(configuration: Self.pill(title, color: color), primaryAction: UIAction { _ in action() })
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 84).isActive = true
+        let width = button.widthAnchor.constraint(greaterThanOrEqualToConstant: 84)
+        // Four next to each other on a small phone: gives way there.
+        width.priority = .defaultHigh
+        width.isActive = true
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button
@@ -292,6 +380,7 @@ final class LiveStreamViewController: UIViewController {
         liveButton.configuration = Self.pill(state == .idle ? "Go live" : "Stop", color: Self.red)
         liveButton.isEnabled = !preparing
         shareButton.isHidden = broadcast == nil || state == .idle
+        shapeButton.isHidden = !canChangeShape
         muteButton.configuration = Self.pill(muted ? "Unmute" : "Mute", color: Self.green)
         switch state {
         case .idle:
@@ -578,7 +667,9 @@ final class LiveStreamViewController: UIViewController {
         try? session.setActive(true)
         await mixer.setSessionPreset(.hd1280x720)
         await mixer.setVideoMixerSettings(VideoMixerSettings(mode: .offscreen))
-        overlay = await Self.addOverlay(to: mixer)
+        overlay = await Self.addOverlay(to: mixer, size: videoSize)
+        // Changed while the camera was starting.
+        resizeVideo(to: videoSize)
         await mixer.setVideoOrientation(videoOrientation)
         do {
             try await mixer.attachVideo(device)
@@ -605,11 +696,11 @@ final class LiveStreamViewController: UIViewController {
 
     /// Draws a (still empty) picture the size of the video over the camera.
     @ScreenActor
-    private static func addOverlay(to mixer: MediaMixer) -> ImageScreenObject {
+    private static func addOverlay(to mixer: MediaMixer, size: CGSize) -> ImageScreenObject {
         let screen = mixer.screen
-        screen.size = CGSize(width: 1280, height: 720)
+        screen.size = size
         let overlay = ImageScreenObject()
-        overlay.size = CGSize(width: 1280, height: 720)
+        overlay.size = size
         try? screen.addChild(overlay)
         return overlay
     }
@@ -662,7 +753,7 @@ final class LiveStreamViewController: UIViewController {
     /// Tap to focus (and set the brightness) on that spot.
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         guard cameraReady, let camera else { return }
-        let picture = AVMakeRect(aspectRatio: Video.size, insideRect: preview.bounds)
+        let picture = AVMakeRect(aspectRatio: videoSize, insideRect: preview.bounds)
         let tap = gesture.location(in: preview)
         guard picture.contains(tap), (try? camera.lockForConfiguration()) != nil else { return }
         let point = sensorPoint(
@@ -798,7 +889,7 @@ final class LiveStreamViewController: UIViewController {
             }
             do {
                 try await stream.setVideoSettings(VideoCodecSettings(
-                    videoSize: Video.size,
+                    videoSize: videoSize,
                     bitRate: Video.bitrate,
                     profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
                     maxKeyFrameIntervalDuration: 2,
@@ -879,8 +970,31 @@ final class LiveStreamViewController: UIViewController {
 
     private func loadOverlay() {
         overlayReady = false
-        web.load(URLRequest(url: overlayURL))
+        guard !adsBlocked, let store = WKContentRuleListStore.default() else {
+            web.load(URLRequest(url: overlayURL))
+            return
+        }
+        // An ad on the page would end up in the video.
+        store.compileContentRuleList(forIdentifier: "stream-no-ads", encodedContentRuleList: Self.noAds) { [weak self] rules, _ in
+            guard let self, !self.closed else { return }
+            if let rules, !self.adsBlocked {
+                self.web.configuration.userContentController.add(rules)
+                self.adsBlocked = true
+            }
+            // Without the rules the score still matters more.
+            self.web.load(URLRequest(url: self.overlayURL))
+        }
     }
+
+    /// Google's ads and messages, and Tag Manager, which can bring ads in.
+    private static let noAds = #"""
+    [
+      {"trigger": {"url-filter": "^https?://([^/]+\\.)?googlesyndication\\.com/"}, "action": {"type": "block"}},
+      {"trigger": {"url-filter": "^https?://([^/]+\\.)?doubleclick\\.net/"}, "action": {"type": "block"}},
+      {"trigger": {"url-filter": "^https?://fundingchoicesmessages\\.google\\.com/"}, "action": {"type": "block"}},
+      {"trigger": {"url-filter": "^https?://www\\.googletagmanager\\.com/gtm\\.js"}, "action": {"type": "block"}}
+    ]
+    """#
 
     private func overlayBroke() {
         guard !closed, !overlayFailed else { return }
@@ -905,15 +1019,16 @@ final class LiveStreamViewController: UIViewController {
         if let snapshotStarted, Date().timeIntervalSince(snapshotStarted) < 2 { return }
         let started = Date()
         snapshotStarted = started
+        let shape = upright
         let configuration = WKSnapshotConfiguration()
         configuration.rect = web.bounds
         // In points; the picture comes out at this times the screen's scale.
-        configuration.snapshotWidth = NSNumber(value: Double(Video.size.width / traitCollection.displayScale))
+        configuration.snapshotWidth = NSNumber(value: Double(videoSize.width / traitCollection.displayScale))
         configuration.afterScreenUpdates = false
         web.takeSnapshot(with: configuration) { [weak self] image, _ in
             guard let self, self.snapshotStarted == started else { return }
             self.snapshotStarted = nil
-            guard self.overlayReady, !self.overlayFailed, let picture = image?.cgImage else { return }
+            guard self.overlayReady, !self.overlayFailed, self.upright == shape, let picture = image?.cgImage else { return }
             self.showOverlay(CIImage(cgImage: picture))
         }
     }
@@ -1079,7 +1194,8 @@ private actor StreamBitrate: StreamBitRateStrategy {
 
 // MARK: - Small views
 
-/// White text on a coloured pill. Long text goes on more lines, never cut off.
+/// White text on a coloured pill, on one line. With `numberOfLines = 0` and a
+/// `preferredMaxLayoutWidth`, long text goes on more lines. Never cut off.
 private final class PillLabel: UILabel {
     private let inset = UIEdgeInsets(top: 9, left: 14, bottom: 9, right: 14)
 
@@ -1087,7 +1203,10 @@ private final class PillLabel: UILabel {
         super.init(frame: frame)
         textColor = .white
         font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
-        numberOfLines = 0
+        numberOfLines = 1
+        // Only if a small screen has no room for it.
+        adjustsFontSizeToFitWidth = true
+        minimumScaleFactor = 0.6
         layer.cornerRadius = 17
         layer.borderWidth = 1
         layer.borderColor = UIColor(red: 0xD9 / 255, green: 0xB4 / 255, blue: 0x5A / 255, alpha: 0.55).cgColor
@@ -1101,9 +1220,19 @@ private final class PillLabel: UILabel {
         fatalError("Not used in a storyboard")
     }
 
-    override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines lines: Int) -> CGRect {
-        let text = super.textRect(forBounds: bounds.inset(by: inset), limitedToNumberOfLines: lines)
-        return text.inset(by: UIEdgeInsets(top: -inset.top, left: -inset.left, bottom: -inset.bottom, right: -inset.right))
+    /// Measured here: UILabel leaves the edges out of its own sum, and made the
+    /// pill too narrow for its text ("Not l…").
+    override var intrinsicContentSize: CGSize {
+        let edges = CGSize(width: inset.left + inset.right, height: inset.top + inset.bottom)
+        let wraps = numberOfLines == 0 && preferredMaxLayoutWidth > 0
+        let room = wraps ? preferredMaxLayoutWidth - edges.width : CGFloat.greatestFiniteMagnitude
+        let size = ((text ?? "") as NSString).boundingRect(
+            with: CGSize(width: room, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font as Any],
+            context: nil
+        ).size
+        return CGSize(width: ceil(size.width) + edges.width + 1, height: ceil(size.height) + edges.height)
     }
 
     override func drawText(in rect: CGRect) {

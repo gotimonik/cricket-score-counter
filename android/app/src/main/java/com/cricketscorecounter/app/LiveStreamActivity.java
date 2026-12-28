@@ -5,6 +5,7 @@ import android.accounts.AccountManager;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
@@ -32,6 +33,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -85,8 +87,9 @@ import java.util.Locale;
 public class LiveStreamActivity extends AppCompatActivity implements ConnectChecker, SurfaceHolder.Callback {
     static final String EXTRA_OVERLAY_URL = "overlayUrl";
 
-    private static final int WIDTH = 1280;
-    private static final int HEIGHT = 720;
+    /** The long and the short side of the video. */
+    private static final int LONG = 1280;
+    private static final int SHORT = 720;
     private static final int FPS = 30;
     private static final int VIDEO_BITRATE = 3_500_000;
     private static final int AUDIO_BITRATE = 128_000;
@@ -114,6 +117,15 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
 
     private SurfaceView preview;
     private WebView web;
+    private FrameLayout previewBox;
+    /** The status and the score: next to each other, or one above the other. */
+    private LinearLayout labels;
+    /** Everything but Go live: a column, or a row under it. */
+    private LinearLayout tools;
+    private LinearLayout side;
+    private Button shapeButton;
+    /** An upright video (9:16) instead of a sideways one. Never changes while live. */
+    private boolean upright;
     private TextView status;
     private TextView notice;
     /** Is the score coming through from the phone that is scoring? */
@@ -190,7 +202,8 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         buildLayout();
         hideSystemBars();
-        web.loadUrl(url);
+        // Tells the page it's drawn on the video of this screen.
+        web.loadUrl(android.net.Uri.parse(url).buildUpon().appendQueryParameter("camera", "1").build().toString());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -216,6 +229,16 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         bars.hide(WindowInsetsCompat.Type.systemBars());
     }
 
+    /** Google's ads and messages, and Tag Manager, which can bring ads in. */
+    private static boolean isAd(android.net.Uri url) {
+        String host = url.getHost();
+        if (host == null) return false;
+        return host.endsWith("googlesyndication.com")
+            || host.endsWith("doubleclick.net")
+            || host.equals("fundingchoicesmessages.google.com")
+            || (host.equals("www.googletagmanager.com") && "/gtm.js".equals(url.getPath()));
+    }
+
     @SuppressLint({ "SetJavaScriptEnabled", "ClickableViewAccessibility" })
     private void buildLayout() {
         FrameLayout root = new FrameLayout(this);
@@ -239,6 +262,13 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !LiveStreamPlugin.isOverlayUrl(request.getUrl().toString());
+            }
+
+            /** An ad on the page would end up in the video. */
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!isAd(request.getUrl())) return null;
+                return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
             }
 
             @Override
@@ -268,18 +298,20 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
                 return true;
             }
         });
-        root.addView(web, new FrameLayout.LayoutParams(WIDTH, HEIGHT));
+        root.addView(web, new FrameLayout.LayoutParams(LONG, SHORT));
 
-        // Same shape as the video (16:9), centred on the screen.
+        // Same shape as the video, centred on the screen.
         preview = new SurfaceView(this);
         preview.getHolder().addCallback(this);
-        FrameLayout previewBox = new FrameLayout(this) {
+        previewBox = new FrameLayout(this) {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
                 int w = MeasureSpec.getSize(widthSpec);
                 int h = MeasureSpec.getSize(heightSpec);
-                if (w * HEIGHT > h * WIDTH) w = h * WIDTH / HEIGHT;
-                else h = w * HEIGHT / WIDTH;
+                int across = videoWidth();
+                int down = videoHeight();
+                if (w * down > h * across) w = h * across / down;
+                else h = w * down / across;
                 super.onMeasure(
                     MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
@@ -320,15 +352,17 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(button("‹ Back", GREEN, v -> confirmLeave()));
+        labels = new LinearLayout(this);
         status = label();
-        top.addView(status, spaced());
+        labels.addView(status);
         scoreStatus = label();
         scoreStatus.setText("Score: connecting…");
-        top.addView(scoreStatus, spaced());
+        labels.addView(scoreStatus);
+        top.addView(labels, spaced());
         FrameLayout.LayoutParams topParams = wrap(Gravity.TOP | Gravity.START);
         root.addView(top, topParams);
 
-        LinearLayout side = new LinearLayout(this);
+        side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setGravity(Gravity.CENTER_HORIZONTAL);
         liveButton = button("Go live", RED, v -> {
@@ -337,31 +371,89 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
             else askForKey();
         });
         side.addView(liveButton);
+        tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER);
+        side.addView(tools, below());
         muteButton = button("Mute", GREEN, v -> toggleMute());
-        side.addView(muteButton, below());
-        side.addView(button("Flip", GREEN, v -> {
+        tools.addView(muteButton);
+        tools.addView(button("Flip", GREEN, v -> {
             if (camera != null && camera.isRunning()) camera.switchCamera();
-        }), below());
+        }));
         replayButton = button("Replay", GREEN, v -> {
             if (replaying) endReplay();
             else startReplay(true);
         });
         replayButton.setVisibility(View.GONE);
-        side.addView(replayButton, below());
+        tools.addView(replayButton);
         shareButton = button("Share", GREEN, v -> shareLink());
         shareButton.setVisibility(View.GONE);
-        side.addView(shareButton, below());
-        root.addView(side, wrap(Gravity.END | Gravity.CENTER_VERTICAL));
+        tools.addView(shareButton);
+        shapeButton = button("Upright", GREEN, v -> changeShape());
+        tools.addView(shapeButton);
+        root.addView(side);
 
         notice = label();
         notice.setVisibility(View.GONE);
         // Below the buttons in the top row.
-        FrameLayout.LayoutParams noticeParams = wrap(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        noticeParams.topMargin = dp(68);
-        root.addView(notice, noticeParams);
+        root.addView(notice);
 
+        arrange();
         setContentView(root);
         render();
+    }
+
+    private int videoWidth() {
+        return upright ? SHORT : LONG;
+    }
+
+    private int videoHeight() {
+        return upright ? LONG : SHORT;
+    }
+
+    /** Puts everything where it belongs for a sideways or an upright video. */
+    private void arrange() {
+        web.setLayoutParams(new FrameLayout.LayoutParams(videoWidth(), videoHeight()));
+        labels.setOrientation(upright ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams second = wrapped();
+        if (upright) second.topMargin = dp(6);
+        else second.setMarginStart(dp(10));
+        scoreStatus.setLayoutParams(second);
+        tools.setOrientation(upright ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (int i = 0; i < tools.getChildCount(); i++) {
+            LinearLayout.LayoutParams params = wrapped();
+            if (upright) params.setMargins(dp(3), 0, dp(3), 0);
+            else if (i > 0) params.topMargin = dp(12);
+            Button tool = (Button) tools.getChildAt(i);
+            tool.setLayoutParams(params);
+            // Four of them have to fit next to each other on a small phone.
+            tool.setMinWidth(dp(upright ? 68 : 84));
+            tool.setMinimumWidth(dp(upright ? 68 : 84));
+            tool.setPadding(dp(upright ? 10 : 16), 0, dp(upright ? 10 : 16), 0);
+        }
+        // Upright: over the bottom of the video, where YouTube puts its chat anyway.
+        side.setLayoutParams(wrap(upright ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.END | Gravity.CENTER_VERTICAL));
+        FrameLayout.LayoutParams under = wrap(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        under.topMargin = dp(upright ? 104 : 68);
+        notice.setLayoutParams(under);
+        shapeButton.setText(upright ? "Sideways" : "Upright");
+        shapeButton.setContentDescription(upright ? "Make the video sideways" : "Make the video upright");
+        previewBox.requestLayout();
+    }
+
+    /** A button, not the way the phone is held: many people lock the rotation. */
+    private void changeShape() {
+        if (state != State.IDLE || preparing || resumeLive) return;
+        // The camera starts again with the new shape once the preview has it (surfaceChanged).
+        stopCamera();
+        upright = !upright;
+        setRequestedOrientation(upright ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        arrange();
+        // Should the preview keep its size: start anyway.
+        main.postDelayed(this::startCamera, 1500);
+    }
+
+    private static LinearLayout.LayoutParams wrapped() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private static FrameLayout.LayoutParams match() {
@@ -442,6 +534,7 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
         liveButton.setText(idle ? "Go live" : "Stop");
         liveButton.setEnabled(!preparing);
         liveButton.setAlpha(preparing ? 0.5f : 1f);
+        shapeButton.setVisibility(idle && !preparing && !resumeLive ? View.VISIBLE : View.GONE);
         replayButton.setVisibility(state == State.LIVE || replaying ? View.VISIBLE : View.GONE);
         replayButton.setText(replaying ? "Camera" : "Replay");
         shareButton.setVisibility(broadcast != null && !idle ? View.VISIBLE : View.GONE);
@@ -829,9 +922,10 @@ public class LiveStreamActivity extends AppCompatActivity implements ConnectChec
                 stream.getStreamClient().setReTries(1000);
                 stream.setRecordController(replayBuffer);
             }
-            // Rotation 0: the screen is locked to landscape.
+            // The screen is locked to the shape of the video. The library wants the
+            // sizes of a sideways video and turns them itself at rotation 90.
             boolean ready =
-                stream.prepareVideo(WIDTH, HEIGHT, VIDEO_BITRATE, FPS, 2, 0) &&
+                stream.prepareVideo(LONG, SHORT, VIDEO_BITRATE, FPS, 2, upright ? 90 : 0) &&
                 stream.prepareAudio(SAMPLE_RATE, true, AUDIO_BITRATE, false, true);
             if (!ready) {
                 showNotice("This phone can't stream in 720p.");

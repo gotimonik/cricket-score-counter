@@ -76,7 +76,7 @@
 
         </activity>
 
-        <!-- Camera + score overlay → YouTube. Landscape only. -->
+        <!-- Camera + score overlay → YouTube. Opens in landscape; its "Upright" button turns it. -->
         <activity
             android:name=".LiveStreamActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"

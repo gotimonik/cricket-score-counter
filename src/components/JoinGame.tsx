@@ -22,7 +22,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import MetaHelmet from "./MetaHelmet";
 import { useTranslation } from "react-i18next";
 import AppBar from "./AppBar";
-import { useAdMob } from "../hooks/useAdMob";
 import { LAST_JOINED_GAME_ID_KEY, normalizeGameId } from "../utils/gameId";
 import PageTitleWithBack from "./PageTitleWithBack";
 import { BOARD } from "../utils/brand";
@@ -58,7 +57,6 @@ const JoinGame: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const { showInterstitial } = useAdMob();
 
   const joinGame = (rawId: string) => {
     const id = normalizeGameId(rawId);
@@ -73,7 +71,6 @@ const JoinGame: React.FC = () => {
       // storage blocked: joining still works, just no "reload" shortcut
     }
     navigate(`/join-game/${encodeURIComponent(id)}`);
-    showInterstitial();
   };
 
   const handleJoin = (e: React.FormEvent) => {

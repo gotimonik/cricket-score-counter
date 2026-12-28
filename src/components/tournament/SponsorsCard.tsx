@@ -185,10 +185,10 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
         cancelText="Cancel"
         confirmText="Remove"
         onClose={() => setRemoving(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           const gone = removing;
+          if (gone) await saveList(sponsors.filter((s) => s.id !== gone.id));
           setRemoving(null);
-          if (gone) void saveList(sponsors.filter((s) => s.id !== gone.id));
         }}
       />
     </Paper>

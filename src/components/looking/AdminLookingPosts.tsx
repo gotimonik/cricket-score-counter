@@ -116,10 +116,10 @@ const AdminLookingPosts: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
         content="They are signed out everywhere and can't sign in, and their posts and replies leave the board. You can unban them later: choose All here and look for one of their posts."
         confirmText="Ban account"
         onClose={() => setBanning(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           const target = banning;
+          if (target) await change(target.postId, () => AdminService.setUserBanned(target.account.id, true));
           setBanning(null);
-          if (target) void change(target.postId, () => AdminService.setUserBanned(target.account.id, true));
         }}
       />
     </Stack>

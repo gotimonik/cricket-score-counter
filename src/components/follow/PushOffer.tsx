@@ -4,26 +4,7 @@ import { NotificationsActiveRounded } from "@mui/icons-material";
 import AuthService from "../../services/AuthService";
 import { BOARD } from "../../utils/brand";
 import { enablePush, pushState } from "../../utils/push";
-
-const LATER_KEY = "csc-push-offer-later";
-const DAY = 24 * 60 * 60_000;
-/** After "Not now": once more a month later, then never again. */
-const mayOffer = (): boolean => {
-  try {
-    const { times = 0, at = 0 } = JSON.parse(localStorage.getItem(LATER_KEY) ?? "{}") ?? {};
-    return times === 0 || (times === 1 && Date.now() - at > 30 * DAY);
-  } catch {
-    return true;
-  }
-};
-const saidLater = () => {
-  try {
-    const { times = 0 } = JSON.parse(localStorage.getItem(LATER_KEY) ?? "{}") ?? {};
-    localStorage.setItem(LATER_KEY, JSON.stringify({ times: times + 1, at: Date.now() }));
-  } catch {
-    // It may be offered again then.
-  }
-};
+import { OFFER_TEXT, OFFER_TITLE, mayOffer, onOfferAnswered, saidLater } from "../../utils/pushOffer";
 
 /**
  * Home, only in the iPhone and Android apps, for people who are signed in and
@@ -42,9 +23,12 @@ const PushOffer: React.FC = () => {
     };
     look();
     const stop = AuthService.subscribe(look);
+    // Answered in the pop-up on top of this page (PushWelcome).
+    const answered = onOfferAnswered(() => setShow(false));
     return () => {
       gone = true;
       stop();
+      answered();
     };
   }, []);
   if (!show) return null;
@@ -58,9 +42,9 @@ const PushOffer: React.FC = () => {
       <Box sx={{ display: "flex", gap: 1.25, alignItems: "flex-start" }}>
         <NotificationsActiveRounded sx={{ color: BOARD.gold, mt: 0.25 }} />
         <Box sx={{ minWidth: 0 }}>
-          <Typography id="push-offer-title" component="h2" sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.3, color: "#fff" }}>Get your figures on your phone</Typography>
+          <Typography id="push-offer-title" component="h2" sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.3, color: "#fff" }}>{OFFER_TITLE}</Typography>
           <Typography sx={{ mt: 0.5, fontSize: 14.5, lineHeight: 1.5, color: "rgba(255,255,255,0.88)" }}>
-            Your runs and wickets after a match, a reminder the evening before your tournament, and matches you left unfinished. Never at night, at most two reminders a day.
+            {OFFER_TEXT}
           </Typography>
         </Box>
       </Box>

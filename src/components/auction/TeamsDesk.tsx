@@ -28,8 +28,8 @@ const TeamDialog: React.FC<Props & { team: AuctionTeam | null; onClose: () => vo
     if (next) { show(next); onClose(); }
   };
   const remove = async () => {
-    setRemoving(false);
     const next = team && (await run(() => AuctionService.removeTeam(code, authKey, team.id), "Team removed"));
+    setRemoving(false);
     if (next) { show(next); onClose(); }
   };
   return (

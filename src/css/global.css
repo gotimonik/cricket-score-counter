@@ -102,6 +102,17 @@ body {
     color-mix(in srgb, var(--app-accent-start, #43cea2) 12%, transparent 88%);
 }
 
+/* Fields: select, copy, cut and paste as everywhere else. Without this the
+ * rule above takes that away, most of all on iPhones. */
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable="true"] * {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 img,
 svg,
 canvas,
@@ -343,6 +354,55 @@ html[data-reduced-motion="true"] *::after {
 /* A loading indicator must still show progress with Reduce Motion on:
  * keep a slow spin, drop the pulse. */
 html[data-reduced-motion="true"] .app-loader-ring {
+  -webkit-animation: appLoaderSpin 1.8s linear infinite !important;
+  animation: appLoaderSpin 1.8s linear infinite !important;
+}
+
+/* A pressed button that waits for the server (utils/pressWait.ts). The text
+ * keeps its place so the button doesn't change size, and the ring takes the
+ * colour the text had. */
+[data-waiting][data-waiting][data-waiting] {
+  pointer-events: none;
+  cursor: progress;
+}
+
+[data-waiting~="static"][data-waiting][data-waiting] {
+  position: relative;
+}
+
+[data-waiting]:not([data-waiting~="card"]),
+[data-waiting]:not([data-waiting~="card"]) * {
+  -webkit-text-fill-color: transparent !important;
+}
+
+[data-waiting]:not([data-waiting~="card"]) svg,
+[data-waiting]:not([data-waiting~="card"]) img {
+  opacity: 0 !important;
+}
+
+[data-waiting~="card"] > * {
+  opacity: 0.45;
+}
+
+[data-waiting][data-waiting][data-waiting]::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--wait-color, currentColor);
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  background: none;
+  -webkit-animation: appLoaderSpin 0.9s linear infinite;
+  animation: appLoaderSpin 0.9s linear infinite;
+}
+
+html[data-reduced-motion="true"] [data-waiting][data-waiting][data-waiting]::after {
   -webkit-animation: appLoaderSpin 1.8s linear infinite !important;
   animation: appLoaderSpin 1.8s linear infinite !important;
 }
@@ -1013,6 +1073,13 @@ ins.adsbygoogle.adsense-fixed-slot {
 
   .app-header:has(.app-header-title .page-title-bar) .app-header-get-app svg {
     font-size: 20px;
+  }
+
+  /* The smallest phones: the title needs that room. */
+  @media (max-width: 345px) {
+    .app-header:has(.app-header-title .page-title-bar) .app-header-get-app {
+      display: none;
+    }
   }
 
   /* The bottom menu has Home. */

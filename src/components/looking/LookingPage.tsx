@@ -146,7 +146,6 @@ const LookingPage: React.FC = () => {
   const act = (about: About, next: (value: About) => void) => (signedIn ? next(about) : signIn(PATH));
   const block = async () => {
     const about = blocking;
-    setBlocking(null);
     if (!about) return;
     try {
       await LookingService.block(about.postId, about.replyId);
@@ -154,6 +153,8 @@ const LookingPage: React.FC = () => {
       reload();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : t("Something went wrong. Please try again."));
+    } finally {
+      setBlocking(null);
     }
   };
 
@@ -222,7 +223,7 @@ const LookingPage: React.FC = () => {
           </FilterBar>
 
           {problem ? (
-            <Alert severity="error" action={<Button onClick={reload} sx={quietButtonSx}>{t("Try again")}</Button>}>{problem}</Alert>
+            <Alert severity="error" action={<Button onClick={reload} data-loads sx={quietButtonSx}>{t("Try again")}</Button>}>{problem}</Alert>
           ) : tab === "mine" ? (
             !signedIn ? (
               box(t("Sign in to see your posts"), t("Your posts, the replies to them and your own replies are here."), <Button onClick={() => signIn(`${PATH}?tab=mine`)} sx={goldButtonSx}>{t("Sign in")}</Button>)

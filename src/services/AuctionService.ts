@@ -203,6 +203,23 @@ const at = (code: string, rest = "") => `/${encodeURIComponent(code)}${rest}`;
 const AuctionService = {
   list: () => send<{ mine: AuctionCard[]; playing?: PlayingAuction[]; wanted?: AuctionCard[]; live: AuctionCard[]; soon: AuctionCard[]; done: AuctionCard[] }>(""),
   live: () => send<{ live: LiveAuction[] }>("/live"),
+  /** Public auctions, and the signed-in person's own, by name, city, organizer or team. */
+  search: async (q: string): Promise<AuctionCard[]> => {
+    try {
+      return (await send<{ auctions: AuctionCard[] }>(`/search?q=${encodeURIComponent(q)}`)).auctions;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      // A server that can't search yet: look through its lists.
+      const lists = await AuctionService.list();
+      const found = new Map<string, AuctionCard>();
+      [lists.mine, lists.live, lists.wanted, lists.soon, lists.done].forEach((cards) =>
+        cards?.forEach((a) => {
+          if ([a.name, a.city, a.organizerName, ...a.teams.map((team) => team.name)].some((v) => (v ?? "").toLowerCase().includes(q.toLowerCase()))) found.set(a.code, a);
+        }),
+      );
+      return Array.from(found.values());
+    }
+  },
   waiting: () => send<{ waiting: WaitingAuction[] }>("/waiting"),
   create: (body: Json) => send<{ code: string }>("", "POST", body),
   get: (code: string, key = "") => send<AuctionState>(at(code, key ? `?key=${encodeURIComponent(key)}` : "")),

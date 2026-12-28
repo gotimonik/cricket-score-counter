@@ -268,7 +268,6 @@ const MyTournamentsTab: React.FC<{ onNotice: (m: string) => void }> = ({ onNotic
         onClose={() => setLeaving(null)}
         onConfirm={async () => {
           const t = leaving;
-          setLeaving(null);
           if (!t) return;
           try {
             await PlayerAccountService.leaveTeam(t.teamId);
@@ -276,6 +275,8 @@ const MyTournamentsTab: React.FC<{ onNotice: (m: string) => void }> = ({ onNotic
             load();
           } catch (e) {
             onNotice(e instanceof Error ? e.message : "Couldn't leave the squad.");
+          } finally {
+            setLeaving(null);
           }
         }}
       />

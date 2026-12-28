@@ -100,14 +100,14 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
         cancelText="Cancel"
         confirmText="Remove"
         onClose={() => setRemoving(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           const who = removing;
-          setRemoving(null);
           if (!who) return;
-          void run(async () => {
+          await run(async () => {
             if (data?.inviteToken) await ScorerService.deleteInvite(tournamentId);
             return ScorerService.remove(tournamentId, who.userId);
           }, `${who.name} was removed.`);
+          setRemoving(null);
         }}
       />
     </Paper>

@@ -23,6 +23,7 @@ import ContentPageShell, {
 } from "./ContentPageShell";
 import RelatedGuideLinks from "./RelatedGuideLinks";
 import Ground3DViewer from "./grounds/Ground3DViewer";
+import StadiumViewer from "./grounds/StadiumViewer";
 import GroundPicker from "./grounds/GroundPicker";
 import ModeTabs from "./grounds/ModeTabs";
 import { BOARD } from "../utils/brand";
@@ -72,9 +73,13 @@ const CricketGroundsPage: React.FC = () => {
   const [handedness, setHandedness] = React.useState<Handedness>("right");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
+  const [view, setView] = React.useState<"stadium" | "field">("stadium");
+
   const preset = findPreset(presetId);
 
   if (!ground) return <Navigate to="/cricket-grounds" replace />;
+
+  const touring = view === "stadium";
 
   const check = checkPreset(ground, preset, handedness);
   const selected = selectedId ? positionById(selectedId) : undefined;
@@ -93,6 +98,7 @@ const CricketGroundsPage: React.FC = () => {
     const inPreset = preset.fielders.some((f) => f.id === id);
     if (!inPreset) setPresetId("all-positions");
     setSelectedId(id);
+    setView("field");
     document.getElementById("ground-viewer")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
@@ -163,18 +169,49 @@ const CricketGroundsPage: React.FC = () => {
         <GroundPicker selectedSlug={ground.slug} onSelect={selectGround} />
 
         {/* ------------------------------------------------ 3D viewer */}
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          value={view}
+          onChange={(_, value: "stadium" | "field" | null) => value && setView(value)}
+          aria-label="What to see in 3D"
+          sx={{
+            mb: 1.25,
+            background: "#fff",
+            borderRadius: 2,
+            "& .MuiToggleButton-root": {
+              fontWeight: 800,
+              textTransform: "none",
+              fontSize: 14,
+              py: 1,
+              lineHeight: 1.25,
+              color: "#0F2E25",
+            },
+            "& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": {
+              background: BOARD.green,
+              color: "#ffffff",
+            },
+          }}
+        >
+          <ToggleButton value="stadium">{ground.scene.style === "bank" ? "Ground tour" : "Stadium tour"}</ToggleButton>
+          <ToggleButton value="field">Fielding positions</ToggleButton>
+        </ToggleButtonGroup>
         <Box id="ground-viewer" sx={{ scrollMarginTop: "90px" }}>
-          <Ground3DViewer
-            ground={ground}
-            preset={preset}
-            handedness={handedness}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-          />
+          {touring ? (
+            <StadiumViewer key={ground.slug} ground={ground} />
+          ) : (
+            <Ground3DViewer
+              ground={ground}
+              preset={preset}
+              handedness={handedness}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          )}
         </Box>
 
         {/* ------------------------------------------------ field controls */}
-        <Box sx={{ mt: 2 }}>
+        <Box sx={{ mt: 2, display: touring ? "none" : "block" }}>
           <Typography component="h2" sx={{ ...contentSubheading, mb: 1 }}>
             Field setting
           </Typography>

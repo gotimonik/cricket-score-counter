@@ -105,7 +105,7 @@ const AuctionPage: React.FC = () => {
     },
   });
   if (!state) {
-    return <AuctionFrame>{problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" onClick={() => void reload()}>Try again</Button></Empty> : <Box sx={{ display: "grid", placeItems: "center", py: 8 }}><AppSpinner size={34} /></Box>}</AuctionFrame>;
+    return <AuctionFrame>{problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" data-loads onClick={() => void reload()}>Try again</Button></Empty> : <Box sx={{ display: "grid", placeItems: "center", py: 8 }}><AppSpinner size={34} /></Box>}</AuctionFrame>;
   }
   const { auction, status } = state;
   const sold = state.players.filter((p) => p.status === "sold").length;

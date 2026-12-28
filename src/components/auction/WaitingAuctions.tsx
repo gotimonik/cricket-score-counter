@@ -40,8 +40,9 @@ const WaitingAuctions: React.FC = () => {
     }
   };
   const finish = async (a: WaitingAuction) => {
+    const done = await run(() => AuctionService.host(a.code, "", "finish", { force: true }), `${a.name} is finished`);
     setEnding(null);
-    if (await run(() => AuctionService.host(a.code, "", "finish", { force: true }), `${a.name} is finished`)) void mutate();
+    if (done) void mutate();
   };
 
   return (
@@ -75,7 +76,7 @@ const WaitingAuctions: React.FC = () => {
           })}
         </Box>
       )}
-      <ConfirmDialog open={Boolean(ending)} title="Finish the auction?" content="Everyone sees the final squads. You can open it again if you need to." confirmText="Finish" onClose={() => setEnding(null)} onConfirm={() => { if (ending) void finish(ending); }} />
+      <ConfirmDialog open={Boolean(ending)} title="Finish the auction?" content="Everyone sees the final squads. You can open it again if you need to." confirmText="Finish" onClose={() => setEnding(null)} onConfirm={() => (ending ? finish(ending) : undefined)} />
       {toast}
     </AuctionTheme>
   );

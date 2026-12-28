@@ -1687,12 +1687,15 @@ const TournamentDetail: React.FC = () => {
         confirmText="Stop scoring"
         onClose={() => setLeaveScoringOpen(false)}
         onConfirm={() => {
-          setLeaveScoringOpen(false);
           const me = (AuthService.getUser() as { id?: string } | null)?.id;
-          if (!selectedTournament || !me) return;
-          ScorerService.remove(selectedTournament.id, me)
+          if (!selectedTournament || !me) {
+            setLeaveScoringOpen(false);
+            return undefined;
+          }
+          return ScorerService.remove(selectedTournament.id, me)
             .then(() => navigate("/tournaments", { replace: true }))
-            .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."));
+            .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong."))
+            .finally(() => setLeaveScoringOpen(false));
         }}
       />
       <ShareSheet

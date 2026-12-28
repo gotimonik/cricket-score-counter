@@ -60,7 +60,7 @@ const DeskPage: React.FC = () => {
       <AuctionFrame title="Auction desk">
         {state && !state.me.host ? (
           <Empty title="This desk belongs to the organizer" text="Sign in with the account that made the auction, or open the helper link they sent you."><LinkButton to={`/auction/${code}`} variant="contained">Watch the auction</LinkButton></Empty>
-        ) : problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" onClick={() => void reload()}>Try again</Button></Empty> : <Box sx={{ display: "grid", placeItems: "center", py: 8 }}><AppSpinner size={34} /></Box>}
+        ) : problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" data-loads onClick={() => void reload()}>Try again</Button></Empty> : <Box sx={{ display: "grid", placeItems: "center", py: 8 }}><AppSpinner size={34} /></Box>}
       </AuctionFrame>
     );
   }
@@ -171,7 +171,7 @@ const DeskPage: React.FC = () => {
           </Box>
         )}
       </AuctionFrame>
-      <ConfirmDialog open={ending} title="Finish the auction?" content={`${onStage ? `${onStage.name} hasn't been sold yet and goes back on the list. ` : ""}Everyone sees the final squads. You can open it again if you need to.`} confirmText="Finish" onClose={() => setEnding(false)} onConfirm={() => { setEnding(false); void act("finish", { force: true }); }} />
+      <ConfirmDialog open={ending} title="Finish the auction?" content={`${onStage ? `${onStage.name} hasn't been sold yet and goes back on the list. ` : ""}Everyone sees the final squads. You can open it again if you need to.`} confirmText="Finish" onClose={() => setEnding(false)} onConfirm={async () => { await act("finish", { force: true }); setEnding(false); }} />
       {card && <SoldCardDialog state={state} player={card} onClose={() => setCard(null)} />}
       {toast}
     </>

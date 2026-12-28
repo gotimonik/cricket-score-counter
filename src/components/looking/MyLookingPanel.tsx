@@ -114,10 +114,10 @@ const MyLookingPanel: React.FC<{ data: MyLooking; onChanged: (message: string) =
         content="The post and all replies to it are deleted. This can't be undone."
         confirmText="Delete"
         onClose={() => setRemoving("")}
-        onConfirm={() => {
+        onConfirm={async () => {
           const id = removing;
+          await run(id, () => LookingService.remove(id), t("Your post is deleted."));
           setRemoving("");
-          void run(id, () => LookingService.remove(id), t("Your post is deleted."));
         }}
       />
     </Stack>

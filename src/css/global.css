@@ -358,6 +358,55 @@ html[data-reduced-motion="true"] .app-loader-ring {
   animation: appLoaderSpin 1.8s linear infinite !important;
 }
 
+/* A pressed button that waits for the server (utils/pressWait.ts). The text
+ * keeps its place so the button doesn't change size, and the ring takes the
+ * colour the text had. */
+[data-waiting][data-waiting][data-waiting] {
+  pointer-events: none;
+  cursor: progress;
+}
+
+[data-waiting~="static"][data-waiting][data-waiting] {
+  position: relative;
+}
+
+[data-waiting]:not([data-waiting~="card"]),
+[data-waiting]:not([data-waiting~="card"]) * {
+  -webkit-text-fill-color: transparent !important;
+}
+
+[data-waiting]:not([data-waiting~="card"]) svg,
+[data-waiting]:not([data-waiting~="card"]) img {
+  opacity: 0 !important;
+}
+
+[data-waiting~="card"] > * {
+  opacity: 0.45;
+}
+
+[data-waiting][data-waiting][data-waiting]::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--wait-color, currentColor);
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  background: none;
+  -webkit-animation: appLoaderSpin 0.9s linear infinite;
+  animation: appLoaderSpin 0.9s linear infinite;
+}
+
+html[data-reduced-motion="true"] [data-waiting][data-waiting][data-waiting]::after {
+  -webkit-animation: appLoaderSpin 1.8s linear infinite !important;
+  animation: appLoaderSpin 1.8s linear infinite !important;
+}
+
 /* MUI <CircularProgress> spinners (tournament pages, buttons, etc.).
  * MUI animates them with its own emotion keyframes, which were frozen in
  * the iOS app (and are switched off entirely by Reduce Motion), leaving a

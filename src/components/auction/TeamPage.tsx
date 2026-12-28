@@ -94,7 +94,7 @@ const TeamPage: React.FC = () => {
     return (
       <AuctionFrame title="Your team">
         {state ? <Empty title="This link doesn't work any more" text="Ask the organizer to send your team's bidding link again."><LinkButton to={`/auction/${code}`} variant="contained">Watch the auction</LinkButton></Empty>
-          : problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" onClick={() => void reload()}>Try again</Button></Empty>
+          : problem ? <Empty title="The auction didn't open" text={problem}><Button variant="contained" data-loads onClick={() => void reload()}>Try again</Button></Empty>
           : <Box sx={{ display: "grid", placeItems: "center", py: 8 }}><AppSpinner size={34} /></Box>}
       </AuctionFrame>
     );

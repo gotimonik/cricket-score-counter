@@ -175,8 +175,8 @@ const SettingsDesk: React.FC<{ state: AuctionState; code: string; authKey: strin
           <Note sx={{ mt: 1 }}>Next season gets the same teams, players and settings. Everyone goes back on the list, and teams can use right to match for their old players.</Note>
         </Panel>
       )}
-      <ConfirmDialog open={asking === "copy"} title="Start next season?" content="A new auction is made. This one stays as it is." confirmText="Start" onClose={() => setAsking("")} onConfirm={async () => { setAsking(""); const made = await run(() => AuctionService.copy(code, a.name)); if (made) navigate(`/auction/${made.code}/desk`); }} />
-      <ConfirmDialog open={asking === "delete"} title={`Delete ${a.name}?`} content="Teams, players, bids and results are deleted for everyone. This can't be undone." confirmText="Delete" onClose={() => setAsking("")} onConfirm={async () => { setAsking(""); if (await run(() => AuctionService.remove(code))) navigate("/auction", { replace: true }); }} />
+      <ConfirmDialog open={asking === "copy"} title="Start next season?" content="A new auction is made. This one stays as it is." confirmText="Start" onClose={() => setAsking("")} onConfirm={async () => { const made = await run(() => AuctionService.copy(code, a.name)); setAsking(""); if (made) navigate(`/auction/${made.code}/desk`); }} />
+      <ConfirmDialog open={asking === "delete"} title={`Delete ${a.name}?`} content="Teams, players, bids and results are deleted for everyone. This can't be undone." confirmText="Delete" onClose={() => setAsking("")} onConfirm={async () => { const gone = await run(() => AuctionService.remove(code)); setAsking(""); if (gone) navigate("/auction", { replace: true }); }} />
     </Box>
   );
 };

@@ -1,3 +1,5 @@
+import { withPressWait } from "../utils/pressWait";
+
 const AUTH_TOKEN_KEY = "cricket-auth-token";
 const AUTH_REFRESH_TOKEN_KEY = "cricket-auth-refresh-token";
 const AUTH_USER_KEY = "cricket-auth-user";
@@ -65,7 +67,7 @@ export const ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
 const parseResponse = async <T>(response: Response): Promise<T> =>
   (await response.json().catch(() => ({}))) as T;
 
-const postAuth = async <T extends Record<string, unknown>>(
+const sendAuth = async <T extends Record<string, unknown>>(
   path: string,
   payload: T,
 ): Promise<AuthResponse> => {
@@ -105,7 +107,7 @@ const postAuth = async <T extends Record<string, unknown>>(
   );
 };
 
-const postAuthFirst = async <T extends Record<string, unknown>>(
+const sendAuthFirst = async <T extends Record<string, unknown>>(
   paths: string[],
   payload: T,
 ): Promise<AuthResponse> => {
@@ -246,7 +248,7 @@ const refreshSession = async (): Promise<AuthResponse | null> => {
   return null;
 };
 
-const request = async <T>(
+const send = async <T>(
   path: string,
   options: RequestInit = {},
   hasRetriedRefresh = false,
@@ -283,7 +285,7 @@ const request = async <T>(
         // A server that was asleep needs about a minute to start: reading
         // something is asked again. Never a change, which may have gone through.
         if ((options.method ?? "GET").toUpperCase() === "GET" && timeouts < MAX_TIMEOUT_RETRIES) {
-          return request<T>(path, options, hasRetriedRefresh, timeouts + 1);
+          return send<T>(path, options, hasRetriedRefresh, timeouts + 1);
         }
         throw new Error(
           "The server is taking too long to respond. Please check your connection and try again.",
@@ -317,7 +319,7 @@ const request = async <T>(
     if (response.status === 401 && !hasRetriedRefresh) {
       const refreshedSession = await refreshSession();
       if (refreshedSession?.token || refreshedSession?.accessToken) {
-        return request<T>(path, options, true, timeouts);
+        return send<T>(path, options, true, timeouts);
       }
     }
 
@@ -342,6 +344,16 @@ const request = async <T>(
     (lastData ?? {}) as Record<string, unknown>,
   );
 };
+
+const postAuth = <T extends Record<string, unknown>>(path: string, payload: T): Promise<AuthResponse> =>
+  withPressWait(path, "POST", () => sendAuth(path, payload));
+
+const postAuthFirst = <T extends Record<string, unknown>>(paths: string[], payload: T): Promise<AuthResponse> =>
+  withPressWait(paths[0] ?? "", "POST", () => sendAuthFirst(paths, payload));
+
+/** Every request to our server. The button that was pressed for it shows that it waits. */
+const request = <T>(path: string, options: RequestInit = {}): Promise<T> =>
+  withPressWait(path, options.method, () => send<T>(path, options));
 
 export const AuthService = {
   login: async (email: string, password: string) => {

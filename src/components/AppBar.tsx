@@ -58,6 +58,7 @@ import { canEarnAdFree } from "../hooks/useAdMob";
 import { openAdFreeDialog } from "./AdFreeDialog";
 import AppLogo from "./AppLogo";
 import AppVersion from "./AppVersion";
+import AppSpinner from "./AppSpinner";
 import ConfirmDialog from "./ConfirmDialog";
 import MatchMenu, { type MatchMenuActions } from "./MatchMenu";
 import NotificationBell from "./player/NotificationBell";
@@ -361,13 +362,17 @@ export default function AppBar({
   const handleProfileClose = () => {
     setProfileAnchorEl(null);
   };
+  const [loggingOut, setLoggingOut] = React.useState(false);
   const performLogout = React.useCallback(async () => {
+    setLoggingOut(true);
     try {
       await AuthService.logout();
     } catch (error) {
       // The local session is cleared even if the server call fails.
       console.error("Logout error", error);
     } finally {
+      setLoggingOut(false);
+      setProfileAnchorEl(null);
       refreshAuthSession();
       // Always land on Home after logging out, from any screen. Uses
       // navigate directly (not `go`): an in-progress match was already
@@ -375,9 +380,11 @@ export default function AppBar({
       navigate("/", { replace: true });
     }
   }, [navigate, refreshAuthSession]);
+  // The menu stays open until it is done, so the person sees that it works.
   const handleLogoutClick = () => {
-    handleProfileClose();
+    if (loggingOut) return;
     if (isLocalMatchInProgress()) {
+      handleProfileClose();
       setConfirmDialog({ open: true, type: "logout" });
       return;
     }
@@ -792,6 +799,7 @@ export default function AppBar({
           className="profile-menu-right"
           data-ga-click="logout_from_appbar"
           onClick={handleLogoutClick}
+          disabled={loggingOut}
           sx={{
             ...profileRowSx,
             color: "#9b2c22 !important",
@@ -799,7 +807,7 @@ export default function AppBar({
             "&:hover": { background: "#fbecea" },
           }}
         >
-          <Box className="profile-menu-icon" sx={profileIconSx}><LogoutRounded /></Box>
+          <Box className="profile-menu-icon" sx={profileIconSx}>{loggingOut ? <AppSpinner size={20} color="inherit" /> : <LogoutRounded />}</Box>
           {t("Logout")}
         </MenuItem>
         <AppVersion />
@@ -1228,10 +1236,11 @@ export default function AppBar({
         onClose={() => setConfirmDialog({ open: false, type: null })}
         onConfirm={() => {
           const type = confirmDialog.type;
+          if (type === "logout") return performLogout().finally(() => setConfirmDialog({ open: false, type: null }));
           setConfirmDialog({ open: false, type: null });
           if (type === "endInning" && onEndInning) onEndInning();
           if (type === "endGame" && onEndGame) onEndGame();
-          if (type === "logout") void performLogout();
+          return undefined;
         }}
         confirmText={confirmDialog.type === "logout" ? t("Logout") : t("Yes")}
         cancelText={t("Cancel")}

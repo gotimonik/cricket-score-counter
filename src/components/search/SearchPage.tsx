@@ -258,7 +258,7 @@ const SearchPage: React.FC = () => {
                     {error ? (
                       <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
                         <Typography sx={{ color: muted, fontWeight: 700, fontSize: 14 }}>{t("This couldn't be loaded.")}</Typography>
-                        <Button onClick={() => mutate()} sx={linkSx}>{t("Try again")}</Button>
+                        <Button data-loads onClick={() => mutate()} sx={linkSx}>{t("Try again")}</Button>
                       </Box>
                     ) : !data ? (
                       <SkeletonGroup label={t("Searching")}><ListRowSkeleton /></SkeletonGroup>

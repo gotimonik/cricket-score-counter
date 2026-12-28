@@ -6,13 +6,15 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import Button from "@mui/material/Button";
 import { useTranslation } from "react-i18next";
+import AppSpinner from "./AppSpinner";
 
 interface ConfirmDialogProps {
   open: boolean;
   title?: string;
   content?: string;
   onClose: () => void;
-  onConfirm: () => void;
+  /** Gives back a promise: the pop-up stays open and shows that it waits. Close it when that is done. */
+  onConfirm: () => unknown;
   confirmText?: string;
   cancelText?: string;
 }
@@ -27,11 +29,30 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   cancelText = "Cancel",
 }) => {
   const { t } = useTranslation();
+  const [busy, setBusy] = React.useState(false);
+  const pressed = React.useRef(false);
+  const confirm = async () => {
+    // A second quick tap must not do it twice.
+    if (pressed.current) return;
+    const work = onConfirm();
+    if (!(work instanceof Promise)) return;
+    pressed.current = true;
+    setBusy(true);
+    try {
+      await work;
+    } finally {
+      pressed.current = false;
+      setBusy(false);
+    }
+  };
+  const close = () => {
+    if (!busy) onClose();
+  };
   return (
     <Dialog
       open={open}
       disableScrollLock
-      onClose={onClose}
+      onClose={close}
       fullWidth
       maxWidth="xs"
       PaperProps={{
@@ -81,7 +102,8 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       >
         <Button
           data-ga-click="dialog_cancel"
-          onClick={onClose}
+          onClick={close}
+          disabled={busy}
           color="inherit"
           sx={{
             borderRadius: 3,
@@ -103,7 +125,10 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </Button>
         <Button
           data-ga-click="dialog_confirm"
-          onClick={onConfirm}
+          onClick={() => void confirm()}
+          disabled={busy}
+          aria-busy={busy || undefined}
+          startIcon={busy ? <AppSpinner size={18} color="inherit" /> : undefined}
           color="error"
           variant="contained"
           sx={{

@@ -38,6 +38,9 @@ import {
 import MatchFormatPicker from "../components/match/MatchFormatPicker";
 import { BALLS_STEP, MAX_BALLS, MAX_OVERS, MIN_BALLS } from "../utils/matchFormats";
 import TossDialog from "./TossDialog";
+import EarlyLinkBar from "./EarlyLinkBar";
+import type { PreMatchDraft } from "../utils/preMatch";
+import type { MatchToss, PreMatchToss } from "../types/cricket";
 import TeamSizePicker from "./TeamSizePicker";
 import { MAX_TEAM_SIZE, MIN_TEAM_SIZE, isTeamSize, lastTeamSizes, rememberTeamSizes, wicketsForSize } from "../utils/teamSize";
 import { BOARD } from "../utils/brand";
@@ -98,8 +101,18 @@ interface TeamNameModalProps {
     /** Tennis-ball or leather-ball cricket (career stats keep them apart). */
     ballType?: BallType,
     /** Without player names: the wickets that end each team's innings. */
-    allOutAt?: Record<string, number>
+    allOutAt?: Record<string, number>,
+    /** Only when the toss was done here. */
+    toss?: MatchToss
   ) => void;
+  /** The match's link, before the match: missing = not offered. */
+  early?: {
+    /** The link is out: `onDraft` gets what viewers should see. */
+    shared: boolean;
+    onShare: (teams: [string, string]) => void;
+    onStop: () => void;
+    onDraft: (draft: PreMatchDraft) => void;
+  };
 }
 
 const TeamNameModal: React.FC<TeamNameModalProps> = ({
@@ -107,6 +120,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   requirePlayerRoster = false,
   defaultMatchLengthMode,
   onSubmit,
+  early,
 }) => {
   const PREDEFINED_PLAYERS = [
     "Miral",
@@ -224,6 +238,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
   };
   const [error, setError] = useState("");
   const [tossOpen, setTossOpen] = useState(false);
+  const [tossStage, setTossStage] = useState<PreMatchToss | undefined>(undefined);
   // 1 = teams, 2 = players, 3 = length and start; 0 = "How it works" (only when asked for)
   const [step, setStep] = useState(1);
   const addPlayerInputRef = useRef<HTMLInputElement | null>(null);
@@ -414,6 +429,43 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
     setError("");
   }, [team1, team2, team1Players, team2Players, playerRosterEnabled, teamSizes, matchLengthMode, overs, balls]);
 
+  // The link is out: viewers see what is filled in here, and the toss as it
+  // happens. Kept on this phone too, for when the page is opened again.
+  const earlyShared = Boolean(early?.shared);
+  const onDraftRef = useRef(early?.onDraft);
+  onDraftRef.current = early?.onDraft;
+  useEffect(() => {
+    if (!open || !earlyShared) return undefined;
+    const names: [string, string] = [team1.trim(), team2.trim()];
+    if (!names[0] || !names[1] || names[0].toLowerCase() === names[1].toLowerCase()) return undefined;
+    const players = playerRosterEnabled
+      ? { [names[0]]: normalizePlayers(team1Players), [names[1]]: normalizePlayers(team2Players) }
+      : undefined;
+    // Typing goes out when it pauses, the toss at once.
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(LOCAL_LAST_TEAMS_KEY, JSON.stringify(names));
+        const filled = Object.entries(players ?? {}).filter(([, list]) => list.length);
+        if (filled.length) {
+          localStorage.setItem(LOCAL_PLAYERS_KEY, JSON.stringify({ ...getSavedPlayersMap(), ...Object.fromEntries(filled) }));
+        }
+      } catch {
+        // ignore storage failures
+      }
+      onDraftRef.current?.({
+        teams: names,
+        overs: matchLengthMode === "balls" ? Math.ceil((balls || 0) / 5) : overs || 0,
+        matchLengthMode,
+        totalBalls: matchLengthMode === "balls" ? balls || 0 : (overs || 0) * 6,
+        ballType,
+        players,
+        toss: tossStage,
+      });
+    }, tossStage ? 0 : 400);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, earlyShared, team1, team2, team1Players, team2Players, playerRosterEnabled, matchLengthMode, overs, balls, ballType, tossStage]);
+
   const validateSetup = () => {
     if (!stepsAreFine(3)) return null;
     const nextTeam1Players = normalizePlayers(team1Players);
@@ -500,6 +552,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
       setup.nextTeam1Players,
       setup.nextTeam2Players
     );
+    const toss = { winner: tossTeam, decision: choice === "bat" ? "bat" : "bowl" } as const;
     // If tossTeam chooses to bat, they are team1, else swap order
     if (choice === "bat") {
       onSubmit(
@@ -517,7 +570,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         setup.totalBalls,
         playerRosterEnabled && shotTracking,
         ballType,
-        setup.allOutAt
+        setup.allOutAt,
+        toss
       );
     } else {
       // tossTeam bowls, other team bats first
@@ -536,7 +590,8 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         setup.totalBalls,
         playerRosterEnabled && shotTracking,
         ballType,
-        setup.allOutAt
+        setup.allOutAt,
+        toss
       );
     }
   };
@@ -1043,7 +1098,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1))" }}>
                 <li><b>{t("What is an over?")}</b> {t("An over consists of 6 legal balls bowled by one bowler.")}</li>
                 <li><b>{t("How do I score runs?")}</b> {t("Use the scoring keypad to add runs, wickets, and extras ball-by-ball.")}</li>
-                <li><b>{t("Can I share my match?")}</b> {t("Yes! After setup, use the share link to invite friends and family.")}</li>
+                <li><b>{t("Can I share my match?")}</b> {t("Yes! Share the link before the match: everyone sees the teams, the toss and then every ball.")}</li>
                 <li><b>{t("Is my data private?")}</b> {t("Your scores are only visible to those with your match link.")}</li>
               </ul>
             </Box>
@@ -1511,6 +1566,15 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             )}
           </Box>
         )}
+        {early && step > 0 && (
+          <EarlyLinkBar
+            shared={early.shared}
+            onShare={() => {
+              if (stepsAreFine(1)) early.onShare([team1.trim(), team2.trim()]);
+            }}
+            onStop={early.onStop}
+          />
+        )}
       </DialogContent>
       <TossDialog
         open={tossOpen}
@@ -1518,6 +1582,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
         team2={team2.trim()}
         onClose={() => setTossOpen(false)}
         onDone={handleTossDone}
+        onStage={early ? setTossStage : undefined}
       />
       <Dialog
         open={Boolean(playerModalTeam)}

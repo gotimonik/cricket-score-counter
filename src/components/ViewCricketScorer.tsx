@@ -46,6 +46,8 @@ import MetaHelmet from "./MetaHelmet";
 import PlayerScorecardModal from "../modals/PlayerScorecardModal";
 import PlayerScorecardPanel from "./PlayerScorecardPanel";
 import { hasShotData } from "../utils/matchCentre";
+import PreMatchView from "./live/PreMatchView";
+import { tossText } from "../utils/preMatch";
 import InningsSnapshot from "./live/InningsSnapshot";
 import MatchCentre from "./live/MatchCentre";
 import NewPlayerPreview from "./preview/NewPlayerPreview";
@@ -440,7 +442,8 @@ const ViewCricketScorer: React.FC = () => {
         setScoreState(nextState);
         setHasScoreData(true);
         setWaitingTooLong(false);
-        if (cacheKey) {
+        // Before the match there is no score to keep.
+        if (cacheKey && !nextState.preMatch) {
           try {
             localStorage.setItem(cacheKey, JSON.stringify(nextState));
           } catch {
@@ -631,6 +634,8 @@ const ViewCricketScorer: React.FC = () => {
   // ball as live. Tournament codes fall back to the saved score instead.
   const casualNotLive =
     !isTournamentCode && (liveStatus === "ended" || liveStatus === "not_found");
+  // The link was shared before the match: teams and toss instead of a score.
+  const beforeMatch = Boolean(rawScoreState.preMatch);
   const statusCard = (() => {
     if (!gameId) return null;
     const offline = liveStatus === "scorer_offline";
@@ -641,12 +646,18 @@ const ViewCricketScorer: React.FC = () => {
       ? t("Scorer is offline")
       : finished
         ? t("This match has finished")
+        : beforeMatch
+          ? t("The match hasn't started yet")
         : liveStatus === "ended"
           ? t("This match has ended")
           : seenScore
             ? t("This match isn't live anymore")
             : t("No live match with code {{id}}", { id: gameId });
-    const body = offline
+    const body = beforeMatch
+      ? offline
+        ? t("The scorer's connection dropped. This page updates by itself as soon as they're back.")
+        : t("The scorer closed the match for now. This page updates by itself when they open it again.")
+      : offline
       ? t("The scorer's connection dropped. The score updates again as soon as they're back.")
       : finished
         ? t("Final score below. Thanks for watching!")
@@ -1047,9 +1058,9 @@ const ViewCricketScorer: React.FC = () => {
             justifyContent: "center",
             alignItems: "center",
             // Stays on screen only while it is just the score: with the players it would cover half a phone.
-            position: { xs: scoreOnly || !currentStrikerStats ? "sticky" : "relative", sm: "relative" },
+            position: { xs: (scoreOnly || !currentStrikerStats) && !beforeMatch ? "sticky" : "relative", sm: "relative" },
             // Under the top bar, which stays as well.
-            top: { xs: scoreOnly || !currentStrikerStats ? "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px))" : "auto", sm: "unset" },
+            top: { xs: (scoreOnly || !currentStrikerStats) && !beforeMatch ? "calc(var(--app-header-height, 65px) + var(--app-root-offset, 0px))" : "auto", sm: "unset" },
             zIndex: 9,
             boxSizing: "border-box",
             // Same side margin as the back button and status card above.
@@ -1062,7 +1073,7 @@ const ViewCricketScorer: React.FC = () => {
             },
           }}
         >
-          <ScoreDisplay
+          {beforeMatch ? <PreMatchView state={rawScoreState} /> : <ScoreDisplay
             score={score}
             wickets={wickets}
             overs={Number(`${currentOver}.${currentBallOfOver}`)}
@@ -1079,7 +1090,7 @@ const ViewCricketScorer: React.FC = () => {
             currentBowler={scoreOnly ? undefined : currentBowlerStats}
             partnership={scoreOnly ? undefined : currentPartnership}
             onPlayerClick={(name, role) => setSheetTarget({ name, team: role === "batter" ? battingTeam : bowlingTeam })}
-          />
+          />}
         </Box>
         {/* Main content scrollable on mobile */}
         <Box
@@ -1126,6 +1137,14 @@ const ViewCricketScorer: React.FC = () => {
                 />
               )}
             </Box>
+          )}
+          {rawScoreState.toss && !beforeMatch && (
+            <Typography
+              data-testid="toss-result"
+              sx={{ width: "100%", maxWidth: 620, mb: sectionGap, px: 2, py: 1, boxSizing: "border-box", borderRadius: 3, textAlign: "center", fontWeight: 800, fontSize: "calc(15px * var(--app-font-scale, 1))", lineHeight: 1.35, overflowWrap: "anywhere", color: "#1d2b26", background: statCardBackground }}
+            >
+              {t(...tossText(rawScoreState.toss))}
+            </Typography>
           )}
           {sponsors.length > 0 && (
             <Box sx={{ width: "100%", maxWidth: 940, mb: sectionGap }}>
@@ -1221,7 +1240,7 @@ const ViewCricketScorer: React.FC = () => {
             </Box>
           )}
 
-          {activeTab === "live" && (
+          {activeTab === "live" && !beforeMatch && (
             <>
               <Box
                 sx={{

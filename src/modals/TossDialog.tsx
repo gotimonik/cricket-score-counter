@@ -7,6 +7,7 @@ import { getStoredAppPreferences } from "../utils/appPreferences";
 import { buzz, isTossMuted, playBoom, playFlick, playStep, setTossMuted } from "../utils/tossSound";
 import StepsWalk, { stepCount, stepTimes } from "./toss/StepsWalk";
 import { Boom, Confetti, SpeedLines, StageLights } from "./toss/TossEffects";
+import type { PreMatchToss } from "../types/cricket";
 import TossPicker from "./toss/TossPicker";
 import { FlipObject, OBJECT_SIZE, savedTossKind, saveTossKind, TOSS_KINDS, type TossKindId } from "./toss/tossKinds";
 
@@ -20,6 +21,8 @@ interface TossDialogProps {
   team2: string;
   onClose: () => void;
   onDone: (winner: string, choice: "bat" | "ball") => void;
+  /** Every step of the toss, for people watching the link; undefined when it is closed. */
+  onStage?: (stage: PreMatchToss | undefined) => void;
 }
 
 const FLIGHT_MS = 2200;
@@ -30,7 +33,7 @@ const wantsLessMotion = () =>
   (typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches));
 
 /** The toss, full screen: call it, it flies up at you and lands with a bang. The settings change what is tossed. */
-const TossDialog: React.FC<TossDialogProps> = ({ open, team1, team2, onClose, onDone }) => {
+const TossDialog: React.FC<TossDialogProps> = ({ open, team1, team2, onClose, onDone, onStage }) => {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<"call" | "flying" | "landed">("call");
   const [kindId, setKindId] = useState<TossKindId>(savedTossKind);
@@ -63,6 +66,23 @@ const TossDialog: React.FC<TossDialogProps> = ({ open, team1, team2, onClose, on
   const nameOf = (team: Team) => (team === 1 ? team1 : team2);
   const caller = nameOf(callingTeam);
   const winner = nameOf(winningTeam);
+
+  const onStageRef = useRef(onStage);
+  onStageRef.current = onStage;
+  useEffect(() => {
+    onStageRef.current?.(
+      open
+        ? {
+            phase,
+            kind: kindId,
+            caller,
+            ...(phase !== "call" && !isSteps ? { call } : {}),
+            // Only once it has landed: nobody watching knows before the captains do.
+            ...(phase === "landed" ? { winner, ...(isSteps ? {} : { result }) } : {}),
+          }
+        : undefined,
+    );
+  }, [open, phase, kindId, caller, call, result, winner, isSteps]);
 
   const land = (after: number) => {
     timers.current.push(

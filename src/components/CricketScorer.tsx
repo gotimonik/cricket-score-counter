@@ -47,6 +47,7 @@ import ScoreDisplay from "./ScoreDisplay";
 import RecentEvents from "./RecentEvents";
 import ScoringKeypad from "./ScoringKeypad";
 import TeamNameModal from "../modals/TeamNameModal";
+import { earlyLink, forgetEarlyLink, preMatchState, rememberEarlyLink, type PreMatchDraft } from "../utils/preMatch";
 import PlayerScorecardModal from "../modals/PlayerScorecardModal";
 import ConfirmDialog from "./ConfirmDialog";
 import { useDisclosure } from "../hooks/useDisclosure";
@@ -98,6 +99,8 @@ import type {
 import StreamControlsDialog from "./StreamControlsDialog";
 import { playingNames } from "../utils/playingTeam";
 import type { OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
+
+const newGameCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 
 const defaultTeams = ["", ""];
 const defaultState = {
@@ -792,6 +795,7 @@ const CricketScorer: React.FC = () => {
   const [ballType, setBallType] = useState<ScoreState["ballType"]>(undefined);
   // Without player names: the wickets that end each team's innings.
   const [allOutAt, setAllOutAt] = useState<ScoreState["allOutAt"]>(undefined);
+  const [toss, setToss] = useState<ScoreState["toss"]>(undefined);
   const [pendingShot, setPendingShot] = useState<{
     event: BallEvent;
     team: string;
@@ -923,6 +927,8 @@ const CricketScorer: React.FC = () => {
       ...(shotTracking ? { shotTracking: true } : {}),
       ...(ballType ? { ballType } : {}),
       ...(allOutAt ? { allOutAt } : {}),
+      // Not the last match's toss while a new one is being set up.
+      ...(toss && targetOvers ? { toss } : {}),
       ...(rain ? { rain } : {}),
       ...(test ? { test } : {}),
     }),
@@ -948,6 +954,7 @@ const CricketScorer: React.FC = () => {
       shotTracking,
       ballType,
       allOutAt,
+      toss,
       rain,
       test,
     ],
@@ -1060,6 +1067,8 @@ const CricketScorer: React.FC = () => {
   // Share modal state (must be inside component)
   const [isShareModalOpen, setShareModalOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
+  /** The share sheet in New match: open, for these teams. */
+  const [earlyShareTeams, setEarlyShareTeams] = useState<[string, string] | null>(null);
   const [isLeaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const isMatchInProgress = score > 0 || wickets > 0 || targetOvers > 0;
   // Web: warn before a refresh / tab close would throw the match away.
@@ -1115,7 +1124,9 @@ const CricketScorer: React.FC = () => {
         // no setup: fall back to a random code
       }
     }
-    return Math.random().toString(36).substring(2, 8).toUpperCase();
+    // A link shared before the match stays the same after a refresh.
+    if (!dummyKind && !resumeMatchId && earlyLink()) return earlyLink();
+    return newGameCode();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Normally fixed for the lifetime of this scoring screen. One exception: a
@@ -1131,6 +1142,11 @@ const CricketScorer: React.FC = () => {
   const lastTestSavedRef = useRef("");
   const lastAutoSavedOverRef = useRef("");
   const hasSentGameEndRef = useRef(false);
+  // "Share link" in New match, before the match has started.
+  const [linkShared, setLinkShared] = useState(() => earlyLink() === initialGameId);
+  const [preMatchDraft, setPreMatchDraft] = useState<PreMatchDraft | null>(null);
+  // The code whose link went out early, also once the match is under way.
+  const earlyCodeRef = useRef(linkShared ? initialGameId : "");
 
   // Another phone scores this match now: this one stops sending and saving.
   const [moveOpen, setMoveOpen] = useState(false);
@@ -1235,8 +1251,17 @@ const CricketScorer: React.FC = () => {
     }
   }, [isPrerenderUserAgent, isStateHydrated, targetOvers, winningTeam, resumeTournamentId, handoffCode]);
 
+  const onLeavePage = useCallback(
+    (event: string) => {
+      // Opening WhatsApp to send the link, or a refresh, must not end a match
+      // people are waiting for. If the phone really is gone, the server ends it.
+      if (earlyCodeRef.current === gameId && (event === "refresh/tab-close" || event === "page-hide")) return;
+      sendGameEndOnce();
+    },
+    [gameId, sendGameEndOnce],
+  );
   useNavigationEvents({
-    onLeavePage: sendGameEndOnce,
+    onLeavePage,
     shouldPrompt: score > 0 || wickets > 0 || targetOvers > 0,
     confirmationMessage:
       "You have unsaved changes. Are you sure you want to leave?",
@@ -2515,6 +2540,7 @@ const CricketScorer: React.FC = () => {
     setShotTracking(!!snapshot.shotTracking);
     setBallType(snapshot.ballType);
     setAllOutAt(snapshot.allOutAt);
+    setToss(snapshot.toss);
     lastAutoSavedOverRef.current = `${snapshot.test?.first ? "b" : ""}${snapshot.targetScore ? 2 : 1}-${
       snapshot.currentOver ?? 0
     }`;
@@ -3101,6 +3127,10 @@ const CricketScorer: React.FC = () => {
 
   useEffect(() => {
     if (!isStateHydrated) return;
+    if (teamNameModalOpen && linkShared && preMatchDraft) {
+      handleStateUpdate(preMatchState(preMatchDraft));
+      return;
+    }
     const snapshot = getMatchSnapshot();
     try {
       // (Not a dummy: it would replace the real match kept here.)
@@ -3109,7 +3139,7 @@ const CricketScorer: React.FC = () => {
       // The browser's space is full (a long Test match): scoring goes on without this copy.
     }
     handleStateUpdate(snapshot);
-  }, [dummy, getMatchSnapshot, handleStateUpdate, isStateHydrated]);
+  }, [dummy, getMatchSnapshot, handleStateUpdate, isStateHydrated, linkShared, preMatchDraft, teamNameModalOpen]);
 
   useEffect(() => {
     if (!isStateHydrated || !AuthService.isLoggedIn()) return;
@@ -3166,6 +3196,28 @@ const CricketScorer: React.FC = () => {
     return null;
   }
 
+  const matchLink = () => {
+    const publicBaseUrl = (
+      process.env.REACT_APP_SITE_URL ||
+      "https://www.cricket-score-counter.com"
+    ).replace(/\/+$/, "");
+    const isNativeWebView = (() => {
+      const ua =
+        navigator.userAgent ||
+        navigator.vendor ||
+        (window as any).opera ||
+        "";
+      return (
+        /wv|WebView|; wv\)|capacitor/i.test(ua) ||
+        "ReactNativeWebView" in window ||
+        "cordova" in window ||
+        window.location.protocol === "capacitor:" ||
+        ((window as any).Capacitor?.isNativePlatform?.() ?? false)
+      );
+    })();
+    return `${isNativeWebView ? publicBaseUrl : window.location.origin}/join-game/${gameId}`;
+  };
+
   if (teamNameModalOpen) {
     return (
       <>
@@ -3183,6 +3235,26 @@ const CricketScorer: React.FC = () => {
           // hid the section for every later match once one was scored without
           // players (native apps never reload, so it stuck until a restart).
           requirePlayerRoster
+          early={{
+            shared: linkShared,
+            onShare: (names) => {
+              earlyCodeRef.current = gameId;
+              rememberEarlyLink(gameId);
+              setLinkShared(true);
+              setEarlyShareTeams(names);
+            },
+            onStop: () => {
+              // A new code: the old link says the match isn't live.
+              const code = newGameCode();
+              forgetEarlyLink();
+              earlyCodeRef.current = "";
+              savedMatchClientIdRef.current = code;
+              setLinkShared(false);
+              setPreMatchDraft(null);
+              setGameId(code);
+            },
+            onDraft: setPreMatchDraft,
+          }}
           defaultMatchLengthMode={
             (location.state as { defaultMatchLengthMode?: "overs" | "balls" } | null)
               ?.defaultMatchLengthMode
@@ -3199,10 +3271,16 @@ const CricketScorer: React.FC = () => {
             newShotTracking,
             newBallType,
             newAllOutAt,
+            newToss,
           ) => {
             setDummy(false);
             setBallType(newBallType);
             setAllOutAt(newAllOutAt);
+            setToss(newToss);
+            // The same link is the live score from here on.
+            setLinkShared(false);
+            setPreMatchDraft(null);
+            forgetEarlyLink();
             setTeams([team1, team2]);
             setShotTracking(!!newShotTracking);
             setPendingShot(null);
@@ -3233,35 +3311,25 @@ const CricketScorer: React.FC = () => {
             setTeamNameModalOpen(false);
           }}
         />
+        <ShareSheet
+          open={Boolean(earlyShareTeams)}
+          onClose={() => setEarlyShareTeams(null)}
+          title={t("Share match link")}
+          url={matchLink()}
+          text={
+            earlyShareTeams
+              ? t("{{team1}} vs {{team2}}: watch the toss, then every ball live", { team1: earlyShareTeams[0], team2: earlyShareTeams[1] })
+              : undefined
+          }
+        />
       </>
     );
   }
 
 
   const handleShare = () => {
-    const publicBaseUrl = (
-      process.env.REACT_APP_SITE_URL ||
-      "https://www.cricket-score-counter.com"
-    ).replace(/\/+$/, "");
-    const isNativeWebView = (() => {
-      const ua =
-        navigator.userAgent ||
-        navigator.vendor ||
-        (window as any).opera ||
-        "";
-      return (
-        /wv|WebView|; wv\)|capacitor/i.test(ua) ||
-        "ReactNativeWebView" in window ||
-        "cordova" in window ||
-        window.location.protocol === "capacitor:" ||
-        ((window as any).Capacitor?.isNativePlatform?.() ?? false)
-      );
-    })();
-    const shareBaseUrl = isNativeWebView
-      ? publicBaseUrl
-      : window.location.origin;
     // Share sheet: story image of the score, native share or copy.
-    setShareUrl(`${shareBaseUrl}/join-game/${gameId}`);
+    setShareUrl(matchLink());
     setShareModalOpen(true);
   };
   const sendOverlayScene = (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => {

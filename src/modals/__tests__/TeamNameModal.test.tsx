@@ -166,3 +166,48 @@ test("with players the list decides, not a number", () => {
   tap("Start match");
   expect(onSubmit.mock.calls[0][10]).toBeUndefined();
 });
+
+test("link shared before the match: viewers get the teams, every step of the toss, and the result goes with the match", () => {
+  jest.useFakeTimers();
+  const random = jest.spyOn(Math, "random").mockReturnValue(0.9); // tails
+  localStorage.setItem("cricket-last-teams", JSON.stringify(["Lions", "Tigers"]));
+  const onSubmit = jest.fn();
+  const onDraft = jest.fn();
+  const onShare = jest.fn();
+  const early = { onShare, onDraft, onStop: jest.fn() };
+  const page = (shared: boolean) => <TeamNameModal open requirePlayerRoster onSubmit={onSubmit} early={{ ...early, shared }} />;
+  const { rerender } = render(page(false));
+  const passTime = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+  const last = () => onDraft.mock.calls[onDraft.mock.calls.length - 1][0];
+
+  // Not with a team missing.
+  fireEvent.change(screen.getByLabelText("Bowling first"), { target: { value: "" } });
+  tap("Share link");
+  expect(onShare).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Bowling first"), { target: { value: "Tigers" } });
+  tap("Share link");
+  expect(onShare).toHaveBeenCalledWith(["Lions", "Tigers"]);
+  passTime(1000);
+  expect(onDraft).not.toHaveBeenCalled();
+
+  rerender(page(true));
+  passTime(500);
+  expect(last()).toMatchObject({ teams: ["Lions", "Tigers"], overs: 8, totalBalls: 48 });
+  expect(last().toss).toBeUndefined();
+
+  tap("Match");
+  tap("Toss first");
+  passTime(10);
+  expect(last().toss).toEqual({ phase: "call", kind: "gold", caller: "Tigers" });
+  tap("Heads"); // Tigers call, and lose
+  passTime(10);
+  expect(last().toss).toEqual({ phase: "flying", kind: "gold", caller: "Tigers", call: 0 });
+  passTime(2000);
+  passTime(10);
+  expect(last().toss).toEqual({ phase: "landed", kind: "gold", caller: "Tigers", call: 0, result: 1, winner: "Lions" });
+  tap("Bowl first");
+  expect(onSubmit.mock.calls[0].slice(0, 2)).toEqual(["Tigers", "Lions"]);
+  expect(onSubmit.mock.calls[0][11]).toEqual({ winner: "Lions", decision: "bowl" });
+  random.mockRestore();
+  jest.useRealTimers();
+});

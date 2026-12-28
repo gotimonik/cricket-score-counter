@@ -259,6 +259,39 @@ describe("cards", () => {
     expect(screen.getByText("128/3")).toBeInTheDocument();
   });
 
+  test("the toss opens by itself in TV view; on a stream only when the link asks for it", () => {
+    const toss = { phase: "flying" as const, kind: "gold", caller: "Lions", call: 1 as const };
+    const flying = { ...fresh, preMatch: { toss } };
+    const { unmount } = render(<StreamOverlay />);
+    push(flying);
+    expect(screen.getByText("Match starting soon")).toBeInTheDocument();
+    expect(screen.queryByTestId("toss-card")).not.toBeInTheDocument();
+    unmount();
+
+    const before = mockSearch;
+    mockSearch = `${before || "?"}&toss=1`;
+    const view = render(<StreamOverlay />);
+    push(flying);
+    expect(screen.getByText("Lions called tails")).toBeInTheDocument();
+    view.unmount();
+    mockSearch = before;
+
+    render(<StreamOverlay tv />);
+    push({ ...fresh, preMatch: {} });
+    expect(screen.getByText("Match starting soon")).toBeInTheDocument();
+    push({ ...fresh, preMatch: { toss: { ...toss, phase: "call", call: undefined } } });
+    expect(screen.getByText("Lions will call")).toBeInTheDocument();
+    push(flying);
+    expect(screen.queryByText(/won the toss/)).not.toBeInTheDocument();
+    push({ ...fresh, preMatch: { toss: { ...toss, phase: "landed", result: 1 as const, winner: "Lions" } } });
+    expect(screen.getByText("It's tails")).toBeInTheDocument();
+    expect(screen.getByText("Lions won the toss")).toBeInTheDocument();
+    push({ ...fresh, toss: { winner: "Lions", decision: "bowl" } });
+    expect(screen.getByText("and chose to bowl first")).toBeInTheDocument();
+    push(live);
+    expect(screen.queryByTestId("toss-card")).not.toBeInTheDocument();
+  });
+
   test("innings break card with the target, until the chase starts", () => {
     render(<StreamOverlay />);
     push({ ...live, targetScore: 129, currentOver: 0, currentBallOfOver: 0 });

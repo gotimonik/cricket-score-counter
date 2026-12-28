@@ -160,6 +160,24 @@ export interface RainState {
   stopped?: boolean;
 }
 
+/** Who won the toss and what they chose. */
+export interface MatchToss {
+  winner: string;
+  decision: "bat" | "bowl";
+}
+
+/** The toss while it happens, for viewers (modals/TossDialog.tsx). */
+export interface PreMatchToss {
+  phase: "call" | "flying" | "landed";
+  /** What is tossed: a TossKindId. */
+  kind: string;
+  /** Calls the side, or takes the first step. */
+  caller: string;
+  call?: 0 | 1;
+  result?: 0 | 1;
+  winner?: string;
+}
+
 export interface ScoreState {
   score: number;
   targetScore: number;
@@ -198,6 +216,11 @@ export interface ScoreState {
   ballType?: "tennis" | "leather" | "other";
   /** Without player names: the wickets that end each team's innings (utils/teamSize.ts). Missing = ten. */
   allOutAt?: Record<string, number>;
+  /** Friendly matches whose toss was done in the app. */
+  toss?: MatchToss;
+  /** Only sent to viewers, never saved: the link was shared before the match
+   *  started and the scorer is still setting it up (utils/preMatch.ts). */
+  preMatch?: { toss?: PreMatchToss };
   /** Only when rain made the match shorter. `targetScore` and `totalBalls` are
    *  always the current ones; the first innings score is in here. */
   rain?: RainState;

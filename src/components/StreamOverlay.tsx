@@ -77,6 +77,9 @@ import {
  *                          or to show the score on its own without a video
  *   ?layout=wide|stacked   force a layout (default: wide for landscape
  *                          sources, stacked for portrait / square ones)
+ *   ?camera=1              the app's camera screen (Go live). In an upright video the
+ *                          bar goes near the top: YouTube's chat and buttons lie over
+ *                          the bottom part, and its title over the very top
  *   ?players=0             hide batters / bowler, show the score only
  *   ?balls=0               hide the last-balls strip
  *   ?key=…                 required: the match's private overlay key, which
@@ -190,6 +193,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
       y: percentParam(q.get("y")),
       preview: q.get("preview") === "1",
       top: q.get("pos") === "top",
+      camera: q.get("camera") === "1",
       theme: parseOverlayTheme(q.get("theme")),
       bar: parseOverlayBar(q.get("bar")),
       scale,
@@ -204,7 +208,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
       sponsors: q.get("sponsors") !== "0",
       // TV view: fixed placement on the branded stage, a little bigger.
       ...(tv
-        ? { x: null, y: null, preview: false, top: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
+        ? { x: null, y: null, preview: false, top: false, camera: false, theme: "", bar: "" as const, scale: 1.2, bg: TV_BASE, layout: "auto" as const, cards: true, anim: true, sponsors: true }
         : {}),
       // The preview shows what the scorer picks, not the automatic cards.
       ...(trial ? { cards: false } : {}),
@@ -754,6 +758,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
   // On a stream, unless the streamer moved or resized it, the bar is a strip
   // across the bottom (or top) edge of the picture, like a sports channel's.
   const unmoved = !tv && !stacked && !placed && opts.scale === 1;
+  // Upright video from the app: this far down, clear of what YouTube draws on it.
+  const cameraTop = opts.camera && !tv && stacked && !placed ? Math.round(viewport.h * CAMERA_TOP) : 0;
   // The other shapes float a little above the edge, almost as wide.
   const flush = unmoved && barShape === "strip";
   // Everything inside is laid out in fixed design pixels and then scaled as
@@ -801,7 +807,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
     viewport.w,
   );
   // Moments sit on the side of the bar that faces the middle of the frame.
-  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top || Boolean(videoLayout && stacked);
+  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top || cameraTop > 0 || Boolean(videoLayout && stacked);
   const showingMoment = Boolean(currentMoment) && !showingCard && Boolean(shownState) && keyValid !== false;
   // Placement of the bar itself (cards: the whole card). In the lower half
   // the overlay is anchored by its bottom edge, so a moment shown above the
@@ -959,7 +965,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
                     ? Math.max(margin, 14) + insets.bottom
                     : flush
                     ? 0
-                    : margin,
+                    : cameraTop || margin,
               display: "flex",
               justifyContent: "center",
               pointerEvents: "none",
@@ -998,8 +1004,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
           data-testid="replay-tag"
           style={{
             position: "fixed",
-            top: "4%",
-            left: "3%",
+            top: cameraTop ? cameraTop * 0.68 : "4%",
+            left: cameraTop ? "4%" : "3%",
             display: "flex",
             alignItems: "center",
             gap: "0.4em",
@@ -1717,7 +1723,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
   // of the score bar, which stays on. TV view: see tvCardPanel.
   const overlayCard = () => {
     const cardW = stacked ? STACKED_W : CARD_W;
-    const room = (viewport.h - 2 * margin) / scale - barOnlyH - CARD_GAP;
+    const free = cameraTop ? viewport.h * (1 - CAMERA_BOTTOM) - cameraTop : viewport.h - 2 * margin;
+    const room = free / scale - barOnlyH - CARD_GAP;
     const cardScale = Math.min(stacked ? 1 : OVERLAY_CARD_SCALE, Math.max(room, 100) / Math.max(tvCardH, 1));
     return (
       <div
@@ -2259,6 +2266,9 @@ const CARD_W = 1120;
 const OVERLAY_CARD_SCALE = 0.72;
 const CARD_GAP = 14;
 const STACKED_W = 760;
+/** Upright video from the app: the parts of its height kept free above the bar and below a card. */
+const CAMERA_TOP = 0.11;
+const CAMERA_BOTTOM = 0.2;
 
 /** Natural (unscaled) height of an element, kept up to date with a ResizeObserver. */
 function useMeasuredHeight(): [(el: HTMLDivElement | null) => void, number] {

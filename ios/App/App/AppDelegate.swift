@@ -34,7 +34,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     // The app is portrait-only on iPhone (Info.plist). Only the "Go live" camera
-    // screen may turn it to landscape, while it is open.
+    // screen may turn it, while it is open.
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         if UIDevice.current.userInterfaceIdiom == .pad { return .all }
         return LiveStreamViewController.isOpen ? [.portrait, .landscape] : .portrait

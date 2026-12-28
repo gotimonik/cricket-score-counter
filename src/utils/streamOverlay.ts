@@ -8,6 +8,8 @@ export type OverlayOptions = {
   y: number | null;
   preview: boolean;
   top: boolean;
+  /** On the video of the app's own camera screen (Go live). */
+  camera: boolean;
   /** Theme id, "#rrggbb", or "" to follow the scorer's choice (overlayThemes.ts). */
   theme: string;
   /** Shape of the wide bar, or "" to follow the scorer's choice (overlayBars.ts). */

@@ -112,6 +112,8 @@ export interface AuctionMoving {
   code: string;
   rev: number;
   now: number;
+  /** The last time anything happened; missing from an older server. */
+  touchedAt?: string;
   status: AuctionStatus;
   round: number;
   live: AuctionLive | null;
@@ -148,7 +150,14 @@ export interface AuctionCard {
   status: AuctionStatus;
   practice: boolean;
   registration: boolean;
+  /** The last time anything happened; missing from an older server. */
+  touchedAt?: string | null;
   teams: { name: string; color: string; logoUrl: string }[];
+}
+/** My own auction that didn't start on time or was left halfway. */
+export interface WaitingAuction extends AuctionCard {
+  players: number;
+  sold: number;
 }
 /** One this person put their name in for, or is listed in. */
 export interface PlayingAuction extends AuctionCard {
@@ -194,6 +203,7 @@ const at = (code: string, rest = "") => `/${encodeURIComponent(code)}${rest}`;
 const AuctionService = {
   list: () => send<{ mine: AuctionCard[]; playing?: PlayingAuction[]; wanted?: AuctionCard[]; live: AuctionCard[]; soon: AuctionCard[]; done: AuctionCard[] }>(""),
   live: () => send<{ live: LiveAuction[] }>("/live"),
+  waiting: () => send<{ waiting: WaitingAuction[] }>("/waiting"),
   create: (body: Json) => send<{ code: string }>("", "POST", body),
   get: (code: string, key = "") => send<AuctionState>(at(code, key ? `?key=${encodeURIComponent(key)}` : "")),
   log: (code: string) => send<{ log: AuctionLogRow[] }>(at(code, "/log")),

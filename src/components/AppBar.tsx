@@ -149,7 +149,6 @@ const profileSheetSx = {
   maxHeight: "calc(100% - 12px - max(16px, var(--app-top-inset, 0px)))",
   borderRadius: "22px 22px 0 0",
   pb: "calc(var(--app-bottom-inset, 0px) + var(--app-ad-banner-height, 0px))",
-  overscrollBehavior: "contain",
   scrollbarWidth: "none",
   "&::-webkit-scrollbar": { display: "none" },
   "& .MuiMenuItem-root:not(.profile-menu-tile)": { minHeight: 52, mx: 1.5 },

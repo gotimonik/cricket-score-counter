@@ -38,7 +38,7 @@ import { lineText, liveItems } from "../utils/liveCommentary";
 import TossCard, { hasToss } from "./streamOverlay/TossCard";
 import CardHeader from "./streamOverlay/CardHeader";
 import { OVERLAY_DEMO_MESSAGE, OVERLAY_TRIAL_MESSAGE, type OverlayDemo, type OverlayDemoMessage, type OverlayTrialMessage } from "./streamOverlay/demo";
-import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
+import MatchCard, { inningsCounts, isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
@@ -1740,7 +1740,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, match, demo, 
     const cardW = stacked ? STACKED_W : CARD_W;
     const free = cameraTop ? viewport.h * (1 - CAMERA_BOTTOM) - cameraTop : viewport.h - 2 * margin;
     const room = free / scale - barOnlyH - CARD_GAP;
-    const cardScale = Math.min(stacked ? 1 : OVERLAY_CARD_SCALE, Math.max(room, 100) / Math.max(tvCardH, 1));
+    const cardScale = Math.min(stacked ? 1 : opts.camera ? CAMERA_CARD_SCALE : OVERLAY_CARD_SCALE, Math.max(room, 100) / Math.max(tvCardH, 1));
     return (
       <div
         data-testid="overlay-card"
@@ -2288,6 +2288,8 @@ const TV_CARD_MIN_W = 620;
 const CARD_W = 1120;
 /** Stream overlay: cards are about half the frame wide, a little above the bar. */
 const OVERLAY_CARD_SCALE = 0.72;
+/** From the app's camera screen: bigger. That video is 720p, where the small text would be 8 pixels high. */
+const CAMERA_CARD_SCALE = 1.05;
 const CARD_GAP = 14;
 const STACKED_W = 760;
 /** Upright video from the app: the parts of its height kept free above the bar and below a card. */
@@ -2689,9 +2691,7 @@ function renderCard({
       [...inn.bowling].filter((x) => x.balls > 0).sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, topN);
     // The rest of the innings in one line: extras, boundaries, best stand, dots.
     const inningsFacts = (inn: InningsStats) => {
-      const fours = inn.batting.reduce((n, b) => n + b.fours, 0);
-      const sixes = inn.batting.reduce((n, b) => n + b.sixes, 0);
-      const dots = inn.batting.reduce((n, b) => n + b.dots, 0);
+      const { fours, sixes, dots } = inningsCounts(inn, state.recentEventsByTeams?.[inn.battingTeam]);
       const best = [...inn.partnerships].sort((a, b) => b.runs - a.runs)[0];
       return [
         `Extras ${inn.extras}`,

@@ -5,7 +5,9 @@ import type React from "react";
 import type { ScoreState } from "../../types/cricket";
 import { getBallsPerOver, type BallEvent } from "../../types/cricket";
 import {
+  batterRunsOf,
   computeInnings,
+  isLegalBall,
   normalizeName,
   SHOT_ZONE_LABELS,
   SHOT_ZONES,
@@ -62,6 +64,15 @@ const ballText = (e: BallEvent) =>
   e.type === "wicket" ? "W" : e.type === "wide" ? "wd" : e.type === "no-ball" || e.extra_type === "no-ball-extra" ? "nb" : String(e.value);
 const ballColor = (e: BallEvent) =>
   e.type === "wicket" ? "#d32f2f" : e.type !== "run" ? "#b7791f" : e.value === 6 ? "#7b3fe4" : e.value === 4 ? "#1e88e5" : "";
+
+/** Fours, sixes and dot balls of an innings, also when it was scored without player names. */
+export const inningsCounts = (inn: InningsStats, log: unknown): { fours: number; sixes: number; dots: number } => {
+  const sum = (get: (b: InningsStats["batting"][number]) => number) => inn.batting.reduce((n, b) => n + get(b), 0);
+  if (inn.batting.length) return { fours: sum((b) => b.fours), sixes: sum((b) => b.sixes), dots: sum((b) => b.dots) };
+  const balls = Object.values((log ?? {}) as Record<string, BallEvent[] | undefined>).flatMap((over) => over ?? []);
+  const hits = (runs: number) => balls.filter((e) => e.type === "run" && Number(e.value) === runs).length;
+  return { fours: hits(4), sixes: hits(6), dots: balls.filter((e) => isLegalBall(e) && batterRunsOf(e) === 0).length };
+};
 
 const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tournament, tournamentName, stacked, colors }) => {
   const { ink, sub, strip, line, accent } = colors;
@@ -191,7 +202,9 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
             return (
               <div key={o.over} style={{ display: "flex", alignItems: "center", gap: 14, height: 48, borderTop: `1px solid ${line}` }}>
                 <span style={{ width: 80, flex: "none", fontSize: 17, fontWeight: 900, color: sub }}>Over {o.over}</span>
-                <Fit style={{ width: stacked ? 200 : 230, flex: "none", fontSize: 18, fontWeight: 700, color: ink }}>{balls[balls.length - 1]?.bowler ?? ""}</Fit>
+                {inn.bowling.length > 0 && (
+                  <Fit style={{ width: stacked ? 200 : 230, flex: "none", fontSize: 18, fontWeight: 700, color: ink }}>{balls[balls.length - 1]?.bowler ?? ""}</Fit>
+                )}
                 <Fit row style={{ flex: 1 }}>
                   {balls.map((e, i) => (
                     <span
@@ -362,7 +375,8 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
 
   // --- The two teams side by side -----------------------------------------------------
   if (kind === "teams") {
-    const sum = (i: InningsStats | null, get: (b: InningsStats["batting"][number]) => number) => (i ? i.batting.reduce((n, b) => n + get(b), 0) : 0);
+    const count1 = inningsCounts(first, state.recentEventsByTeams?.[team1]);
+    const count2 = second && secondStarted ? inningsCounts(second, state.recentEventsByTeams?.[team2]) : null;
     const upto = second && secondStarted ? second.legalBalls : 0;
     // The first innings at the same point: whole overs only, as the log has it by over.
     const stage = Math.floor(upto / bpo);
@@ -378,9 +392,9 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
             `${second.overs.filter((o) => o.over <= stage).reduce((n, o) => n + o.runs, 0)}/${second.overs.filter((o) => o.over <= stage).reduce((n, o) => n + o.wickets, 0)}`,
           ]] as [string, string, string][])
         : []),
-      ["Fours", String(sum(first, (b) => b.fours)), second && secondStarted ? String(sum(second, (b) => b.fours)) : "–"],
-      ["Sixes", String(sum(first, (b) => b.sixes)), second && secondStarted ? String(sum(second, (b) => b.sixes)) : "–"],
-      ["Dot balls", String(sum(first, (b) => b.dots)), second && secondStarted ? String(sum(second, (b) => b.dots)) : "–"],
+      ["Fours", String(count1.fours), count2 ? String(count2.fours) : "–"],
+      ["Sixes", String(count1.sixes), count2 ? String(count2.sixes) : "–"],
+      ["Dot balls", String(count1.dots), count2 ? String(count2.dots) : "–"],
       ["Extras", String(first.extras), second && secondStarted ? String(second.extras) : "–"],
     ];
     const name = (text: string, n: number, align: "left" | "right") => (

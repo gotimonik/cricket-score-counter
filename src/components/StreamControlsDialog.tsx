@@ -106,6 +106,8 @@ interface Props {
   chasing?: boolean;
   /** Shot directions are being recorded. */
   hasShots?: boolean;
+  /** Scored with player names. Without: only the cards that need none, and no replay (it needs the overlay link). */
+  withPlayers?: boolean;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -141,6 +143,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   onField = [],
   chasing = false,
   hasShots = false,
+  withPlayers = true,
   theme: liveTheme = "",
   onTheme: onLiveTheme,
   bar: liveBar = "",
@@ -329,22 +332,24 @@ const StreamControlsDialog: React.FC<Props> = ({
           </ToggleButtonGroup>
         </Box>
 
-        <Section title={t("Instant replay")}>
-          <Button
-            data-ga-click="stream_replay"
-            variant="contained"
-            disableElevation
-            fullWidth
-            startIcon={<ReplayRounded />}
-            onClick={() => sendNow("replay", t("Replay"))}
-            sx={{ ...pillSx, background: "#b71c1c", color: "#fff", "&:hover": { background: "#8e1414" } }}
-          >
-            {t("Show the last ball again")}
-          </Button>
-          <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
-            {t("Tap right after the ball. The Android phone that films plays its last 10 seconds in slow motion. In OBS only the REPLAY graphic shows: start the replay itself in OBS.")}
-          </Typography>
-        </Section>
+        {withPlayers && (
+          <Section title={t("Instant replay")}>
+            <Button
+              data-ga-click="stream_replay"
+              variant="contained"
+              disableElevation
+              fullWidth
+              startIcon={<ReplayRounded />}
+              onClick={() => sendNow("replay", t("Replay"))}
+              sx={{ ...pillSx, background: "#b71c1c", color: "#fff", "&:hover": { background: "#8e1414" } }}
+            >
+              {t("Show the last ball again")}
+            </Button>
+            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+              {t("Tap right after the ball. The Android phone that films plays its last 10 seconds in slow motion. In OBS only the REPLAY graphic shows: start the replay itself in OBS.")}
+            </Typography>
+          </Section>
+        )}
 
         {onBar && onTheme && (
           <Section title={t("Ready-made designs")}>
@@ -384,7 +389,7 @@ const StreamControlsDialog: React.FC<Props> = ({
             {tile("summary", "Match summary", <ScoreboardRounded />, "#185a9d")}
             {tile("equation", chasing ? "Runs needed" : "Projected score", <CalculateRounded />, "#c2410c")}
             {tile("teams", "Team comparison", <CompareArrowsRounded />, "#0f766e")}
-            {tile("mvp", "Top performers", <WorkspacePremiumRounded />, "#b8862b")}
+            {withPlayers && tile("mvp", "Top performers", <WorkspacePremiumRounded />, "#b8862b")}
           </Box>
         </Section>
 
@@ -405,12 +410,12 @@ const StreamControlsDialog: React.FC<Props> = ({
             </Box>
           )}
           <Box sx={grid}>
-            {tile("batting", "Batting card", <SportsCricketRounded />, "#2e7d32", innings)}
-            {tile("bowling", "Bowling card", <SportsBaseballRounded />, "#7b3fe4", bowlingSide)}
-            {tile("partnership", "All partnerships", <HandshakeRounded />, "#e07a00", innings)}
+            {withPlayers && tile("batting", "Batting card", <SportsCricketRounded />, "#2e7d32", innings)}
+            {withPlayers && tile("bowling", "Bowling card", <SportsBaseballRounded />, "#7b3fe4", bowlingSide)}
+            {withPlayers && tile("partnership", "All partnerships", <HandshakeRounded />, "#e07a00", innings)}
             {tile("fow", "Fall of wickets", <TrendingDownRounded />, "#d32f2f", innings)}
             {tile("overs", "Last 5 overs", <TimelineRounded />, "#1e88e5", innings)}
-            {tile("wagon", "Wagon wheel", <GpsFixedRounded />, "#2f7a3f", innings, shotHint)}
+            {withPlayers && tile("wagon", "Wagon wheel", <GpsFixedRounded />, "#2f7a3f", innings, shotHint)}
           </Box>
         </Section>
 
@@ -561,6 +566,11 @@ const StreamControlsDialog: React.FC<Props> = ({
         <Typography sx={{ mt: 2, textAlign: "center", fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
           {t("Cards show on your live stream and in TV view. \"Match starting\", \"Innings break\" and \"Result\" show by themselves.")}
         </Typography>
+        {!withPlayers && (
+          <Typography sx={{ mt: 0.75, textAlign: "center", fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+            {t("Batting, bowling and player cards need a match scored with player names.")}
+          </Typography>
+        )}
         {onGetOverlayLink && (
           <Typography sx={{ mt: 0.75, textAlign: "center", fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
             {t("Not streaming yet?")}{" "}

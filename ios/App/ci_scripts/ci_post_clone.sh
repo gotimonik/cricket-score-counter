@@ -38,25 +38,49 @@ done
 
 # --- 2. Tools
 echo "==> [2/5] Node.js"
-node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
-if ! command -v node >/dev/null 2>&1 || [ "$(node_major)" -lt 18 ]; then
-  # Homebrew disables Node versions once they reach end of life (node@20 was
-  # disabled on 2026-10-28 and broke this build), so try the current LTS
-  # lines first (node@22 matches local development) and fall back to the
-  # plain "node" formula.
-  installed=""
+# True only when node really starts and is new enough. (On 2026-12-29 Homebrew
+# installed node@22 without an error, but the program did not start.)
+node_ok() {
+  local major
+  major=$(node -v 2>/dev/null | sed -nE 's/^v([0-9]+).*/\1/p')
+  [ -n "${major}" ] && [ "${major}" -ge 18 ]
+}
+
+# The official build from nodejs.org needs no other libraries, so it doesn't
+# break when Homebrew packages change. Newest 22.x, matches local development.
+install_official_node() {
+  local base="https://nodejs.org/dist/latest-v22.x" arch dir line file
+  case "$(uname -m)" in
+    arm64) arch="arm64" ;;
+    *) arch="x64" ;;
+  esac
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/node.XXXXXX") || return 1
+  curl -fsSL --retry 3 --connect-timeout 20 "${base}/SHASUMS256.txt" -o "${dir}/sums.txt" || return 1
+  line=$(grep "darwin-${arch}\.tar\.gz\$" "${dir}/sums.txt") || return 1
+  file="${line##* }"
+  echo "Downloading ${file} from nodejs.org"
+  curl -fsSL --retry 3 --connect-timeout 20 "${base}/${file}" -o "${dir}/${file}" || return 1
+  (cd "${dir}" && echo "${line}" | shasum -a 256 -c - && tar -xzf "${file}") || return 1
+  export PATH="${dir}/${file%.tar.gz}/bin:${PATH}"
+}
+
+if ! node_ok; then
+  install_official_node || echo "warning: could not get Node.js from nodejs.org"
+fi
+if ! node_ok; then
+  echo "No working Node.js yet, trying Homebrew. node says:"
+  node -v || true
   for formula in node@22 node@24 node; do
     echo "Trying Homebrew formula ${formula}"
-    if brew install "${formula}"; then
-      installed="${formula}"
-      break
-    fi
+    brew install "${formula}" || continue
+    # Versioned formulas are keg-only: put them on PATH explicitly.
+    export PATH="$(brew --prefix "${formula}")/bin:${PATH}"
+    node_ok && break
+    echo "warning: ${formula} was installed but does not start:"
+    node -v || true
   done
-  [ -n "${installed}" ] || fail "could not install Node.js with Homebrew (tried node@22, node@24, node)"
-  # Versioned formulas are keg-only: put them on PATH explicitly.
-  export PATH="$(brew --prefix "${installed}")/bin:$PATH"
 fi
-[ "$(node_major)" -ge 18 ] || fail "Node.js 18 or newer is needed, found $(node -v 2>/dev/null || echo none)"
+node_ok || fail "could not get a working Node.js 18 or newer (tried nodejs.org and Homebrew; the reason is in the lines above)"
 echo "node $(node -v), npm $(npm -v)"
 
 echo "==> [3/5] CocoaPods"

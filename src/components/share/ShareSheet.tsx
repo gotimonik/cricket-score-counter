@@ -80,6 +80,8 @@ export interface ShareSheetProps {
   teams?: string[];
   /** Opened on the scoring screen: this phone keeps scoring, another one films. */
   scoringHere?: boolean;
+  /** Scoring screen: opens "Show on stream", to put cards on the TV view. */
+  onShowCards?: () => void;
   /** Show only this part. */
   part?: SharePart;
 }
@@ -126,7 +128,7 @@ export const getYouTubeVideoId = (raw: string): string | null => {
  * stories and posts), the link through the system share sheet, or a copy of
  * the link. In the Android and iOS apps both open the native share sheet.
  */
-const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage: makeStoryImage, fileName, imageAspect, streamOverlayGameId, tvGameId, teams, scoringHere = false, part }) => {
+const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text, makeImage: makeStoryImage, fileName, imageAspect, streamOverlayGameId, tvGameId, teams, scoringHere = false, onShowCards, part }) => {
   const navigate = useNavigate();
   const makeImage = part ? undefined : makeStoryImage;
   const tvUrl = tvGameId ? `${APP_URL}/tv/${encodeURIComponent(tvGameId)}` : "";
@@ -508,6 +510,24 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ open, onClose, title, url, text
                 {tvCopied ? t("Copied") : t("Copy TV link")}
               </Button>
             </Box>
+            {onShowCards && (
+              <Box sx={{ mt: 1.5, pt: 1.5, borderTop: "1px solid rgba(12,53,88,0.12)" }}>
+                <Typography sx={{ fontWeight: 600, color: "#526274 !important", fontSize: 12.5 }}>
+                  {t("Put the match summary, graphs, messages and other cards on screen for everyone watching.")}
+                </Typography>
+                <Button
+                  data-ga-click="share_tv_show_cards"
+                  onClick={onShowCards}
+                  fullWidth
+                  variant="contained"
+                  disableElevation
+                  startIcon={<LiveTvRounded />}
+                  sx={{ mt: 1, borderRadius: 99, fontWeight: 800, textTransform: "none" }}
+                >
+                  {t("Show on stream")}
+                </Button>
+              </Box>
+            )}
           </Box>
         )}
 

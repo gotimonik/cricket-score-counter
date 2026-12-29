@@ -38,7 +38,7 @@ import { lineText, liveItems } from "../utils/liveCommentary";
 import TossCard, { hasToss } from "./streamOverlay/TossCard";
 import CardHeader from "./streamOverlay/CardHeader";
 import { OVERLAY_DEMO_MESSAGE, OVERLAY_TRIAL_MESSAGE, type OverlayDemo, type OverlayDemoMessage, type OverlayTrialMessage } from "./streamOverlay/demo";
-import MatchCard, { isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
+import MatchCard, { inningsCounts, isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
@@ -2689,9 +2689,7 @@ function renderCard({
       [...inn.bowling].filter((x) => x.balls > 0).sort((x, y) => y.wickets - x.wickets || x.runs - y.runs).slice(0, topN);
     // The rest of the innings in one line: extras, boundaries, best stand, dots.
     const inningsFacts = (inn: InningsStats) => {
-      const fours = inn.batting.reduce((n, b) => n + b.fours, 0);
-      const sixes = inn.batting.reduce((n, b) => n + b.sixes, 0);
-      const dots = inn.batting.reduce((n, b) => n + b.dots, 0);
+      const { fours, sixes, dots } = inningsCounts(inn, state.recentEventsByTeams?.[inn.battingTeam]);
       const best = [...inn.partnerships].sort((a, b) => b.runs - a.runs)[0];
       return [
         `Extras ${inn.extras}`,

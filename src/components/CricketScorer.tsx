@@ -310,6 +310,13 @@ const AppBarSection: React.FC<{
       tvGameId={gameId || undefined}
       teams={shareTeams}
       scoringHere
+      onShowCards={
+        onStreamControls &&
+        (() => {
+          setShareModalOpen(false);
+          onStreamControls();
+        })
+      }
       text="Watch the match live, ball by ball"
       fileName="live-score.png"
       makeImage={makeShareImage}
@@ -3381,8 +3388,9 @@ const CricketScorer: React.FC = () => {
           }}
           onShare={handleShare}
           onMoveScoring={hasNewAppFeatures() && gameId && targetOvers > 0 && !winningTeam ? () => setMoveOpen(true) : undefined}
-          // Live-stream overlay: any device, matches scored with players.
-          onStreamControls={gameId && hasRosteredMode ? () => setStreamControlsOpen(true) : undefined}
+          // Cards for the TV view: every match. The overlay link for OBS and
+          // the like: only matches scored with players.
+          onStreamControls={gameId ? () => setStreamControlsOpen(true) : undefined}
           streamOverlayEnabled={hasRosteredMode}
           onReset={test ? () => setRestartOpen(true) : onOpenResetScoreModal}
           onShowHistory={onOpenHistoryModal}
@@ -4201,10 +4209,15 @@ const CricketScorer: React.FC = () => {
           sponsorCount={sponsorCount}
           chasing={test ? inningsNo > 1 : targetScore > 0}
           hasShots={shotTracking}
-          onGetOverlayLink={() => {
-            setStreamControlsOpen(false);
-            handleShare();
-          }}
+          withPlayers={hasRosteredMode}
+          onGetOverlayLink={
+            hasRosteredMode
+              ? () => {
+                  setStreamControlsOpen(false);
+                  handleShare();
+                }
+              : undefined
+          }
         />
       </Box>
     </>

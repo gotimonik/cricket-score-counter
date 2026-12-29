@@ -969,3 +969,23 @@ test("a replay: the ribbon for everyone, the tag while the camera screen plays i
   act(() => w.__cscReplay?.(false));
   expect(screen.queryByTestId("replay-tag")).not.toBeInTheDocument();
 });
+
+test("cards of a match scored without player names count boundaries and dots from the balls", () => {
+  mockSearch = "";
+  render(<StreamOverlay tv />);
+  const ball = (value: number) => ({ type: "run" as const, value });
+  push({
+    ...live, score: 11, wickets: 1, currentOver: 1, currentBallOfOver: 0, activePlayers: undefined, playerScorecardByTeam: undefined,
+    recentEventsByTeams: { Tigers: { 0: [ball(4), ball(6), ball(0), ball(1), { type: "wicket", value: 0 }, ball(0)] } },
+  });
+  const show = (kind: string) => act(() => { mockListeners.OVERLAY_SCENE?.(JSON.stringify({ gameId: "ABC123", id: kind, kind, remainingMs: 20000 })); });
+  const card = () => within(screen.getByTestId("tv-card"));
+  show("summary");
+  expect(card().getByText(/4s 1 · 6s 1 · Dots 50%/)).toBeInTheDocument();
+  show("teams");
+  expect(screen.getByTestId("tv-card")).toHaveTextContent(/1Fours–.*1Sixes–.*3Dot balls–/);
+  ["fow", "overs", "manhattan", "worm", "runrate", "equation"].forEach((kind) => {
+    show(kind);
+    expect(card().getAllByText(/Tigers/i).length).toBeGreaterThan(0);
+  });
+});

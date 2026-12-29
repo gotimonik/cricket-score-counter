@@ -119,3 +119,12 @@ describe("with a preview", () => {
     expect(localStorage.getItem("csc-stream-direct")).toBe("1");
   });
 });
+
+test("a match without player names: only the cards that need none", () => {
+  const onSend = jest.fn();
+  render(<StreamControlsDialog open onClose={() => undefined} onSend={onSend} squads={[{ team: "Tigers", players: [] }, { team: "Lions", players: [] }]} withPlayers={false} />);
+  ["Match summary", "Projected score", "Team comparison", "Fall of wickets", "Last 5 overs", "Manhattan", "Worm", "Run rate", "Drinks break"].forEach((card) => expect(screen.getByText(card)).toBeInTheDocument());
+  ["Top performers", "Batting card", "Bowling card", "All partnerships", "Wagon wheel", "Show the last ball again", "Get the overlay link"].forEach((card) => expect(screen.queryByText(card)).not.toBeInTheDocument());
+  fireEvent.click(screen.getByText("Match summary"));
+  expect(onSend).toHaveBeenLastCalledWith({ kind: "summary", seconds: 20 });
+});

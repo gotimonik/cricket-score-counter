@@ -24,7 +24,7 @@ jest.mock("@capacitor-community/admob", () => ({
   MaxAdContentRating: {},
   AdmobConsentStatus: { REQUIRED: "REQUIRED" },
 }));
-jest.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios" } }));
+jest.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios" }, registerPlugin: () => ({}) }));
 jest.mock("../../utils/constant", () => ({ ADMOB_BANNER_AD_ID: "b", ADMOB_INTERSTITIAL_AD_ID: undefined, ADMOB_REWARDED_AD_ID: "r", ADMOB_UNLOCK_AD_ID: "u" }));
 
 const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });

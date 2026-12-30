@@ -12,6 +12,8 @@ public class MainActivity extends BridgeActivity {
         // Own plugins have to be registered before the bridge starts.
         registerPlugin(LiveStreamPlugin.class);
         registerPlugin(PushSetupPlugin.class);
+        registerPlugin(RatingPlugin.class);
+        registerPlugin(ScreenEdgesPlugin.class);
         super.onCreate(savedInstanceState);
 
         registerPlugin(GoogleAuth.class);

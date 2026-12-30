@@ -17,6 +17,8 @@ import {
   ADMOB_UNLOCK_AD_ID,
 } from "../utils/constant";
 import { hasAds } from "../utils/adRules";
+import { isRatingPending } from "../utils/askForRating";
+import { refreshScreenEdges } from "../utils/screenEdges";
 
 // Play Store's Families ad-format review flagged this app for "ad walls" /
 // interstitials that "interfere with normal app use" -- every one of
@@ -228,6 +230,7 @@ export const setBannerWanted = (wanted: boolean): void => {
 const addBannerListeners = async () => {
   await AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
     bannerFailures = 0;
+    refreshScreenEdges();
     // On iPhone a banner that was still loading appears after it was removed.
     if (!bannerWanted) {
       bannerRequested = true;
@@ -289,6 +292,8 @@ const initializeAds = (): Promise<void> => {
 
 const showInterstitial = async (): Promise<void> => {
   if (!Capacitor.isNativePlatform() || !hasAds(window.location.pathname)) return;
+  // Google's rating pop-up is about to come: one thing at a time.
+  if (isRatingPending()) return;
 
   const now = Date.now();
   if (now - lastInterstitialShownAt < MIN_INTERSTITIAL_INTERVAL_MS) {

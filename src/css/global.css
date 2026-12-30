@@ -39,9 +39,10 @@ html.ios {
   --app-root-offset: 60px;
 }
 
+/* --phone-top / --phone-bottom: the phone's own bars (utils/screenEdges.ts). */
 html[data-native-android="true"] {
-  --app-safe-top: max(28px, env(safe-area-inset-top, 0px));
-  --app-safe-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  --app-safe-top: max(28px, var(--phone-top, 0px), env(safe-area-inset-top, 0px));
+  --app-safe-bottom: max(8px, var(--phone-bottom, 0px), env(safe-area-inset-bottom, 0px));
 }
 
 html.ios,

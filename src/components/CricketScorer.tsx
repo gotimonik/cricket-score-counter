@@ -1,5 +1,6 @@
 "use client";
 
+import { askForRatingAfter } from "../utils/askForRating";
 import { DEFAULT_ALL_OUT } from "../utils/teamSize";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,6 +30,7 @@ import { splitInnings } from "../utils/keptInnings";
 import { dummyKindOf, dummyMatch } from "../utils/dummyMatch";
 import { createPaceGuard, type PaceStep } from "../utils/scoringPace";
 import ScoringPaceNotice from "./scorer/ScoringPaceNotice";
+import MatchOverDialog from "./scorer/MatchOverDialog";
 import DummyMatchBar, { type DummyMeter } from "./scorer/DummyMatchBar";
 import { clearHandoff, scorerDevice, takeHandoff, type MatchHandoff } from "../utils/scorerDevice";
 import MoveScoringDialog from "./scorer/MoveScoringDialog";
@@ -84,8 +86,10 @@ import MetaHelmet from "./MetaHelmet";
 import { useTranslation } from "react-i18next";
 import {
   getWinningSummaryFromSnapshot,
+  markMatchKept,
   saveCompletedMatch,
   summarizeInning,
+  type CompletedMatchRecord,
 } from "../utils/completedMatches";
 import { getStoredAppPreferences } from "../utils/appPreferences";
 import AuthService, { API_ROOT_URL, ApiError } from "../services/AuthService";
@@ -840,6 +844,8 @@ const CricketScorer: React.FC = () => {
   } | null>(null);
   const [isManualBowlerChange, setIsManualBowlerChange] = useState(false);
   const [teamNameModalOpen, setTeamNameModalOpen] = useState(false);
+  /** The friendly match just finished, while its result is shown. */
+  const [finished, setFinished] = useState<CompletedMatchRecord | null>(null);
   // "Show on stream": cards for the live-stream overlay (see StreamOverlay).
   const [streamControlsOpen, setStreamControlsOpen] = useState(false);
   const [streamTheme, setStreamTheme] = useState(loadStreamTheme);
@@ -1254,9 +1260,10 @@ const CricketScorer: React.FC = () => {
       return;
     }
     if (!winningTeam && !resumeTournamentId && !handoffCode) {
-      setTeamNameModalOpen(targetOvers === 0);
+      // First the result (MatchOverDialog), then the next match.
+      setTeamNameModalOpen(targetOvers === 0 && !finished);
     }
-  }, [isPrerenderUserAgent, isStateHydrated, targetOvers, winningTeam, resumeTournamentId, handoffCode]);
+  }, [finished, isPrerenderUserAgent, isStateHydrated, targetOvers, winningTeam, resumeTournamentId, handoffCode]);
 
   const onLeavePage = useCallback(
     (event: string) => {
@@ -3991,17 +3998,26 @@ const CricketScorer: React.FC = () => {
               await handleSaveMatch(winner, { snapshotOverride: finalSnapshot });
               return undefined;
             }
-            saveCompletedMatch(
+            const record = saveCompletedMatch(
               {
                 ...finalSnapshot,
                 winningTeam: winner,
               },
               winner,
+              tournamentContext ? {} : { phoneOnly: true, clientMatchId: savedMatchClientIdRef.current || gameId },
             );
             const savedMatch = await handleSaveMatch(winner, {
               snapshotOverride: finalSnapshot,
+              // MatchOverDialog says it in its own words.
+              silent: !tournamentContext && !AuthService.isLoggedIn(),
             });
-            if (!tournamentContext) return undefined;
+            if (!tournamentContext) {
+              if (savedMatch) markMatchKept(record.id);
+              // Not when the match was moved to another phone meanwhile.
+              if (!movedReason) setFinished(record);
+              return undefined;
+            }
+            askForRatingAfter(finalSnapshot);
 
             const winnerTeam =
               tournamentContext.team1.name === winner
@@ -4080,6 +4096,7 @@ const CricketScorer: React.FC = () => {
             }
           }}
         />
+        {finished && !isOpenMatchWinnerModal && <MatchOverDialog match={finished} onClose={() => setFinished(null)} />}
         {testBreak && testNow && !isOpenMatchWinnerModal && (
           <TestBreakModal
             state={testNow}

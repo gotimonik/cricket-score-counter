@@ -10,6 +10,7 @@ import HomePlayerPromo from "./home/HomePlayerPromo";
 import SocialFollow from "./home/SocialFollow";
 import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
+import FirstMatch from "./home/FirstMatch";
 import { shirtBackground, sportyHomeStyles } from "./home/sporty";
 import LiveScoreChip from "./home/LiveScoreChip";
 import HomeBanner from "./home/HomeBanner";
@@ -406,6 +407,7 @@ const Home: React.FC = () => {
             alignItems: "center",
           }}
         >
+          {showLiveSections ? <FirstMatch /> : null}
           <Stack
             direction="row"
             alignItems="center"

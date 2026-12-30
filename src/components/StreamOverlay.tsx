@@ -21,6 +21,7 @@ import {
 import { createInningsKeeper } from "../utils/keptInnings";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
+import { readScreenSettings, type ScreenSettings } from "../utils/screenSettings";
 import { hasSponsorSound, readSponsors, SPONSOR_CUES, sponsorsOf, type Sponsor, type SponsorCue } from "../utils/sponsors";
 import { showsSponsorPlays } from "../utils/bigScreenAccess";
 import { unlockSponsorSound } from "../utils/sponsorSound";
@@ -135,8 +136,9 @@ type PublicLiveMatch = {
   resultText: string;
   /** Missing on older servers. */
   sponsors?: unknown;
-  /** Turned off on the tournament's control panel. */
+  /** Set on the tournament's control panel. */
   commentaryOff?: boolean;
+  screen?: unknown;
   snapshot: unknown;
   team1?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
   team2?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
@@ -182,8 +184,9 @@ interface StreamOverlayProps {
   tv?: boolean;
   /** The ground's big screen (BigScreenPage): sound on, no buttons left on the picture. */
   bigScreen?: boolean;
-  /** The big screen asks for this every few seconds, so a missed message doesn't matter. */
+  /** The big screen asks for these every few seconds, so a missed message doesn't matter. */
   commentaryOff?: boolean;
+  screen?: ScreenSettings;
   /** The match to show, when it isn't in the address (OverlayChannel). */
   match?: { code: string; key: string };
   /** The catalogue (/stream-graphics) shows the real thing with a made-up match: no server, and it does what the page around it asks. */
@@ -195,7 +198,7 @@ interface StreamOverlayProps {
 /** Fills the big screen at the ground; a maiden over or "on a hat-trick" stays a ribbon. */
 const isBigMilestone = (title: string) => !/maiden|^on a/i.test(title);
 
-const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, commentaryOff: screenCommentaryOff, match, demo, trial = false }) => {
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, commentaryOff: screenCommentaryOff, screen: screenProp, match, demo, trial = false }) => {
   const params = useParams();
   const rawGameId = demo ? "" : match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
@@ -307,9 +310,18 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
       return null;
     }
   });
-  // A theme fixed in the link wins; otherwise the one the scorer picked.
-  const themeId = opts.theme || parseOverlayTheme(state?.overlayTheme);
-  const barShape = opts.bar || parseOverlayBar(state?.overlayBar) || DEFAULT_OVERLAY_BAR;
+  // The tournament's control panel: design and sponsor animations. Not in the
+  // preview, which shows what is being tried.
+  const [panelScreen, setPanelScreen] = useState<ScreenSettings | undefined>(screenProp);
+  useEffect(() => {
+    if (screenProp) setPanelScreen(screenProp);
+  }, [screenProp]);
+  const panelSet = trial ? undefined : panelScreen;
+  const panelSetRef = useRef(panelSet);
+  panelSetRef.current = panelSet;
+  // A theme fixed in the link wins, then the control panel's, then the one the scorer picked.
+  const themeId = opts.theme || panelSet?.theme || parseOverlayTheme(state?.overlayTheme);
+  const barShape = opts.bar || panelSet?.bar || parseOverlayBar(state?.overlayBar) || DEFAULT_OVERLAY_BAR;
   const look = useMemo(() => overlayLook(themeId), [themeId]);
   useLayoutEffect(() => {
     const root = document.documentElement.style;
@@ -390,7 +402,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   // Tournament matches: the organizer's sponsors, main one first.
   const [sponsors, setSponsors] = useState<Sponsor[]>(demo?.sponsors ?? []);
   const [commentaryOff, setCommentaryOff] = useState(Boolean(screenCommentaryOff));
-  /** When the control panel switched it: for a minute the saved answer may be older than that. */
+  /** When the control panel changed something: for a minute the saved answer may be older than that. */
   const commentarySwitchedRef = useRef(0);
   useEffect(() => {
     if (screenCommentaryOff !== undefined) setCommentaryOff(screenCommentaryOff);
@@ -400,7 +412,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   // The sponsor playing now: on a four, six, wicket or drinks break by itself,
   // or started by the scorer. Several for the same thing take turns.
   const [sponsorPlay, setSponsorPlay] = useState<{ id: number; sponsor?: Sponsor; cue?: SponsorCue; detail?: string } | null>(null);
-  const [sponsorSound, setSponsorSound] = useState(bigScreen || !tv);
+  const [soundWanted, setSponsorSound] = useState(bigScreen || !tv);
+  const sponsorSound = soundWanted && !panelSet?.soundOff;
   const sponsorTurnRef = useRef<Partial<Record<SponsorCue, number>>>({});
   const seenBreakRef = useRef("");
   const loadMatchRef = useRef<() => Promise<void>>(async () => undefined);
@@ -521,7 +534,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         prevForMomentsRef.current = next;
         if (sponsorsPlayRef.current) {
           // Its sponsor plays instead of the ribbon. The last one when several balls arrive together.
-          const hit = [...found].reverse().find((m) => (SPONSOR_CUES as readonly string[]).includes(m.kind) && (fillsAloneRef.current || sponsorsOf(sponsorsRef.current, m.kind as SponsorCue).length));
+          const hit = [...found].reverse().find((m) => (SPONSOR_CUES as readonly string[]).includes(m.kind) && !panelSetRef.current?.autoOff.includes(m.kind as SponsorCue) && (fillsAloneRef.current || sponsorsOf(sponsorsRef.current, m.kind as SponsorCue).length));
           if (hit && (hit.kind === "four" || hit.kind === "six" || hit.kind === "wicket")) {
             const words = hit.kind === "wicket" ? [hit.batter, hit.how] : [hit.batter, hit.batterLine];
             playSponsor(nextSponsorOf(hit.kind), hit.kind, words.filter(Boolean).join(" "));
@@ -573,9 +586,18 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           setCommentaryOff(Boolean(p.off));
           return;
         }
+        if (p.kind === "screen") {
+          commentarySwitchedRef.current = Date.now();
+          setPanelScreen(readScreenSettings(p.screen));
+          return;
+        }
         if (!sponsorsAllowed && (p.kind === "sponsor" || p.kind === "crease")) return;
         if (p.kind === "sponsor") {
           if (graphicsInVideo) return;
+          if (p.cue && SPONSOR_CUES.includes(p.cue)) {
+            playSponsor(nextSponsorOf(p.cue), p.cue);
+            return;
+          }
           const find = () => sponsorsRef.current.find((s) => s.id === p.sponsor);
           if (find()) playSponsor(find());
           // Added a moment ago: ask for the list first.
@@ -583,7 +605,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           return;
         }
         // The same break again after a reconnect doesn't play its sponsor again.
-        if (p.message?.cue === "drinks" && sponsorsPlayRef.current && seenBreakRef.current !== p.id) {
+        if (p.message?.cue === "drinks" && sponsorsPlayRef.current && !panelSetRef.current?.autoOff.includes("drinks") && seenBreakRef.current !== p.id) {
           seenBreakRef.current = p.id ?? "";
           playSponsor(nextSponsorOf("drinks"), "drinks");
         }
@@ -638,7 +660,10 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         setTournamentName(match.tournamentName || "");
         sponsorsRef.current = readSponsors(match.sponsors);
         setSponsors(sponsorsRef.current);
-        if (Date.now() - commentarySwitchedRef.current > 60_000) setCommentaryOff(Boolean(match.commentaryOff));
+        if (Date.now() - commentarySwitchedRef.current > 60_000) {
+          setCommentaryOff(Boolean(match.commentaryOff));
+          setPanelScreen(readScreenSettings(match.screen));
+        }
         setLogos(
           Object.fromEntries(
             [match.team1, match.team2].filter((t) => t?.name && t.logoUrl).map((t) => [t!.name.trim().toLowerCase(), t!.logoUrl!]),
@@ -1002,7 +1027,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           fadeButtons={bigScreen}
           covered={sponsorFills || Boolean(bigMilestone)}
           sponsorSound={
-            !bigScreen && !graphicsInVideo && hasSponsorSound(sponsors)
+            !bigScreen && !graphicsInVideo && !panelSet?.soundOff && hasSponsorSound(sponsors)
               ? {
                   on: sponsorSound,
                   toggle: () => {

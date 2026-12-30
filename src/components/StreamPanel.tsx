@@ -10,11 +10,14 @@ import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
 import { normalizeGameId } from "../utils/gameId";
 import { createInningsKeeper } from "../utils/keptInnings";
 import { canManageBigScreen, showsSponsorPlays } from "../utils/bigScreenAccess";
-import { saveCommentaryOff, useOverlayChannel } from "../utils/overlayChannel";
+import { saveCommentaryOff, saveScreenSettings, useOverlayChannel } from "../utils/overlayChannel";
 import { assignPanelKey, defaultPanelKeys, keyName, loadPanelKeys, PANEL_ACTIONS, savePanelKeys, type PanelAction } from "../utils/panelKeys";
 import { readSponsors, sponsorTitle, type Sponsor } from "../utils/sponsors";
 import { decodeScoreStateWire, type ScoreStateWirePayload } from "../utils/scoreStateWire";
-import type { OverlayPlayerPick, OverlaySceneExtra } from "../utils/streamOverlay";
+import type { ScreenSettings } from "../utils/screenSettings";
+import type { OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
+import { upcomingMatches, type LiveFixturesResponse } from "../utils/tournamentFixtures";
+import TournamentControls from "./TournamentControls";
 
 /**
  * /panel/<code>?key=… and /panel/my?key=… — a small control panel for the
@@ -112,7 +115,14 @@ const CommentarySwitch: React.FC<{ off: boolean; onChange: (off: boolean) => Pro
   );
 };
 
-const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; commentary?: React.ReactNode }> = ({ code, matchKey, bigScreen, commentary }) => {
+/** Of the tournament's own panel (/panel/tournament). */
+type TournamentPart = {
+  commentary: React.ReactNode;
+  settings?: ScreenSettings;
+  onSettings: (change: Partial<ScreenSettings>) => Promise<void>;
+};
+
+const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tournament?: TournamentPart }> = ({ code, matchKey, bigScreen, tournament }) => {
   const { t } = useTranslation();
   const [state, setState] = React.useState<ScoreState | null>(null);
   const [online, setOnline] = React.useState(false);
@@ -184,6 +194,26 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; comm
       window.clearInterval(timer);
     };
   }, [code, isTournament, bigScreen]);
+  // Of the tournament's own panel: what is still to be played, asked again when a match ends.
+  const [fixtures, setFixtures] = React.useState<LiveFixturesResponse | null>(null);
+  const wantsFixtures = Boolean(tournament) && isTournament;
+  const finished = Boolean(state?.winningTeam);
+  React.useEffect(() => {
+    if (!wantsFixtures) return undefined;
+    let cancelled = false;
+    const load = () =>
+      fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(code)}/fixtures?key=${encodeURIComponent(matchKey)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: LiveFixturesResponse | null) => !cancelled && Array.isArray(body?.teams) && setFixtures(body))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [wantsFixtures, code, matchKey, finished]);
+  const upcoming = React.useMemo(() => upcomingMatches(fixtures), [fixtures]);
   const playSponsor = (s: Sponsor) => {
     if (!socket.isConnected()) {
       setSent(t("No connection. Try again in a moment."));
@@ -210,7 +240,8 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; comm
   // One listener, always with the latest state.
   const onKeyRef = React.useRef<(e: KeyboardEvent) => void>(() => undefined);
   onKeyRef.current = (e) => {
-    if (e.repeat) return;
+    // The tournament's panel has fields to type in, and no keys.
+    if (e.repeat || tournament) return;
     const name = keyName(e);
     if (!name) return;
     if (editing !== null) {
@@ -304,7 +335,6 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; comm
       <div role="status" style={{ minHeight: 18, margin: "7px 0 2px", fontSize: 12.5, fontWeight: 700, color: "#F1D68A" }}>
         {editing ? t("Press the new key. Backspace removes it, Esc cancels.") : editing === "" ? t("Click a button, then press its new key.") : sent}
       </div>
-      {commentary}
       {sponsors.length > 0 && (
         <div role="group" aria-label={t("Play a sponsor")} style={{ marginTop: 6 }}>
           <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)", marginBottom: 4 }}>{t("Play a sponsor")}</div>
@@ -363,6 +393,34 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; comm
     </div>
   );
 
+  // The tournament's own panel: everything of "Show on stream".
+  if (tournament)
+    return (
+      <TournamentControls
+        code={code}
+        state={state}
+        online={online}
+        title={state ? `${state.teams?.[0]} v ${state.teams?.[1]} · ${score}` : t("Waiting for match {{code}}", { code })}
+        sponsors={sponsors}
+        upcoming={upcoming}
+        bigScreen={bigScreen}
+        commentary={tournament.commentary}
+        settings={tournament.settings}
+        onSettings={(change) => {
+          tournament.onSettings(change).catch(() => setSent(t("Couldn't save this. Try again in a moment.")));
+        }}
+        problem={sent}
+        onSend={(scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => {
+          if (!socket.isConnected()) {
+            setSent(t("No connection. Try again in a moment."));
+            return false;
+          }
+          setSent("");
+          socket.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId: code, key: matchKey, ...scene });
+          return true;
+        }}
+      />
+    );
   if (!floating) return content;
   return (
     <>
@@ -409,13 +467,34 @@ const StreamPanel: React.FC = () => {
   // The tournament's own answer counts again with the next one after a change here.
   const [justSet, setJustSet] = React.useState<boolean | null>(null);
   const answered = channel.info;
-  React.useEffect(() => setJustSet(null), [answered]);
+  const [changed, setChanged] = React.useState<Partial<ScreenSettings>>({});
+  const changedAtRef = React.useRef(0);
+  React.useEffect(() => {
+    // An answer asked for before the change was saved doesn't know it yet.
+    if (Date.now() - changedAtRef.current < 5000) return;
+    setJustSet(null);
+    setChanged({});
+  }, [answered]);
+  const settings = answered?.screen && { ...answered.screen, ...changed };
+  const onSettings = async (change: Partial<ScreenSettings>) => {
+    // Shown at once; put back when it couldn't be saved.
+    changedAtRef.current = Date.now();
+    const before = changed;
+    setChanged((c) => ({ ...c, ...change }));
+    try {
+      await saveScreenSettings(key, change);
+    } catch (e) {
+      setChanged(before);
+      throw e;
+    }
+  };
   const commentaryOff = justSet ?? answered?.commentaryOff;
   const commentary = ofTournament && commentaryOff !== undefined && (
     <CommentarySwitch
       off={commentaryOff}
       onChange={async (off) => {
         await saveCommentaryOff(key, off);
+        changedAtRef.current = Date.now();
         setJustSet(off);
       }}
     />
@@ -430,7 +509,7 @@ const StreamPanel: React.FC = () => {
         <meta name="robots" content="noindex,nofollow" />
       </Helmet>
       {match ? (
-        <Panel key={match.code} code={match.code} matchKey={match.key} bigScreen={ofTournament ? showsSponsorPlays() : canManageBigScreen()} commentary={commentary} />
+        <Panel key={match.code} code={match.code} matchKey={match.key} bigScreen={ofTournament ? showsSponsorPlays() : canManageBigScreen()} tournament={ofTournament ? { commentary, settings, onSettings } : undefined} />
       ) : (
         <PanelNote>
           {wrong

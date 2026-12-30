@@ -1,6 +1,7 @@
 // Shared between the stream overlay page and its editor (kept separate so
 // the share sheet does not pull the overlay page into its bundle).
 
+import type { SponsorCue } from "./sponsors";
 import type { OverlayBar } from "./overlayBars";
 
 export type OverlayOptions = {
@@ -47,7 +48,9 @@ export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership"
   // One sponsor's photo, video and sound, once
   | "sponsor"
   // Not a card: the commentary turned on or off for the tournament (`off`)
-  | "commentary";
+  | "commentary"
+  // Not a card either: the control panel's other choices (`screen`)
+  | "screen";
 
 /** "player" card: whose profile and stats to show. */
 export type OverlayPlayerPick = { name: string; team: string };
@@ -70,8 +73,12 @@ export type OverlayScenePayload = {
   message?: OverlayMessage;
   /** "sponsor": the id of the one that plays. */
   sponsor?: string;
+  /** "sponsor" without one: the animation of this, with its own sponsor. */
+  cue?: SponsorCue;
   /** "commentary" */
   off?: boolean;
+  /** "screen": utils/screenSettings.ts */
+  screen?: unknown;
 };
 
 /** "message" card, e.g. "Drinks break". */
@@ -96,7 +103,7 @@ export type OverlayTournamentStats = {
 };
 
 /** What a card needs besides its kind (OVERLAY_SCENE_SET). */
-export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message" | "sponsor">;
+export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message" | "sponsor" | "cue">;
 
 /**
  * ?bg= for the overlay page. Transparent by default (drawn over the video);

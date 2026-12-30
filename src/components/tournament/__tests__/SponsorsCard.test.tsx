@@ -34,7 +34,7 @@ test("adds a sponsor with a logo, uploaded once on save", async () => {
   expect(await screen.findByLabelText(/Dark background/)).toBeChecked();
   expect(upload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("Main sponsor")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Edit City Sports" })).toBeInTheDocument();
   expect(upload).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith("t1", [{ id: "", name: "City Sports", logoUrl: "https://api.example/api/v1/media/1", link: "", dark: true }]);
 });
@@ -100,4 +100,16 @@ test("three own kinds at most", () => {
   expect(three).toBe("A one · B two · C three");
   expect(addOwnKind("", "title SPONSOR")).toBe("");
   expect(sponsorTitle(sponsor("x", { roleText: three }))).toBe("A one");
+});
+
+test("nobody is called main sponsor; only a title sponsor is bigger", () => {
+  const four = sponsor("Alpha", { roles: ["four"] });
+  const title = sponsor("Beta", { roles: ["title"] });
+  const plain = [sponsor("One"), sponsor("Two")];
+  expect(sponsorUtils.bigSponsors([four, sponsor("Six", { roles: ["six"] })])).toEqual([]);
+  expect(sponsorUtils.bigSponsors([four, title])).toEqual([title]);
+  expect(sponsorUtils.bigSponsors(plain)).toEqual([plain[0]]);
+  render(<SponsorStrip sponsors={[four, title]} />);
+  expect(screen.getByText("Title sponsor")).toBeInTheDocument();
+  expect(screen.queryByText(/main sponsor/i)).not.toBeInTheDocument();
 });

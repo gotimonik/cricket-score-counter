@@ -1,3 +1,4 @@
+import type { KnockoutTime, MatchSlot } from "../utils/matchSlots";
 import AuthService from "./AuthService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { readSponsors, type Sponsor } from "../utils/sponsors";
@@ -459,9 +460,13 @@ const normalizeTournament = (
     fixtures: (Array.isArray(tournament.fixtures) ? tournament.fixtures : [])
       .map((value) => {
         const f = asRecord(value);
-        return { id: asString(f.id), team1Id: asString(f.team1Id), team2Id: asString(f.team2Id) };
+        return { id: asString(f.id), team1Id: asString(f.team1Id), team2Id: asString(f.team2Id), day: typeof f.day === "number" ? f.day : undefined, time: asString(f.time) || undefined, minutes: typeof f.minutes === "number" ? f.minutes : undefined };
       })
       .filter((f) => f.id && f.team1Id && f.team2Id),
+    knockoutTimes: (Array.isArray(tournament.knockoutTimes) ? tournament.knockoutTimes : []).map((value) => {
+      const k = asRecord(value);
+      return { slot: asString(k.slot), day: typeof k.day === "number" ? k.day : undefined, time: asString(k.time) || undefined, minutes: typeof k.minutes === "number" ? k.minutes : undefined };
+    }),
     groups: (Array.isArray(tournament.groups) ? tournament.groups : []).map((value) => {
       const g = asRecord(value);
       return { id: asString(g.id), name: asString(g.name), teamIds: Array.isArray(g.teamIds) ? g.teamIds.map(String) : [] };
@@ -658,12 +663,15 @@ export const TournamentService = {
   /** Saves the league schedule in playing order (new fixtures have no id). */
   updateFixtures: async (
     id: string,
-    fixtures: Array<{ id?: string; team1Id: string; team2Id: string }>,
+    fixtures: Array<{ id?: string; team1Id: string; team2Id: string } & MatchSlot>,
+    /** Left out: the knockouts keep their days and times. */
+    knockoutTimes?: KnockoutTime[],
   ) => {
     requireLoggedIn();
     const data = await AuthService.request<TournamentResponse>(
       `/tournaments/${encodeURIComponent(id)}/fixtures`,
-      { method: "PUT", body: JSON.stringify({ fixtures }) },
+      { method: "PUT", // Sent also when empty: without them the server keeps what it has (older apps).
+        body: JSON.stringify({ fixtures: fixtures.map((f) => ({ ...f, day: f.day ?? null, time: f.time ?? "", minutes: f.minutes ?? null })), ...(knockoutTimes ? { knockoutTimes } : {}) }) },
     );
     return extractTournament(data);
   },

@@ -54,7 +54,10 @@ const Fit: React.FC<Props> = ({ as = "span", row = false, lines = 1, style, chil
       if (wrapped > scale) {
         const taken = Math.max(lineHeight, height * wrapped);
         el.style.marginBottom = `${taken - height}px`;
-        el.style.transform = `translateY(${(taken - height * wrapped) / 2}px) scale(${wrapped})`;
+        // Made smaller for its height, it is narrower than its place: the rest goes where the alignment says.
+        const spare = Math.max(room - Math.max(width, widest) * wrapped, 0);
+        const left = css.textAlign === "center" ? spare / 2 : css.textAlign === "right" || css.textAlign === "end" ? spare : 0;
+        el.style.transform = `translate(${left}px, ${(taken - height * wrapped) / 2}px) scale(${wrapped})`;
         return;
       }
       Object.assign(el.style, { width: "max-content", whiteSpace: "nowrap", lineHeight: "" });

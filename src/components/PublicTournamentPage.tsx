@@ -51,6 +51,8 @@ import { tournamentStoryCard } from "../utils/shareCards";
 import useSwipeTabs from "../hooks/useSwipeTabs";
 import useUrlTab from "../hooks/useUrlTab";
 import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
+import { tournamentDayCount } from "../utils/matchSlots";
+import MatchBoardRow, { DayBand } from "./tournament/MatchBoardRow";
 import { buildPlayoffPlan, describeKnockouts, directPlaces, isPlayoffMatch, knockoutSize, leagueMatchesLeft, oversForSlot, playoffLabel } from "../utils/playoffs";
 import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
 import KnockoutBracket from "./tournament/KnockoutBracket";
@@ -365,7 +367,7 @@ const PublicTournamentPage: React.FC = () => {
   // automatic round-robin), so "Match 3" means the same game for everyone.
   // Fixtures that have started or finished drop out of the upcoming list;
   // each one's number is carried onto its result card.
-  const { upcomingFixtures, fixtureNumberByMatchId } = React.useMemo(() => {
+  const { upcomingFixtures, fixtureNumberByMatchId, leagueCount } = React.useMemo(() => {
     const schedule = buildTournamentSchedule(data?.teams ?? [], data?.tournament);
     const matches = [...(data?.matches ?? [])].filter((m) => !isPlayoffMatch(m)).sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
@@ -380,7 +382,7 @@ const PublicTournamentPage: React.FC = () => {
         upcoming.push({ ...fixture, scheduledDate: match?.date });
       }
     }
-    return { upcomingFixtures: upcoming, fixtureNumberByMatchId: numberByMatchId };
+    return { upcomingFixtures: upcoming, fixtureNumberByMatchId: numberByMatchId, leagueCount: schedule.length };
   }, [data]);
 
   // Knockouts (league tournaments): placeholders like "1st vs 4th"
@@ -398,6 +400,7 @@ const PublicTournamentPage: React.FC = () => {
     [data],
   );
   const upcomingPlayoffs = playoffPlan.filter((p) => !p.match || p.match.status === "scheduled");
+  const manyDays = Boolean(data) && tournamentDayCount(data!.tournament) > 1;
   const groups = React.useMemo(() => activeGroups(data?.teams ?? [], data?.tournament.groups), [data]);
   const knockoutTeams =
     data?.tournament.format === "league"
@@ -701,81 +704,37 @@ const PublicTournamentPage: React.FC = () => {
                         ? `In playing order${playoffPlan.length ? ", then the knockouts" : ""}.`
                         : "Only the knockouts are left."}
                     </Typography>
-                    <Stack divider={<Box sx={{ borderTop: "1px solid rgba(12,53,88,0.08)" }} />}>
+                    <Stack spacing={0.75}>
                       {upcomingFixtures.map((f, i) => (
-                        <Stack key={f.key} direction="row" alignItems="center" spacing={1.25} sx={{ py: 0.9 }}>
-                          <Box
-                            sx={{
-                              flex: "none",
-                              width: 34,
-                              height: 34,
-                              borderRadius: "50%",
-                              display: "grid",
-                              placeItems: "center",
-                              fontWeight: 900,
-                              fontSize: 13,
-                              color: i === 0 ? "#fff" : "#185a9d",
-                              bgcolor: i === 0 ? "#185a9d" : "rgba(24,90,157,0.08)",
-                            }}
-                          >
-                            {f.number}
-                          </Box>
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                              <TeamName id={f.team1.id} name={f.team1.name} />{" "}
-                              <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
-                              <TeamName id={f.team2.id} name={f.team2.name} />
-                            </Typography>
-                            <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12 }}>
-                              Match {f.number}{f.group ? ` · ${f.group}` : ""}{f.round ? ` · Round ${f.round}` : ""}
-                              {f.scheduledDate ? ` · ${formatDate(f.scheduledDate)}` : ""}
-                            </Typography>
-                          </Box>
-                          {i === 0 && (
-                            <Chip size="small" label="Up next" sx={{ height: 20, fontSize: 10.5, fontWeight: 900, bgcolor: "#d9f5e9", color: "#0f5e3c", flex: "none" }} />
-                          )}
-                        </Stack>
+                        <React.Fragment key={f.key}>
+                          {manyDays && f.day !== upcomingFixtures[i - 1]?.day && <DayBand day={f.day} dates={data.tournament} />}
+                          <MatchBoardRow
+                            number={f.number}
+                            team1={f.team1}
+                            team2={f.team2}
+                            slot={f}
+                            state={i === 0 ? "next" : undefined}
+                            note={[f.group, f.round && `Round ${f.round}`, !f.day && !f.time && f.scheduledDate && formatDate(f.scheduledDate)].filter(Boolean).join(" · ")}
+                          />
+                        </React.Fragment>
                       ))}
                       {upcomingPlayoffs.map((p, i) => {
-                        const isFinal = p.slot === "F";
-                        const upNext = upcomingFixtures.length === 0 && i === 0 && p.ready;
+                        const overs = oversForSlot(t, p.slot);
+                        const dayBefore = i ? upcomingPlayoffs[i - 1].when.day : upcomingFixtures[upcomingFixtures.length - 1]?.day;
                         return (
-                          <Stack key={p.slot} direction="row" alignItems="center" spacing={1.25} sx={{ py: 0.9 }}>
-                            <Box
-                              sx={{
-                                flex: "none",
-                                width: 34,
-                                height: 34,
-                                borderRadius: "50%",
-                                display: "grid",
-                                placeItems: "center",
-                                fontWeight: 900,
-                                fontSize: 11.5,
-                                color: isFinal ? "#7a5300" : "#185a9d",
-                                bgcolor: isFinal ? "#fff3cd" : "rgba(24,90,157,0.08)",
-                              }}
-                            >
-                              {isFinal ? <EmojiEventsRounded sx={{ fontSize: 19 }} /> : p.slot}
-                            </Box>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                                {p.team1 ? <TeamName id={p.team1.id} name={p.team1.name} /> : p.seed1}{" "}
-                                <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
-                                {p.team2 ? <TeamName id={p.team2.id} name={p.team2.name} /> : p.seed2}
-                              </Typography>
-                              <Typography sx={{ color: isFinal ? "#7a5300" : muted, fontWeight: 800, fontSize: 12 }}>
-                                {p.label}
-                                {(() => {
-                                  const overs = oversForSlot(t, p.slot);
-                                  return overs !== t.oversPerMatch ? ` · ${overs} overs` : "";
-                                })()}
-                                {!p.ready ? " · teams decided after " + (p.seed2.startsWith("Winner ") ? (p.slot !== "F" ? "the quarter-finals" : p.seed1.startsWith("Winner ") ? "the semi-finals" : "the semi-final") : "the points table is final") : ""}
-                              </Typography>
-                            </Box>
-                            {upNext && (
-                              <Chip size="small" label="Up next" sx={{ height: 20, fontSize: 10.5, fontWeight: 900, bgcolor: "#d9f5e9", color: "#0f5e3c", flex: "none" }} />
-                            )}
-                          </Stack>
+                          <React.Fragment key={p.slot}>
+                            {manyDays && p.when.day && p.when.day !== dayBefore && <DayBand day={p.when.day} dates={data.tournament} />}
+                            <MatchBoardRow
+                              number={leagueCount + playoffPlan.indexOf(p) + 1}
+                              team1={p.team1}
+                              team2={p.team2}
+                              knockout={p.slot === "SF1" && !playoffPlan.some((o) => o.slot === "SF2") ? "Semi-final" : p.label}
+                              seeds={`${p.team1?.name ?? p.seed1} vs ${p.team2?.name ?? p.seed2}`}
+                              slot={p.when}
+                              state={upcomingFixtures.length === 0 && i === 0 && p.ready ? "next" : undefined}
+                              note={overs !== t.oversPerMatch ? `${overs} overs` : undefined}
+                            />
+                          </React.Fragment>
                         );
                       })}
                     </Stack>

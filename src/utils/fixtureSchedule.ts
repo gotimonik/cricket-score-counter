@@ -1,3 +1,4 @@
+import type { KnockoutTime, MatchSlot } from "./matchSlots";
 import { activeGroups, sharedGroup, type TournamentGroup } from "./tournamentGroups";
 
 /**
@@ -108,13 +109,15 @@ export function buildLeagueSchedule<T extends ScheduleTeam>(
 /** A tournament's saved schedule (from the API); missing means "auto". */
 export type SavedSchedule = {
   scheduleMode?: "auto" | "custom";
-  fixtures?: ReadonlyArray<{ id: string; team1Id: string; team2Id: string }>;
+  fixtures?: ReadonlyArray<{ id: string; team1Id: string; team2Id: string } & MatchSlot>;
   groups?: readonly TournamentGroup[];
+  /** Days and times of the knockouts. */
+  knockoutTimes?: readonly KnockoutTime[];
   /** Teams that go to the knockouts (0, 2, 4, 8); null or missing: see knockoutSize(). */
   knockoutTeams?: number | null;
 };
 
-export type TournamentFixtureSlot<T extends ScheduleTeam> = ScheduledFixture<T> & {
+export type TournamentFixtureSlot<T extends ScheduleTeam> = ScheduledFixture<T> & MatchSlot & {
   /** The saved fixture's id (custom schedule only). */
   fixtureId?: string;
   /** fixtureKey of the two teams, also for saved fixtures. */
@@ -153,6 +156,9 @@ export function buildTournamentSchedule<T extends ScheduleTeam>(
       round: 0,
       team1,
       team2,
+      ...(saved.day ? { day: saved.day } : {}),
+      ...(saved.time ? { time: saved.time } : {}),
+      ...(saved.minutes ? { minutes: saved.minutes } : {}),
     });
   }
   return list;

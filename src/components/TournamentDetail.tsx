@@ -113,6 +113,7 @@ import useUrlTab, { useInitialUrlHas } from "../hooks/useUrlTab";
 import LogoUploadField from "./tournament/LogoUploadField";
 import TeamLogoPicker from "./team/TeamLogoPicker";
 import { buildTournamentSchedule, matchFixtures } from "../utils/fixtureSchedule";
+import { tournamentDayCount } from "../utils/matchSlots";
 import {
   buildPlayoffPlan,
   describeKnockouts,
@@ -137,7 +138,7 @@ import QualificationCard from "./tournament/QualificationCard";
 import KnockoutBracket from "./tournament/KnockoutBracket";
 import PlayoffsPanel from "./tournament/PlayoffsPanel";
 import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
-import { SOFT_SECTION_BACKGROUND, softCardSx } from "./tournament/softCard";
+import { SOFT_SECTION_BACKGROUND } from "./tournament/softCard";
 import TeamCard from "./tournament/TeamCard";
 import SwitchTeamsButton from "./tournament/SwitchTeamsButton";
 import ResetTournamentDialog from "./tournament/ResetTournamentDialog";
@@ -152,9 +153,9 @@ import { playedFor } from "./team/tournamentTeam";
 import TournamentDetailsCard, { tournamentStatusLabel } from "./tournament/TournamentDetailsCard";
 import TeamPlayerStats from "./tournament/TeamPlayerStats";
 import { showTabStart } from "../utils/tabScroll";
-import MatchTeams from "./tournament/MatchTeams";
 import MatchesViews, { firstMatchesView, type MatchesView } from "./tournament/MatchesViews";
 import FixtureBuilder from "./tournament/FixtureBuilder";
+import MatchBoardRow, { DayBand } from "./tournament/MatchBoardRow";
 import PlaceField from "./location/PlaceField";
 import { isGoogleMapsUrl } from "../utils/maps";
 import {
@@ -189,6 +190,9 @@ type PlayableFixture = {
   fixtureId?: string;
   /** "Group A", or "". */
   group?: string;
+  day?: number;
+  time?: string;
+  minutes?: number;
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -665,7 +669,7 @@ const TournamentDetail: React.FC = () => {
       schedule,
       [...matches].sort((a, b) => (a.startedAt || a.createdAt).localeCompare(b.startedAt || b.createdAt)),
     );
-    for (const { key, team1, team2, number, round, fixtureId, group } of schedule) {
+    for (const { key, team1, team2, number, round, fixtureId, group, day, time, minutes } of schedule) {
       const match = played.get(key);
       if (match?.status === "completed") continue;
       fixtures.push({
@@ -678,11 +682,15 @@ const TournamentDetail: React.FC = () => {
         round,
         fixtureId,
         group,
+        day,
+        time,
+        minutes,
       });
     }
 
     return fixtures;
   }, [selectedTeams, selectedTournament]);
+  const manyDays = Boolean(selectedTournament) && (tournamentDayCount(selectedTournament!) > 1 || playableFixtures.some((f) => (f.day ?? 1) > 1));
   // Invited to score its matches: everything that changes the tournament is hidden.
   const isOrganizer = selectedTournament?.myRole !== "scorer";
   const isCustomFixtureSelected = selectedFixtureKey === CUSTOM_FIXTURE_KEY;
@@ -2985,46 +2993,28 @@ const TournamentDetail: React.FC = () => {
                         const live = fixture.status === "in_progress";
                         const isUpNext = !live && all.find((f) => f.status !== "in_progress")?.key === fixture.key;
                         const loadingThis = startingMatchId === fixture.key;
+                        // The live match is on top, whatever its day: it needs no heading.
+                        const dayBefore = all[index - 1]?.status === "in_progress" ? undefined : all[index - 1]?.day;
+                        const newDay = manyDays && !live && fixture.day !== dayBefore;
                         return (
-                          <Stack
-                            key={fixture.key}
-                            direction="row"
-                            spacing={1.25}
-                            alignItems="center"
-                            sx={{
-                              ...softCardSx,
-                              py: 1,
-                              pl: 1,
-                              pr: 1.25,
-                              borderRadius: 3,
-                              ...(live ? { boxShadow: "inset 4px 0 0 #e0463c, 0 4px 14px rgba(15,46,37,0.08)" } : isUpNext ? { boxShadow: "inset 4px 0 0 #D9B45A, 0 4px 14px rgba(15,46,37,0.08)" } : {}),
-                            }}
-                          >
-                            <MatchTeams
-                              team1={fixture.team1}
-                              team2={fixture.team2}
-                              number={fixture.number || undefined}
-                              note={(() => {
-                                const parts = [
-                                  (live || isUpNext) && (
-                                    <Box key="now" component="span" sx={{ fontWeight: 800, color: live ? "#c0352c" : "#8a6a22" }}>{live ? "Live now" : "Up next"}</Box>
-                                  ),
-                                  !fixture.number && "Extra match",
-                                  fixture.group,
-                                  fixture.round && `Round ${fixture.round}`,
-                                ].filter(Boolean);
-                                return parts.length ? parts.map((part, i) => <React.Fragment key={i}>{i > 0 && " · "}{part}</React.Fragment>) : undefined;
-                              })()}
-                            />
-                            {/* Phones: one above the other, so the team names keep their room. */}
-                            <Stack direction={{ xs: "column-reverse", sm: "row" }} alignItems="center" spacing={0} gap={1} sx={{ flex: "none" }}>
+                          <React.Fragment key={fixture.key}>
+                          {newDay && <DayBand day={fixture.day} dates={selectedTournament} />}
+                          <MatchBoardRow
+                            team1={fixture.team1}
+                            team2={fixture.team2}
+                            number={fixture.number || undefined}
+                            slot={fixture}
+                            state={live ? "live" : isUpNext ? "next" : undefined}
+                            note={[!fixture.number && "Extra match", fixture.group, fixture.round && `Round ${fixture.round}`].filter(Boolean).join(" · ")}
+                            actionsWidth={all.some((f) => f.status === "in_progress" && f.matchId && liveCodeByMatchId.get(f.matchId)) ? 164 : 116}
+                            actions={<>
                             {live && fixture.matchId && liveCodeByMatchId.get(fixture.matchId) && (
                               <IconButton
                                 aria-label={`Share live link for ${fixture.team1.name} vs ${fixture.team2.name}`}
                                 onClick={() =>
                                   shareMatch(liveCodeByMatchId.get(fixture.matchId!), fixture.team1.name, fixture.team2.name)
                                 }
-                                sx={ghostIconButtonSx}
+                                sx={{ ...ghostIconButtonSx, background: "#fff", "&:hover": { background: "#eff5f2" } }}
                               >
                                 <ShareRounded fontSize="small" />
                               </IconButton>
@@ -3038,16 +3028,18 @@ const TournamentDetail: React.FC = () => {
                                 setPendingStartKey(fixture.key);
                               }}
                               sx={{
-                                ...boardButtonSx,
+                                ...goldButtonSx,
                                 flex: "none",
                                 minHeight: 40,
                                 px: { xs: 1.5, sm: 2 },
+                                minWidth: { sm: 116 },
                               }}
                             >
                               {live ? "Resume" : "Start"}
                             </Button>
-                            </Stack>
-                          </Stack>
+                            </>}
+                          />
+                          </React.Fragment>
                         );
                       })}
                     <Stack direction="row" spacing={0} gap={1} sx={{ flexWrap: "wrap", pt: 0.5 }}>
@@ -3081,6 +3073,7 @@ const TournamentDetail: React.FC = () => {
             isLoggedIn &&
             selectedTournament && (
               <PlayoffsPanel
+                dates={selectedTournament}
                 plan={playoffPlan}
                 teams={selectedTeams}
                 leagueComplete={leagueComplete}
@@ -3101,7 +3094,7 @@ const TournamentDetail: React.FC = () => {
                 {matchesView === "knockouts" ? (
                   <StagesCard tournament={selectedTournament} teams={selectedTeams} onSaved={setTournament} onMessage={showPoolMessage} />
                 ) : (
-                  <FixtureBuilder tournament={selectedTournament} teams={selectedTeams} onSaved={setTournament} onMessage={showPoolMessage} />
+                  <FixtureBuilder tournament={selectedTournament} teams={selectedTeams} knockouts={playoffPlan} onSaved={setTournament} onMessage={showPoolMessage} />
                 )}
               </Box>
             )}

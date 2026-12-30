@@ -50,7 +50,11 @@ import StreamBarPicker from "./share/StreamBarPicker";
 import StreamDesignPicker from "./share/StreamDesignPicker";
 import StreamPreview from "./share/StreamPreview";
 import { canManageBigScreen } from "../utils/bigScreenAccess";
-import { sponsorTitle, type Sponsor } from "../utils/sponsors";
+import type { ScreenSettings } from "../utils/screenSettings";
+import type { Sponsor } from "../utils/sponsors";
+import SponsorAnimations from "./tournament/SponsorAnimations";
+import UpNextPicker, { sideName } from "./tournament/UpNextPicker";
+import type { UpcomingMatch } from "../utils/tournamentFixtures";
 import type { OverlayBar } from "../utils/overlayBars";
 import type { ScoreStateWirePayload } from "../utils/scoreStateWire";
 import {
@@ -85,7 +89,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   /** Sends OVERLAY_SCENE_SET for this match. */
-  onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => void;
+  onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => boolean | void;
   /** The match as viewers get it, for the preview. Without it everything is sent at once. */
   preview?: { code: string; payload: ScoreStateWirePayload };
   /** Colours of the overlay and TV view, for this match (and remembered). */
@@ -110,6 +114,22 @@ interface Props {
   hasShots?: boolean;
   /** Scored with player names. Without: only the cards that need none, and no replay (it needs the overlay link). */
   withPlayers?: boolean;
+  /** Fills its page instead of a pop-up: the tournament's control panel (TournamentControls.tsx). */
+  embedded?: boolean;
+  /** Only `embedded`: above everything, and first in the list. */
+  header?: React.ReactNode;
+  top?: React.ReactNode;
+  /** Only `embedded`: shown instead of "Showing …". */
+  problem?: string;
+  /** The control panel can also leave the design to the scorer; this is what the scorer picked. */
+  scorersDesign?: { theme: string; bar: OverlayBar | "" };
+  /** Sponsors on the big screen; missing: as this account may. */
+  bigScreen?: boolean;
+  /** The tournament's matches still to be played, to pick "Up next" from. */
+  upcoming?: UpcomingMatch[];
+  /** What plays by itself, for the whole tournament. */
+  sponsorSettings?: ScreenSettings;
+  onSponsorSettings?: (change: Partial<ScreenSettings>) => void;
 }
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -150,9 +170,21 @@ const StreamControlsDialog: React.FC<Props> = ({
   onTheme: onLiveTheme,
   bar: liveBar = "",
   onBar: onLiveBar,
+  embedded = false,
+  header,
+  top,
+  problem = "",
+  scorersDesign,
+  bigScreen: mayBigScreen,
+  sponsorSettings,
+  onSponsorSettings,
+  upcoming,
 }) => {
+  /** Of `upcoming`: the one in the fields of "Up next". */
+  const [nextKey, setNextKey] = React.useState("");
   const { t } = useTranslation();
-  const bigScreen = canManageBigScreen();
+  const bigScreen = mayBigScreen ?? canManageBigScreen();
+  const inheritLabel = scorersDesign ? t("As the scorer picks") : undefined;
   const [seconds, setSeconds] = React.useState(20);
   const [sent, setSent] = React.useState("");
   /** Batting side for the innings cards; "" = whatever is being played. */
@@ -186,7 +218,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   const onTheme = onLiveTheme && ((next: string) => (previewing ? setDraft((d) => ({ ...d, theme: next })) : onLiveTheme(next)));
 
   const sendNow = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
-    onSend({ kind, seconds, ...extra });
+    if (onSend({ kind, seconds, ...extra }) === false) return;
     setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: label }));
   };
   const send = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
@@ -201,8 +233,8 @@ const StreamControlsDialog: React.FC<Props> = ({
     setDraft({});
   };
   const previewPayload = React.useMemo(
-    () => preview && { ...preview.payload, overlayTheme: theme || undefined, overlayBar: bar || undefined },
-    [preview, theme, bar],
+    () => preview && { ...preview.payload, overlayTheme: theme || scorersDesign?.theme || undefined, overlayBar: bar || scorersDesign?.bar || undefined },
+    [preview, theme, bar, scorersDesign?.theme, scorersDesign?.bar],
   );
   const previewScene = React.useMemo(() => (draft.card ? { kind: draft.card.kind, ...draft.card.extra } : null), [draft.card]);
 
@@ -283,15 +315,15 @@ const StreamControlsDialog: React.FC<Props> = ({
   const bowlingSide: OverlaySceneExtra | undefined = side ? { team: teams.find((team) => team !== side) } : undefined;
   const shotHint = hasShots ? "" : t("Turn on shot tracking");
 
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth={previewing ? "sm" : "xs"} PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}>
-      <DialogTitle sx={{ fontWeight: 900, pr: 6, display: "flex", alignItems: "center", gap: 1 }}>
+  const inside = (
+    <>
+      {embedded ? header : <DialogTitle sx={{ fontWeight: 900, pr: 6, display: "flex", alignItems: "center", gap: 1 }}>
         <LiveTvRounded sx={{ color: "#e53935" }} />
         {t("Show on stream")}
         <IconButton onClick={onClose} aria-label={t("Close")} sx={{ position: "absolute", right: 8, top: 8 }}>
           <CloseRounded />
         </IconButton>
-      </DialogTitle>
+      </DialogTitle>}
       {previewing && preview && previewPayload && open && (
         <Box role="group" aria-label={t("Preview")} sx={{ flex: "none", px: 2, pt: 1.5, pb: 1, background: "#fff", borderBottom: "1px solid rgba(12,53,88,0.12)" }}>
           <StreamPreview code={preview.code} payload={previewPayload} scene={previewScene} />
@@ -307,7 +339,8 @@ const StreamControlsDialog: React.FC<Props> = ({
           </Box>
         </Box>
       )}
-      <DialogContent sx={{ pb: 2.5, px: 2, bgcolor: "#f3f6f8" }}>
+      <DialogContent sx={{ pb: 2.5, px: 2, bgcolor: "#f3f6f8", ...(embedded ? { pt: "12px !important" } : {}) }}>
+        {embedded && top && <Box sx={{ mb: 1.5 }}>{top}</Box>}
         {preview && (
           <Box component="label" sx={{ mb: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, cursor: "pointer" }}>
             <Box sx={{ minWidth: 0 }}>
@@ -335,6 +368,19 @@ const StreamControlsDialog: React.FC<Props> = ({
           </ToggleButtonGroup>
         </Box>
 
+        {bigScreen && isTournament && sponsors && (
+          <Section title={t("Sponsor animations")}>
+            <SponsorAnimations
+              sponsors={sponsors}
+              onPlayCue={(cue, label) => sendNow("sponsor", label, { cue })}
+              onPlaySponsor={(s) => sendNow("sponsor", s.name, { sponsor: s.id })}
+              onStop={() => sendNow("hide", "")}
+              settings={sponsorSettings}
+              onSettings={onSponsorSettings}
+            />
+          </Section>
+        )}
+
         {withPlayers && (
           <Section title={t("Instant replay")}>
             <Button
@@ -357,8 +403,8 @@ const StreamControlsDialog: React.FC<Props> = ({
         {onBar && onTheme && (
           <Section title={t("Ready-made designs")}>
             <StreamDesignPicker
-              bar={bar}
-              theme={theme}
+              bar={bar || scorersDesign?.bar || ""}
+              theme={theme || scorersDesign?.theme || ""}
               onPick={(nextBar, nextTheme) => {
                 onBar(nextBar);
                 onTheme(nextTheme);
@@ -369,7 +415,7 @@ const StreamControlsDialog: React.FC<Props> = ({
 
         {onBar && (
           <Section title={t("Score bar design")}>
-            <StreamBarPicker value={bar} onChange={onBar} theme={theme} />
+            <StreamBarPicker value={bar} onChange={onBar} theme={theme || scorersDesign?.theme || ""} inheritLabel={inheritLabel} />
             <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
               {t("Works with every theme. Upright videos keep the stacked score bar.")}
             </Typography>
@@ -378,7 +424,7 @@ const StreamControlsDialog: React.FC<Props> = ({
 
         {onTheme && (
           <Section title={t("Theme")}>
-            <StreamThemePicker value={theme} onChange={onTheme} />
+            <StreamThemePicker value={theme} onChange={onTheme} inheritLabel={inheritLabel} />
             <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
               {previewing
                 ? t("For the score bar, cards and animations, on your stream, in TV view and on the live score page.")
@@ -509,25 +555,6 @@ const StreamControlsDialog: React.FC<Props> = ({
           </Section>
         )}
 
-        {bigScreen && isTournament && sponsors && sponsors.length > 0 && (
-          <Section title={t("Play a sponsor")}>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-              {sponsors.map((s) => (
-                <Chip
-                  key={s.id}
-                  label={[s.name, sponsorTitle(s) && t(sponsorTitle(s))].filter(Boolean).join(" · ")}
-                  data-ga-click="stream_sponsor_play"
-                  onClick={() => sendNow("sponsor", s.name, { sponsor: s.id })}
-                  sx={{ ...darkChipSx, height: "auto", minHeight: 32 }}
-                />
-              ))}
-            </Box>
-            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
-              {t("Plays at once on the big screen and in TV view. \"Back to score bar\" stops it. Four, six, wicket and drinks break sponsors also play by themselves.")}
-            </Typography>
-          </Section>
-        )}
-
         {isTournament && (
           <Section title={t("Tournament")}>
             <Box sx={grid}>
@@ -566,10 +593,34 @@ const StreamControlsDialog: React.FC<Props> = ({
                 <EventRounded sx={{ color: "#00897b" }} />
                 <Typography sx={{ fontWeight: 900, color: "#0c3558 !important", fontSize: 14.5 }}>{t("Up next")}</Typography>
               </Box>
+              {upcoming && upcoming.length > 0 && (
+                <>
+                  <Typography sx={{ fontWeight: 600, fontSize: 12.5, color: "#526274 !important" }}>{previewing ? t("Tap a match to try it in the preview.") : t("Tap a match to show it.")}</Typography>
+                  <UpNextPicker
+                    matches={upcoming}
+                    chosen={nextKey}
+                    onPick={(m) => {
+                      // A time typed before stays; a match's own name gives way to the next one's.
+                      const typed = next.info && !upcoming.some((u) => u.label === next.info) ? next.info : "";
+                      const card = { team1: sideName(m.team1), team2: sideName(m.team2), info: typed || m.label };
+                      setNextKey(m.key);
+                      setNext(card);
+                      send("next", t("Up next"), { next: card });
+                    }}
+                  />
+                  <Typography sx={{ mt: 0.5, fontWeight: 600, fontSize: 12.5, color: "#526274 !important" }}>{t("Or type it yourself, for example with a time:")}</Typography>
+                </>
+              )}
               <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                <TextField size="small" label={t("Team 1")} value={next.team1} inputProps={{ maxLength: 60 }} onChange={(e) => setNext((n) => ({ ...n, team1: e.target.value }))} fullWidth />
+                <TextField size="small" label={t("Team 1")} value={next.team1} inputProps={{ maxLength: 60 }} onChange={(e) => {
+                  setNextKey("");
+                  setNext((n) => ({ ...n, team1: e.target.value }));
+                }} fullWidth />
                 <Typography sx={{ fontWeight: 800, color: "#6b7785 !important" }}>{t("vs")}</Typography>
-                <TextField size="small" label={t("Team 2")} value={next.team2} inputProps={{ maxLength: 60 }} onChange={(e) => setNext((n) => ({ ...n, team2: e.target.value }))} fullWidth />
+                <TextField size="small" label={t("Team 2")} value={next.team2} inputProps={{ maxLength: 60 }} onChange={(e) => {
+                  setNextKey("");
+                  setNext((n) => ({ ...n, team2: e.target.value }));
+                }} fullWidth />
               </Box>
               <TextField
                 size="small"
@@ -611,7 +662,7 @@ const StreamControlsDialog: React.FC<Props> = ({
       {/* Always in reach, however far the list is scrolled. */}
       <DialogActions sx={{ justifyContent: "space-between" }}>
         <Typography role="status" sx={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflowWrap: "anywhere", fontWeight: 800, fontSize: 13, color: "#2e7d32 !important" }}>
-          {sent}
+          {problem ? <Box component="span" sx={{ color: "#b3261e" }}>{problem}</Box> : sent}
         </Typography>
         <Button
           data-ga-click="stream_card_hide"
@@ -631,6 +682,17 @@ const StreamControlsDialog: React.FC<Props> = ({
           </Button>
         )}
       </DialogActions>
+    </>
+  );
+  if (embedded)
+    return (
+      <Box sx={{ position: "fixed", inset: 0, fontFamily: (theme) => theme.typography.fontFamily, display: "flex", justifyContent: "center", background: "#0b1f19" }}>
+        <Box sx={{ width: "100%", maxWidth: 760, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden", background: "#fff" }}>{inside}</Box>
+      </Box>
+    );
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth={previewing ? "sm" : "xs"} PaperProps={{ sx: { borderRadius: 4, overflow: "hidden" } }}>
+      {inside}
     </Dialog>
   );
 };

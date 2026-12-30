@@ -3,6 +3,7 @@ import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { PlayArrowRounded } from "@mui/icons-material";
 import type { TournamentMatch, TournamentTeam } from "../../types/tournament";
 import type { PlayoffSlotId, PlayoffSlotPlan } from "../../utils/playoffs";
+import { slotText, timeRange } from "../../utils/matchSlots";
 import { boardButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
 import TeamSelect from "./TeamSelect";
@@ -11,6 +12,7 @@ import TeamName from "./TeamName";
 type Plan = PlayoffSlotPlan<TournamentTeam, TournamentMatch>;
 
 interface Props {
+  dates: { startDate?: string; endDate?: string };
   plan: Plan[];
   teams: TournamentTeam[];
   leagueComplete: boolean;
@@ -30,7 +32,7 @@ const buttonSx = { ...boardButtonSx, minHeight: { xs: 36, sm: 42 }, px: 2.25, fl
  * The knockouts for the organizer: who plays (from the points tables), a
  * chance to change the teams before a match starts, and Start/Resume.
  */
-export default function PlayoffsPanel({ plan, teams, leagueComplete, description, oversOf, busySlot, disabled, onStart }: Props) {
+export default function PlayoffsPanel({ dates, plan, teams, leagueComplete, description, oversOf, busySlot, disabled, onStart }: Props) {
   const [picks, setPicks] = React.useState<Record<string, { team1Id?: string; team2Id?: string }>>({});
   if (plan.length === 0) return null;
   const byId = new Map(teams.map((t) => [t.id, t]));
@@ -57,6 +59,7 @@ export default function PlayoffsPanel({ plan, teams, leagueComplete, description
               <Typography sx={{ mb: editable ? 1.5 : 0.25, fontSize: 14, color: SOFT }}>
                 <Box component="span" sx={{ fontWeight: 700, color: isFinal ? "#7a5300" : "#1b5443" }}>{p.label}</Box>
                 {overs ? ` · ${overs} overs` : ""}
+                {!completed && p.when.time ? ` · ${[slotText({ day: p.when.day }, dates), timeRange(p.when)].filter(Boolean).join(" · ")}` : ""}
                 {live && <Box component="span" sx={{ fontWeight: 700, color: "#b3261e" }}> · Live now</Box>}
               </Typography>
 

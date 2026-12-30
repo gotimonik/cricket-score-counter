@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API_ROOT_URL } from "../services/AuthService";
 import { resolveApiMediaUrl } from "./mediaUrl";
+import { readScreenSettings, type ScreenSettings } from "./screenSettings";
 import { readSponsors, type Sponsor } from "./sponsors";
 
 const POLL_MS = 10_000;
@@ -13,16 +14,21 @@ export type ScreenInfo = {
   sponsors: Sponsor[];
   /** Turned off on the control panel. Undefined: an older server, which can't. */
   commentaryOff?: boolean;
+  /** Design and sponsor animations. Undefined: an older server. */
+  screen?: ScreenSettings;
 };
 
 /** The control panel's commentary switch, for every match of the tournament. */
-export const saveCommentaryOff = async (token: string, off: boolean): Promise<void> => {
-  const res = await fetch(`${API_ROOT_URL}/api/v1/live/tournament-screen/${encodeURIComponent(token)}/commentary`, {
+export const saveCommentaryOff = (token: string, off: boolean): Promise<void> => save(token, "commentary", { off });
+/** Its design and sponsor animations: only what is in `change`. */
+export const saveScreenSettings = (token: string, change: Partial<ScreenSettings>): Promise<void> => save(token, "settings", change);
+const save = async (token: string, what: "commentary" | "settings", body: object): Promise<void> => {
+  const res = await fetch(`${API_ROOT_URL}/api/v1/live/tournament-screen/${encodeURIComponent(token)}/${what}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ off }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`commentary switch: ${res.status}`);
+  if (!res.ok) throw new Error(`${what}: ${res.status}`);
 };
 
 /**
@@ -45,11 +51,11 @@ export const useOverlayChannel = (
       try {
         const res = await fetch(`${API_ROOT_URL}/api/v1/live/${of === "tournament" ? "tournament-screen" : "overlay-channel"}/${encodeURIComponent(token)}`);
         if (res.ok) {
-          const body = (await res.json()) as Channel & { name?: string; logoUrl?: string; sponsors?: unknown; commentaryOff?: boolean };
+          const body = (await res.json()) as Channel & { name?: string; logoUrl?: string; sponsors?: unknown; commentaryOff?: boolean; screen?: unknown };
           const { valid: ok, code, key } = body;
           if (cancelled) return;
           setValid(ok !== false);
-          if (body.name) setInfo({ name: body.name, logoUrl: resolveApiMediaUrl(body.logoUrl ?? ""), sponsors: readSponsors(body.sponsors), commentaryOff: body.commentaryOff });
+          if (body.name) setInfo({ name: body.name, logoUrl: resolveApiMediaUrl(body.logoUrl ?? ""), sponsors: readSponsors(body.sponsors), commentaryOff: body.commentaryOff, screen: readScreenSettings(body.screen) });
           if (code && key) setMatch((now) => (now?.code === code && now.key === key ? now : { code, key }));
         }
       } catch {

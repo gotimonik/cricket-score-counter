@@ -261,3 +261,86 @@ test("the tournament's control panel saves the switch; an older server shows non
   await settle();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
+
+const settings = (screen: object) => scene({ kind: "screen", screen: { theme: "", bar: "", autoOff: [], soundOff: false, ...screen }, remainingMs: 0 });
+
+test("the control panel plays the animation of a six with its sponsor, and chooses what plays by itself", async () => {
+  await bigScreen();
+  scene({ kind: "sponsor", cue: "six" });
+  expect(plays()).toHaveAttribute("data-cue", "six");
+  act(() => { jest.advanceTimersByTime(WORD_MS + 50); });
+  expect(screen.getByText("Beta Cafe")).toBeInTheDocument();
+  expect(play).toHaveBeenCalled();
+  scene({ kind: "hide" });
+  expect(plays()).not.toBeInTheDocument();
+  // Off for sixes: the usual ribbon; a four still fills the screen.
+  settings({ autoOff: ["six"] });
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).not.toBeInTheDocument();
+  expect(screen.getByText("SIX!")).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 4)]);
+  expect(plays()).toHaveAttribute("data-cue", "four");
+  scene({ kind: "hide" });
+  // Without sound.
+  play.mockClear();
+  settings({ soundOff: true });
+  scene({ kind: "sponsor", sponsor: "b" });
+  expect(plays()).toBeInTheDocument();
+  expect(play).not.toHaveBeenCalled();
+});
+
+test("the tournament's control panel has the controls of Show on stream and the sponsor animations", async () => {
+  mockGameId = "tournament";
+  mockSearch = "?key=token";
+  const puts: string[] = [];
+  let works = true;
+  global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      puts.push(`${String(url).split("/token/")[1]} ${init.body}`);
+      return { ok: works, status: works ? 200 : 500, json: async () => ({}) };
+    }
+    if (/\/live\/TABC234$/.test(String(url))) return { ok: true, json: async () => ({ match: { sponsors: list } }) };
+    if (String(url).endsWith("/TABC234/fixtures?key=k")) {
+      const teams = ["Tigers", "Lions", "Bears"].map((name, i) => ({ id: `t${i}`, name, logoUrl: "" }));
+      return { ok: true, json: async () => ({ tournament: { name: "Cup", logoUrl: "", format: "knockout", scheduleMode: "custom", fixtures: [{ id: "f1", team1Id: "t0", team2Id: "t1" }, { id: "f2", team1Id: "t1", team2Id: "t2" }] }, currentMatchId: "m", teams, standings: [], matches: [{ id: "m", team1Id: "t0", team2Id: "t1", fixtureId: "f1", team1Name: "Tigers", team2Name: "Lions", status: "in_progress", stage: "league", playoffSlot: "", winnerTeamId: "", date: "2027-01-02" }] }) };
+    }
+    return { ok: true, json: async () => ({ valid: true, code: "TABC234", key: "k", name: "Cup", commentaryOff: false, screen: { theme: "", bar: "", autoOff: ["four"], soundOff: false } }) };
+  }) as unknown as typeof fetch;
+  render(<StreamPanel />);
+  await settle();
+  push([ball("run", 1)]);
+  await settle();
+  // A sponsor's animation goes out at once, without the preview.
+  fireEvent.click(screen.getByRole("button", { name: /^Six/ }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "k", kind: "sponsor", seconds: 20, cue: "six" }]);
+  fireEvent.click(screen.getByRole("button", { name: /^Gamma Tyres/ }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "k", kind: "sponsor", seconds: 20, sponsor: "c" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "k", kind: "hide", seconds: 20 }]);
+  // A card is tried in the preview first, as on the scoring screen.
+  mockSent = [];
+  fireEvent.click(screen.getByRole("button", { name: "Match summary" }));
+  expect(mockSent).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Show to viewers" }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "k", kind: "summary", seconds: 20 }]);
+  // Up next, picked from what is still to be played.
+  expect(screen.queryByRole("button", { name: /Tigers v Lions/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Match 2: Lions v Bears" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show to viewers" }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "k", kind: "next", seconds: 20, next: { team1: "Lions", team2: "Bears", info: "Match 2" } }]);
+  // What plays by itself.
+  const four = () => screen.getByRole("checkbox", { name: "On every four" });
+  expect(four()).not.toBeChecked();
+  fireEvent.click(four());
+  await settle();
+  expect(puts.pop()).toBe('settings {"autoOff":[]}');
+  expect(four()).toBeChecked();
+  works = false;
+  fireEvent.click(four());
+  await settle();
+  expect(four()).toBeChecked();
+  expect(screen.getByText("Couldn't save this. Try again in a moment.")).toBeInTheDocument();
+  // Fields to type in: no single keys here.
+  fireEvent.keyDown(window, { key: "m", code: "KeyM" });
+  expect(mockSent).toHaveLength(0);
+}, 20_000);

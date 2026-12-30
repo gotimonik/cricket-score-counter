@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -27,17 +26,21 @@ import {
   SwapHorizRounded,
   VerticalAlignBottomRounded,
   VerticalAlignTopRounded,
+  AccessTimeRounded,
 } from "@mui/icons-material";
 import type { TournamentRecord, TournamentTeam } from "../../types/tournament";
 import { TournamentService } from "../../services/TournamentService";
 import { buildLeagueSchedule, buildTournamentSchedule, fixtureKey, matchFixtures } from "../../utils/fixtureSchedule";
-import { isPlayoffMatch } from "../../utils/playoffs";
+import { keepSlots, placeSlot, slotText, timeRange, tournamentDayCount, type KnockoutTime, type MatchSlot } from "../../utils/matchSlots";
+import { isPlayoffMatch, type PlayoffSlotId } from "../../utils/playoffs";
 import { activeGroups } from "../../utils/tournamentGroups";
 import { moveItem, useDragSort } from "../../hooks/useDragSort";
-import MatchTeams from "./MatchTeams";
+import AutoTimesDialog from "./AutoTimesDialog";
+import MatchBoardRow, { DayBand } from "./MatchBoardRow";
+import SlotFields from "./SlotFields";
 import SwitchTeamsButton from "./SwitchTeamsButton";
 import TeamSelect from "./TeamSelect";
-import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
+import { INK, SOFT, SOFT_SECTION_BACKGROUND } from "./softCard";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 
 /**
@@ -47,20 +50,30 @@ import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from ".
  * locked. Older tournaments (automatic round-robin) can switch to this.
  */
 
-type Draft = { id?: string; team1Id: string; team2Id: string };
+type Draft = { id?: string; team1Id: string; team2Id: string } & MatchSlot;
+
+type KnockoutRow = { slot: PlayoffSlotId; label: string; seed1: string; seed2: string; team1?: TournamentTeam; team2?: TournamentTeam; match?: { status: string }; when: MatchSlot };
+const NO_KNOCKOUTS: KnockoutRow[] = [];
 
 interface Props {
   tournament: TournamentRecord;
   teams: TournamentTeam[];
+  /** The knockouts, listed after the league with their own times. */
+  knockouts?: KnockoutRow[];
   onSaved: (tournament: TournamentRecord) => void;
   onMessage: (message: { success?: string; error?: string }) => void;
 }
 
-const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage }) => {
+const FixtureBuilder: React.FC<Props> = ({ tournament, teams, knockouts = NO_KNOCKOUTS, onSaved, onMessage }) => {
   const [team1Id, setTeam1Id] = React.useState("");
   const [team2Id, setTeam2Id] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
+  /** Day and time of the match being added. */
+  const [newSlot, setNewSlot] = React.useState<MatchSlot>({});
+  /** The match whose day and time are being set. */
+  const [timing, setTiming] = React.useState<{ key: string; slot: MatchSlot } | null>(null);
+  const [timingAll, setTimingAll] = React.useState(false);
   /** The match whose menu is open. */
   const [menu, setMenu] = React.useState<{ anchor: HTMLElement; index: number } | null>(null);
   const isCustom = tournament.scheduleMode === "custom";
@@ -77,15 +90,21 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   }, [teams, tournament]);
   /** The new order (places in `savedRows`) while it is being saved, so a dropped match stays where it was put. */
   const [moved, setMoved] = React.useState<number[] | null>(null);
-  const rows = moved && moved.length === savedRows.length ? moved.map((i) => savedRows[i]) : savedRows;
+  const rows = moved && moved.length === savedRows.length ? keepSlots(savedRows, moved.map((i) => savedRows[i])) : savedRows;
+  const manyDays = tournamentDayCount(tournament) > 1 || [...rows, ...knockouts.map((k) => k.when)].some((r) => (r.day ?? 1) > 1);
+  const started = (k: KnockoutRow) => k.match?.status === "in_progress" || k.match?.status === "completed";
+  const openKnockouts = knockouts.filter((k) => !started(k));
+  /** "Semi-final" when there is only one. */
+  const nameOfKnockout = (k: KnockoutRow) => (k.slot === "SF1" && !knockouts.some((o) => o.slot === "SF2") ? "Semi-final" : k.label);
+  const slotWord = manyDays ? "day and time" : "time";
   const groups = React.useMemo(() => activeGroups(teams, tournament.groups), [teams, tournament.groups]);
   const locked = (row: (typeof rows)[number]) =>
     row.match?.status === "in_progress" || row.match?.status === "completed";
 
-  const save = async (next: Draft[], message: string) => {
+  const save = async (next: Draft[], message: string, knockoutTimes?: KnockoutTime[]) => {
     setSaving(true);
     try {
-      const saved = await TournamentService.updateFixtures(tournament.id, next);
+      const saved = await TournamentService.updateFixtures(tournament.id, next, ...(knockoutTimes ? [knockoutTimes] : []));
       onSaved(saved);
       onMessage({ success: message });
       return true;
@@ -97,15 +116,18 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     }
   };
 
-  const current: Draft[] = rows.map((r) => ({ id: r.fixtureId, team1Id: r.team1.id, team2Id: r.team2.id }));
+  const current: Draft[] = rows.map((r) => ({ id: r.fixtureId, team1Id: r.team1.id, team2Id: r.team2.id, day: r.day, time: r.time, minutes: r.minutes }));
+  const knockoutTimes = (change: (k: KnockoutRow) => MatchSlot): KnockoutTime[] => knockouts.map((k) => ({ slot: k.slot, ...change(k) })).filter((k) => k.day || k.time);
 
   const addFixture = async () => {
     if (!team1Id || !team2Id || team1Id === team2Id) {
       onMessage({ error: "Pick two different teams." });
       return;
     }
-    const n = current.length + 1;
-    if (await save([...current, { team1Id, team2Id }], `Match ${n}: ${nameOf.get(team1Id)} vs ${nameOf.get(team2Id)} added.`)) {
+    const added: Draft = { team1Id, team2Id };
+    const next = placeSlot([...current, added], current.length, newSlot);
+    const n = next.findIndex((f) => !f.id) + 1;
+    if (await save(next, `Match ${n}: ${nameOf.get(team1Id)} vs ${nameOf.get(team2Id)} added.`)) {
       setTeam1Id("");
       setTeam2Id("");
       setAdding(false);
@@ -132,7 +154,8 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   const move = async (from: number, to: number) => {
     if (to < 0 || to >= current.length || to === from) return;
     setMoved(moveItem(savedRows.map((_, i) => i), from, to));
-    await save(moveItem(current, from, to), `Order saved: ${rows[from].team1.name} vs ${rows[from].team2.name} is now match ${to + 1}.`);
+    const when = slotText(rows[to], tournament);
+    await save(keepSlots(current, moveItem(current, from, to)), `Order saved: ${rows[from].team1.name} vs ${rows[from].team2.name} is now match ${to + 1}${when ? `, ${when}` : ""}.`);
     setMoved(null);
   };
   const sort = useDragSort({ disabled: saving, onMove: (from, to) => void move(from, to) });
@@ -144,6 +167,43 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
       current.map((f, i) => (i === index ? { ...f, team1Id: f.team2Id, team2Id: f.team1Id } : f)),
       `Match ${index + 1} is now ${team2.name} vs ${team1.name}.`,
     );
+  };
+
+  const timingIndex = timing ? rows.findIndex((r) => r.key === timing.key) : -1;
+  const timed = rows[timingIndex];
+  const openTiming = (index: number) => {
+    const { key, day, time, minutes } = rows[index];
+    // Most likely the same day as the match before it.
+    setTiming({ key, slot: { day: day ?? (manyDays ? rows[index - 1]?.day : undefined), time, minutes: minutes ?? rows.find((r) => r.minutes)?.minutes } });
+  };
+  const timedKnockout = timing ? knockouts.find((k) => k.slot === timing.key) : undefined;
+  const openKnockoutTiming = (k: KnockoutRow) =>
+    setTiming({ key: k.slot, slot: { ...k.when, day: k.when.day ?? (manyDays ? tournamentDayCount(tournament) : undefined), minutes: k.when.minutes ?? rows.find((r) => r.minutes)?.minutes } });
+  const saveTiming = async () => {
+    if (timing && timedKnockout) {
+      const at = slotText(timing.slot, tournament);
+      const name = nameOfKnockout(timedKnockout);
+      if (await save(current, at ? `${name}: ${at}.` : `${name} has no ${slotWord} now.`, knockoutTimes((k) => (k.slot === timing.key ? timing.slot : k.when)))) setTiming(null);
+      return;
+    }
+    if (!timing || !timed) return;
+    const next = placeSlot(current, timingIndex, timing.slot);
+    const when = slotText(timing.slot, tournament);
+    const at = next.findIndex((f) => f.id === timed.fixtureId);
+    const name = `${timed.team1.name} vs ${timed.team2.name}`;
+    if (await save(next, `${when ? `${name}: ${when}` : `${name} has no ${slotWord} now`}${at !== timingIndex ? `. It is now match ${at + 1}` : ""}.`)) setTiming(null);
+  };
+
+  /** In playing order, over the matches that haven't started. */
+  const saveAllTimes = async (slots: MatchSlot[]) => {
+    let at = 0;
+    const next = current.map((f, i) => {
+      if (locked(rows[i])) return f;
+      const slot = slots[at++];
+      return { ...f, day: slot?.day, time: slot?.time, minutes: slot?.minutes };
+    });
+    const forKnockouts = knockouts.length ? knockoutTimes((k) => (started(k) ? k.when : slots[at++] ?? {})) : undefined;
+    if (await save(next, slots.length ? `Times set for ${slots.length} ${slots.length === 1 ? "match" : "matches"}.` : "All times removed.", forKnockouts)) setTimingAll(false);
   };
 
   const remove = (index: number) => {
@@ -198,6 +258,7 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
   const fixed = !open || locked(open);
   const last = rows.length - 1;
   const menuItems: Array<{ text: string; detail?: string; icon: React.ReactElement; off?: boolean; danger?: boolean; act: (index: number) => void }> = [
+    ...(fixed ? [] : [{ text: slotText(open, tournament) ? `Change ${slotWord}` : `Set ${slotWord}`, detail: slotText(open, tournament) || undefined, icon: <AccessTimeRounded />, act: openTiming }]),
     ...(fixed ? [] : [{ text: "Switch teams", detail: `${open.team2.name} vs ${open.team1.name}`, icon: <SwapHorizRounded />, act: switchTeams }]),
     { text: "Move up", icon: <KeyboardArrowUpRounded />, off: at === 0, act: (i) => void move(i, i - 1) },
     { text: "Move down", icon: <KeyboardArrowDownRounded />, off: at === last, act: (i) => void move(i, i + 1) },
@@ -205,6 +266,23 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
     ...(at < last - 1 ? [{ text: "Make it the last match", icon: <VerticalAlignBottomRounded />, act: (i: number) => void move(i, last) }] : []),
     { text: fixed ? "Started or played: can't be removed" : "Remove match", icon: <DeleteOutlineRounded />, off: fixed, danger: true, act: remove },
   ];
+
+  const anyDay = rows.some((r) => r.day) || knockouts.some((k) => k.when.day);
+  const timeButton = (slot: MatchSlot, what: string, onClick: () => void) => {
+    const clock = timeRange(slot);
+    const words = manyDays && !slot.day ? "Set day and time" : "Set time";
+    return (
+      <Button
+        size="small"
+        aria-label={`${clock || words}, ${what}`}
+        disabled={saving}
+        onClick={onClick}
+        sx={{ minHeight: 34, minWidth: 0, px: { xs: 0, sm: 0.75 }, py: 0.25, textTransform: "none", fontWeight: 700, fontSize: "inherit", lineHeight: 1.3, letterSpacing: 0, color: clock ? "#fff" : "rgba(255,255,255,0.8)", textDecoration: "underline", textDecorationStyle: "dotted", textDecorationColor: "rgba(241,214,138,0.7)", textUnderlineOffset: 4, "&:hover": { background: "rgba(255,255,255,0.12)", textDecoration: "underline" }, "&.Mui-disabled": { color: "rgba(255,255,255,0.6)" } }}
+      >
+        {clock || "Set time"}
+      </Button>
+    );
+  };
 
   const team2Options = teams.filter((t) => t.id !== team1Id);
   const unplayedCount = rows.filter((r) => !locked(r)).length;
@@ -217,18 +295,23 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25", lineHeight: 1.25 }}>Schedule</Typography>
           <Typography sx={{ color: "#55665f", fontWeight: 500, fontSize: 14.5, lineHeight: 1.45 }}>
-            {rows.length === 0 ? "No matches yet." : `${rows.length} ${rows.length === 1 ? "match" : "matches"}, in playing order.${rows.length > 1 ? " Drag a match by its dots to move it." : ""}`}
+            {rows.length === 0 ? "No matches yet." : `${rows.length} ${rows.length === 1 ? "match" : "matches"}, in playing order.${rows.length > 1 ? ` Drag a match by its dots to move it.${rows.some((r) => r.day || r.time) ? " Days and times stay in place." : ""}` : ""}`}
           </Typography>
         </Box>
       </Stack>
       {teams.length >= 2 && (
-          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1, flex: "none" }}>
-            <Button startIcon={<AddRounded />} disabled={saving} onClick={() => setAdding(true)} sx={{ ...goldButtonSx, px: 1, minHeight: { xs: 42, sm: 48 } }}>
+          <Box sx={{ display: { xs: "grid", sm: "flex" }, gridTemplateColumns: "repeat(2, minmax(0, 1fr))", flexWrap: "wrap", justifyContent: "flex-end", gap: 1, flex: "none" }}>
+            <Button startIcon={<AddRounded />} disabled={saving} onClick={() => { setNewSlot({ day: rows[rows.length - 1]?.day }); setAdding(true); }} sx={{ ...goldButtonSx, px: { xs: 1, sm: 2 }, minHeight: { xs: 42, sm: 46 } }}>
               Add match
             </Button>
-            <Button startIcon={<AutoFixHighRounded />} disabled={saving} onClick={() => void autoSchedule()} sx={{ ...ghostButtonSx, px: 1, minHeight: { xs: 42, sm: 48 } }}>
+            <Button startIcon={<AutoFixHighRounded />} disabled={saving} onClick={() => void autoSchedule()} sx={{ ...ghostButtonSx, px: { xs: 1, sm: 2 }, minHeight: { xs: 42, sm: 46 } }}>
               Auto schedule
             </Button>
+            {rows.length > 0 && unplayedCount + openKnockouts.length > 0 && (
+              <Button startIcon={<AccessTimeRounded />} disabled={saving} onClick={() => setTimingAll(true)} sx={{ ...ghostButtonSx, gridColumn: "1 / -1", px: { xs: 1, sm: 2 }, minHeight: { xs: 42, sm: 46 } }}>
+                Set times
+              </Button>
+            )}
           </Box>
       )}
       </Stack>
@@ -255,6 +338,8 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
               }}
             />
             <TeamSelect label="Second team" teams={team2Options} value={team2Id} onChange={setTeam2Id} />
+            <Typography sx={{ pt: 0.5, fontWeight: 800, fontSize: 14.5, color: INK }}>{manyDays ? "Day and time" : "Time"} (optional)</Typography>
+            <SlotFields dates={tournament} value={newSlot} onChange={setNewSlot} disabled={saving} />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
@@ -266,6 +351,33 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Dialog open={Boolean(timing && (timed || timedKnockout))} onClose={() => !saving && setTiming(null)} fullWidth maxWidth="xs">
+        <DialogTitle>{manyDays ? "Day and time" : "Start time"}</DialogTitle>
+        {timing && (timed || timedKnockout) && (
+          <DialogContent>
+            <Typography sx={{ mb: 2, fontWeight: 700, fontSize: 15, color: INK, overflowWrap: "anywhere" }}>{timedKnockout ? nameOfKnockout(timedKnockout) : `Match ${timingIndex + 1}: ${timed.team1.name} vs ${timed.team2.name}`}</Typography>
+            <SlotFields dates={tournament} value={timing.slot} onChange={(slot) => setTiming({ ...timing, slot })} disabled={saving} />
+          </DialogContent>
+        )}
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button disabled={saving} onClick={() => setTiming(null)} sx={{ ...ghostButtonSx, minHeight: { xs: 42, sm: 48 } }}>Cancel</Button>
+          <Button disabled={saving} onClick={() => void saveTiming()} sx={{ ...boardButtonSx, flex: 1, minHeight: { xs: 42, sm: 48 } }}>Save</Button>
+        </DialogActions>
+      </Dialog>
+
+      {timingAll && (
+        <AutoTimesDialog
+          dates={tournament}
+          overs={tournament.oversPerMatch}
+          matches={unplayedCount + openKnockouts.length}
+          knockouts={openKnockouts.map((k) => nameOfKnockout(k).toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1") || undefined}
+          replaces={rows.some((r) => !locked(r) && (r.day || r.time)) || openKnockouts.some((k) => k.when.day || k.when.time)}
+          saving={saving}
+          onSave={(slots) => void saveAllTimes(slots)}
+          onClose={() => setTimingAll(false)}
+        />
+      )}
 
       {betweenGroups.length > 0 && (
         <Alert
@@ -288,36 +400,66 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
           <Stack ref={sort.listRef} spacing={0.75} sx={sort.dragging ? { userSelect: "none" } : undefined}>
           {rows.map((row, index) => {
             const status = row.match?.status;
+            const newDay = manyDays && anyDay && (index === 0 || rows[index - 1].day !== row.day);
             return (
-              <Stack key={row.key} data-sort-item="" direction="row" alignItems="center" spacing={0.5} style={sort.itemStyle(index)} sx={{ ...softCardSx, borderRadius: 3, py: 0.5, minHeight: 54, pl: rows.length > 1 ? 0.5 : 1, pr: 0.5 }}>
-                {rows.length > 1 && (
+              <React.Fragment key={row.key}>
+              {newDay && <DayBand day={row.day} dates={tournament} text={locked(row) ? "Already started" : undefined} hidden={sort.dragging} />}
+              <MatchBoardRow
+                data-sort-item=""
+                style={sort.itemStyle(index)}
+                number={index + 1}
+                team1={row.team1}
+                team2={row.team2}
+                slot={row}
+                note={row.group || undefined}
+                state={status === "completed" ? "played" : status === "in_progress" ? "live" : undefined}
+                time={locked(row) ? undefined : timeButton(row, `match ${index + 1}`, () => openTiming(index))}
+                before={rows.length > 1 && (
                   <Box
                     component="button"
                     type="button"
                     aria-label={`Move match ${index + 1}: ${row.team1.name} vs ${row.team2.name}. Drag it, or use the arrow keys.`}
                     disabled={saving}
                     {...sort.handleProps(index, rows.length)}
-                    sx={{ width: 40, alignSelf: "stretch", minHeight: 48, flex: "none", p: 0, border: 0, borderRadius: 2, background: "none", display: "grid", placeItems: "center", color: "#7d8f87", cursor: sort.dragging ? "grabbing" : "grab", touchAction: "none", "&:hover": { background: "#eff5f2", color: "#0F2E25" }, "&:focus-visible": { outline: "3px solid #D9B45A" }, "&:disabled": { opacity: 0.45, cursor: "default" } }}
+                    sx={{ width: { xs: 32, sm: 36 }, flex: { xs: 1, sm: "none" }, alignSelf: "stretch", minHeight: 44, p: 0, border: 0, borderRadius: 2, background: "none", display: "grid", placeItems: "center", color: "rgba(255,255,255,0.65)", cursor: sort.dragging ? "grabbing" : "grab", touchAction: "none", "&:hover": { background: "rgba(255,255,255,0.1)", color: "#fff" }, "&:focus-visible": { outline: "3px solid #D9B45A" }, "&:disabled": { opacity: 0.45, cursor: "default" } }}
                   >
                     <DragIndicatorRounded />
                   </Box>
                 )}
-                <MatchTeams team1={row.team1} team2={row.team2} number={index + 1} note={row.group || undefined} />
-                {status === "completed" && <Chip size="small" label="Played" sx={{ flex: "none", fontWeight: 800, bgcolor: "rgba(11,127,97,0.12)", color: "#0b7f61" }} />}
-                {status === "in_progress" && <Chip size="small" label="Live" sx={{ flex: "none", fontWeight: 800, bgcolor: "#fdecea", color: "#c62828" }} />}
-                <IconButton
-                  aria-label={`Change match ${index + 1}: ${row.team1.name} vs ${row.team2.name}`}
-                  aria-haspopup="menu"
-                  disabled={saving}
-                  onClick={(e) => setMenu({ anchor: e.currentTarget, index })}
-                  sx={{ width: 44, height: 44, flex: "none", color: "#56665f" }}
-                >
-                  <MoreVertRounded />
-                </IconButton>
-              </Stack>
+                after={
+                  <IconButton
+                    aria-label={`Change match ${index + 1}: ${row.team1.name} vs ${row.team2.name}`}
+                    aria-haspopup="menu"
+                    disabled={saving}
+                    onClick={(e) => setMenu({ anchor: e.currentTarget, index })}
+                    sx={{ width: { xs: 28, sm: 44 }, height: 44, p: 0, color: "rgba(255,255,255,0.85)", "&.Mui-disabled": { color: "rgba(255,255,255,0.4)" } }}
+                  >
+                    <MoreVertRounded />
+                  </IconButton>
+                }
+              />
+              </React.Fragment>
             );
           })}
           </Stack>
+          {knockouts.map((k, i) => {
+            const dayBefore = i ? knockouts[i - 1].when.day : rows[rows.length - 1].day;
+            return (
+              <React.Fragment key={k.slot}>
+                {manyDays && k.when.day && k.when.day !== dayBefore && <DayBand day={k.when.day} dates={tournament} />}
+                <MatchBoardRow
+                  number={rows.length + i + 1}
+                  team1={k.team1}
+                  team2={k.team2}
+                  knockout={nameOfKnockout(k)}
+                  seeds={`${k.team1?.name ?? k.seed1} vs ${k.team2?.name ?? k.seed2}`}
+                  slot={k.when}
+                  state={k.match?.status === "completed" ? "played" : k.match?.status === "in_progress" ? "live" : undefined}
+                  time={started(k) ? undefined : timeButton(k.when, nameOfKnockout(k), () => openKnockoutTiming(k))}
+                />
+              </React.Fragment>
+            );
+          })}
           {unplayedCount > 1 && (
             <Button size="small" disabled={saving} onClick={clearUnplayed} sx={{ ...ghostButtonSx, alignSelf: "flex-start" }}>
               Remove all matches not played yet

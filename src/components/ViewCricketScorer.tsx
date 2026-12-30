@@ -62,6 +62,7 @@ import { useSquadPreviews } from "../hooks/useSquadPreviews";
 import { getWinningSummaryFromSnapshot } from "../utils/completedMatches";
 import { firstInningsRuns, isRevisedTarget, revisedTargetText } from "../utils/rain";
 import { startChase } from "../utils/rainMath";
+import { readScreenSettings } from "../utils/screenSettings";
 import { readSponsors } from "../utils/sponsors";
 import SponsorStrip from "./tournament/SponsorStrip";
 import { ForumRounded, PodcastsRounded, ShowChartRounded, StarRounded, TableChartRounded, TrackChangesRounded } from "@mui/icons-material";
@@ -136,6 +137,7 @@ type PublicLiveMatch = {
   sponsors?: unknown;
   /** Turned off on the tournament's control panel: nothing to listen to. */
   commentaryOff?: boolean;
+  screen?: unknown;
   snapshot: unknown;
 };
 
@@ -207,16 +209,19 @@ const ViewCricketScorer: React.FC = () => {
   // stream and TV view. Kept while the scorer is offline (the saved score has
   // no theme). On <body>, so dialogs opened from here match too.
   const [matchTheme, setMatchTheme] = useState("");
+  const [tournamentInfo, setTournamentInfo] = useState<PublicLiveMatch | null>(null);
+  const panelTheme = readScreenSettings(tournamentInfo?.screen)?.theme ?? "";
   useEffect(() => {
     if (rawScoreState.overlayTheme) setMatchTheme(rawScoreState.overlayTheme);
   }, [rawScoreState.overlayTheme]);
   useLayoutEffect(() => {
-    const vars = matchThemeVars(matchTheme);
+    // The tournament's control panel first (utils/screenSettings.ts).
+    const vars = matchThemeVars(panelTheme || matchTheme);
     if (!vars) return undefined;
     const body = document.body.style;
     Object.entries(vars).forEach(([key, value]) => body.setProperty(key, value));
     return () => Object.keys(vars).forEach((key) => body.removeProperty(key));
-  }, [matchTheme]);
+  }, [matchTheme, panelTheme]);
 
   const { gameId: rawGameId } = useParams();
   const navigate = useNavigate();
@@ -365,7 +370,6 @@ const ViewCricketScorer: React.FC = () => {
   // the tournament, and the latest saved score (or the final result) when
   // the scorer isn't connected right now.
   const isTournamentCode = Boolean(gameId && /^T[A-Z0-9]{6}$/.test(gameId));
-  const [tournamentInfo, setTournamentInfo] = useState<PublicLiveMatch | null>(null);
   const sponsors = useMemo(() => readSponsors(tournamentInfo?.sponsors), [tournamentInfo]);
   const [showingSavedScore, setShowingSavedScore] = useState(false);
   const liveDataReceivedRef = useRef(false);
@@ -495,7 +499,8 @@ const ViewCricketScorer: React.FC = () => {
     };
     const onScene = (data: unknown) => {
       try {
-        const p = (typeof data === "string" ? JSON.parse(data) : data) as { gameId?: string; kind?: string; off?: boolean };
+        const p = (typeof data === "string" ? JSON.parse(data) : data) as { gameId?: string; kind?: string; off?: boolean; screen?: unknown };
+        if (p?.kind === "screen" && (!p.gameId || p.gameId === gameId)) setTournamentInfo((info) => info && { ...info, screen: p.screen });
         if (p?.kind === "commentary" && (!p.gameId || p.gameId === gameId)) setTournamentInfo((info) => info && { ...info, commentaryOff: Boolean(p.off) });
       } catch {
         // ignore

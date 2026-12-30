@@ -73,6 +73,7 @@ const loadFaqPage = () => import("./components/FaqPage");
 const loadContactPage = () => import("./components/ContactPage");
 const loadTermsOfUse = () => import("./components/TermsOfUse");
 const loadPremiumInfoPage = () => import("./components/PremiumInfoPage");
+const loadSpeedGunPage = () => import("./components/speed/SpeedGunPage");
 const loadStreamGraphicsPage = () => import("./components/showcase/StreamGraphicsPage");
 const loadAuctionTourPage = () => import("./components/showcase/AuctionTourPage");
 const loadWhatsNewPage = () => import("./components/showcase/WhatsNewPage");
@@ -150,6 +151,7 @@ const FaqPage = lazy(loadFaqPage);
 const ContactPage = lazy(loadContactPage);
 const TermsOfUse = lazy(loadTermsOfUse);
 const PremiumInfoPage = lazy(loadPremiumInfoPage);
+const SpeedGunPage = lazy(loadSpeedGunPage);
 const StreamGraphicsPage = lazy(loadStreamGraphicsPage);
 const AuctionTourPage = lazy(loadAuctionTourPage);
 const WhatsNewPage = lazy(loadWhatsNewPage);
@@ -683,6 +685,8 @@ const App = () => {
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/terms" element={<TermsOfUse />} />
                 <Route path="/premium" element={<PremiumInfoPage />} />
+                {/* Being tried out: not linked from anywhere yet. */}
+                <Route path="/speed-gun" element={<SpeedGunPage />} />
                 <Route path="/stream-graphics" element={<StreamGraphicsPage />} />
                 <Route path="/player-auction" element={<AuctionTourPage />} />
                 <Route path="/whats-new" element={<WhatsNewPage />} />

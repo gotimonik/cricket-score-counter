@@ -278,7 +278,7 @@ const HomePlayerPromo: React.FC = () => {
   if (viewer === "loading") {
     return shell(
       <SkeletonGroup label={t("Loading")}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between">
+        <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }} justifyContent="space-between">
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <SkeletonBlock tone="dark" width={90} height={10} />
             <SkeletonBlock tone="dark" width="70%" height={24} sx={{ mt: 1 }} />
@@ -298,7 +298,7 @@ const HomePlayerPromo: React.FC = () => {
   if (viewer === "has-profile") {
     return shell(
       <FadeIn>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between">
+      <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }} justifyContent="space-between">
         <Box sx={{ minWidth: 0 }}>
           {eyebrow(t("Your team"))}
           <Typography component="h2" sx={{ fontWeight: 900, fontSize: { xs: "calc(20px * var(--app-font-scale, 1))", sm: "calc(24px * var(--app-font-scale, 1))" }, lineHeight: 1.15 }}>

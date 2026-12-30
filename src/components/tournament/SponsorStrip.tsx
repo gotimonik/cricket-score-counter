@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
 import { statCardBackground } from "../../utils/cardSurface";
-import { sponsorTitle, type Sponsor } from "../../utils/sponsors";
+import { bigSponsors, sponsorTitle, type Sponsor } from "../../utils/sponsors";
 import SponsorLogo from "./SponsorLogo";
 
 const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = ({ sponsor, main = false, compact = false }) => {
@@ -39,10 +39,12 @@ const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = 
   );
 };
 
-/** A tournament's sponsors for people watching: the main one first and bigger. Nothing without sponsors. */
+/** A tournament's sponsors for people watching: title sponsors first and bigger. Nothing without sponsors. */
 const SponsorStrip: React.FC<{ sponsors: Sponsor[]; compact?: boolean }> = ({ sponsors, compact = false }) => {
   if (!sponsors.length) return null;
-  const [main, ...others] = sponsors;
+  const big = bigSponsors(sponsors);
+  const others = sponsors.filter((s) => !big.includes(s));
+  const heading = sponsors.length > 1 ? "Sponsors" : "Sponsor";
   const label = { fontWeight: 900, fontSize: 11.5, letterSpacing: 0.8, textTransform: "uppercase", color: "#55665f", textAlign: "center" } as const;
   if (compact) {
     return (
@@ -51,9 +53,9 @@ const SponsorStrip: React.FC<{ sponsors: Sponsor[]; compact?: boolean }> = ({ sp
         aria-label="Sponsors"
         sx={{ boxSizing: "border-box", p: 1, borderRadius: 3, background: statCardBackground, border: "1px solid rgba(15,46,37,0.1)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 1 }}
       >
-        <Typography sx={label}>{others.length ? "Sponsors" : "Sponsor"}</Typography>
-        {sponsors.map((s, i) => (
-          <Item key={s.id} sponsor={s} main={i === 0} compact />
+        <Typography sx={label}>{heading}</Typography>
+        {[...big, ...others].map((s) => (
+          <Item key={s.id} sponsor={s} main={big.includes(s)} compact />
         ))}
       </Box>
     );
@@ -64,19 +66,20 @@ const SponsorStrip: React.FC<{ sponsors: Sponsor[]; compact?: boolean }> = ({ sp
       aria-label="Sponsors"
       sx={{ width: "100%", boxSizing: "border-box", p: { xs: 1.5, sm: 2 }, borderRadius: 4, background: statCardBackground, border: "1px solid rgba(15,46,37,0.1)" }}
     >
-      <Typography sx={{ ...label, mb: 0.75 }}>{others.length ? "Main sponsor" : "Sponsor"}</Typography>
-      <Box sx={{ display: "flex", justifyContent: "center" }}>
-        <Item sponsor={main} main />
-      </Box>
+      <Typography sx={{ ...label, mb: 0.75 }}>{heading}</Typography>
+      {big.length > 0 && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5 }}>
+          {big.map((s) => (
+            <Item key={s.id} sponsor={s} main />
+          ))}
+        </Box>
+      )}
       {others.length > 0 && (
-        <>
-          <Typography sx={{ ...label, mt: 1.5, mb: 0.75 }}>Sponsors</Typography>
-          <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.25 }}>
-            {others.map((s) => (
-              <Item key={s.id} sponsor={s} />
-            ))}
-          </Box>
-        </>
+        <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.25, mt: big.length ? 1.5 : 0 }}>
+          {others.map((s) => (
+            <Item key={s.id} sponsor={s} />
+          ))}
+        </Box>
       )}
     </Box>
   );

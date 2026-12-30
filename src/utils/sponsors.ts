@@ -18,7 +18,7 @@ export type SponsorRole = (typeof SPONSOR_ROLES)[number]["id"];
 export const SPONSOR_CUES = ["four", "six", "wicket", "drinks"] as const;
 export type SponsorCue = (typeof SPONSOR_CUES)[number];
 
-/** A tournament sponsor. The first in the list is the main sponsor. */
+/** A tournament sponsor. They show in the organizer's order. */
 export interface Sponsor {
   id: string;
   name: string;
@@ -85,6 +85,15 @@ export const sponsorTitles = (s: Sponsor): string[] => [
 ];
 /** The one title that fits next to a logo. */
 export const sponsorTitle = (s: Sponsor): string => sponsorTitles(s)[0] ?? "";
+/**
+ * Shown bigger, on top: the title sponsors. Without one all are the same, and
+ * nobody is called main sponsor. Where no sponsor has a kind (most organizers
+ * can't choose one yet) the first is bigger, as the order is all they can set.
+ */
+export const bigSponsors = (list: Sponsor[]): Sponsor[] => {
+  const title = list.filter((s) => s.roles?.includes("title"));
+  return title.length || (list.length > 1 && list.some((s) => sponsorTitle(s))) ? title : list.slice(0, 1);
+};
 export const sponsorsOf = (list: Sponsor[], cue: SponsorCue): Sponsor[] => list.filter((s) => s.roles?.includes(cue));
 export const hasSponsorSound = (list: Sponsor[]): boolean => list.some((s) => s.audioUrl || s.videoUrl);
 

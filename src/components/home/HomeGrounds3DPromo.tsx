@@ -42,7 +42,7 @@ const HomeGrounds3DPromo: React.FC = () => {
         p: { xs: 2, sm: 2.5 },
         borderRadius: { xs: 4, sm: 5 },
         display: "grid",
-        gridTemplateColumns: { xs: "1fr", sm: "200px 1fr" },
+        gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "176px minmax(0, 1fr)", md: "200px minmax(0, 1fr)" },
         gap: { xs: 1.5, sm: 2.5 },
         alignItems: "center",
         textAlign: "left",
@@ -111,7 +111,7 @@ const HomeGrounds3DPromo: React.FC = () => {
         </Box>
       </Box>
 
-      <Box>
+      <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 0.5 }}>
           <ThreeDRotationRounded sx={{ color: BOARD.gold, fontSize: 20 }} />
           <Typography
@@ -147,7 +147,7 @@ const HomeGrounds3DPromo: React.FC = () => {
             { n: GROUNDS.length - 4 },
           )}
         </Typography>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap flexWrap={{ sm: "wrap" }}>
           <Button
             data-ga-click="home_grounds_3d"
             onClick={() => navigate("/cricket-grounds")}

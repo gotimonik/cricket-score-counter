@@ -41,7 +41,7 @@ const isCue = (id: SponsorRole) => (SPONSOR_CUES as readonly string[]).includes(
 const EMPTY: Draft = { id: "", name: "", logoUrl: "", link: "", dark: false };
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
-/** Organizer only: the tournament's sponsors, in order. The first is the main sponsor. */
+/** Organizer only: the tournament's sponsors, in order. */
 const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSaved: (sponsors: Sponsor[]) => void }> = ({ tournamentId, sponsors, onSaved }) => {
   /** Kinds, photo, video and sound: being tried out by the owner first. */
   const full = canManageBigScreen();
@@ -172,7 +172,6 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
               <SponsorLogo sponsor={s} height={48} width={84} pad={5} style={{ flex: "none", border: "1px solid rgba(15,46,37,0.12)" }} name={<span aria-hidden style={{ color: "#0F2E25", fontWeight: 900, fontSize: 22 }}>{s.name.slice(0, 1).toUpperCase()}</span>} />
               <Box sx={{ flex: "1 1 120px", minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 800, color: "#0F2E25", overflowWrap: "anywhere", lineHeight: 1.25 }}>{s.name}</Typography>
-                {i === 0 && <Typography sx={{ fontSize: 12, fontWeight: 800, color: "#7a5300" }}>Main sponsor</Typography>}
                 {full && sponsorTitles(s).length > 0 && <Typography sx={{ fontSize: 13, fontWeight: 700, color: SOFT, overflowWrap: "anywhere" }}>{sponsorTitles(s).join(" · ")}</Typography>}
               </Box>
               <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flex: "none" }}>

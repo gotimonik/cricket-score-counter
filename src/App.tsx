@@ -110,6 +110,7 @@ const ViewCricketScorer = lazy(loadViewCricketScorer);
 // it opens a socket on mount and is only ever loaded by streaming software.
 const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
 const StreamPanel = lazy(() => import("./components/StreamPanel"));
+const BigScreenPage = lazy(() => import("./components/BigScreenPage"));
 const OverlayChannel = lazy(() => import("./components/OverlayChannel"));
 const CameraPage = lazy(() => import("./components/CameraPage"));
 const ScoreHerePage = lazy(() => import("./components/scorer/ScoreHerePage"));
@@ -539,7 +540,7 @@ const App = () => {
       </Suspense>
     );
   }
-  if (/^\/(overlay|tv|camera|panel)\//.test(pathname)) {
+  if (/^\/(overlay|tv|camera|panel|screen)\//.test(pathname)) {
     return (
       <Suspense fallback={null}>
         {/* Removes the apps' AdMob banner on these routes. */}
@@ -550,6 +551,7 @@ const App = () => {
           <Route path="/overlay/try/:gameId" element={<OverlayTrialPage />} />
           <Route path="/overlay/:gameId" element={<StreamOverlay />} />
           <Route path="/tv/:gameId" element={<StreamOverlay tv />} />
+          <Route path="/screen/:token" element={<BigScreenPage />} />
           <Route path="/panel/:gameId" element={<StreamPanel />} />
           <Route path="/camera/:gameId" element={<CameraPage />} />
         </Routes>

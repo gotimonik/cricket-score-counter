@@ -33,7 +33,7 @@ import { HI as GOLD, HI_BAR as GOLD_BAR, HI_INK, ON_HI, SECOND } from "./look";
 
 type Colors = { ink: string; sub: string; strip: string; line: string; accent: string };
 export const MATCH_CARD_KINDS = [
-  "partnership", "fow", "overs", "manhattan", "worm", "runrate", "wagon", "teams", "equation", "mvp",
+  "partnership", "fow", "overs", "manhattan", "worm", "runrate", "wagon", "teams", "equation", "mvp", "crease",
   "points", "topRuns", "topWickets", "topSixes", "toss", "message",
 ] as const;
 export type MatchCardKind = (typeof MATCH_CARD_KINDS)[number];
@@ -490,6 +490,43 @@ const MatchCard: React.FC<Props> = ({ kind, state, team, player, message, tourna
         </span>
       </div>
     ));
+
+  // --- Who is batting and bowling right now ------------------------------------------
+  if (kind === "crease") {
+    const on = state.activePlayers;
+    const same = (a: string, b?: string) => normalizeName(a) === normalizeName(b ?? "");
+    const batters = [on?.striker, on?.nonStriker].filter((n): n is string => Boolean(n));
+    const bowler = on?.bowler ? inn.bowling.find((b) => same(b.name, on.bowler)) : undefined;
+    const stand = inn.partnerships[inn.partnerships.length - 1];
+    const player = (key: string, name: string, tag: string, big: string, small: string, detail: string, first = false) => (
+      <div key={key} style={{ display: "flex", alignItems: "center", gap: 16, height: 74, margin: "0 -10px", padding: "0 10px", borderTop: `1px solid ${line}`, background: first ? strip : undefined, boxShadow: first ? `inset 4px 0 0 ${GOLD}` : undefined }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <Fit style={{ display: "block", fontSize: 27, lineHeight: "32px", fontWeight: 900, color: ink }}>{name}</Fit>
+          <Fit style={{ display: "block", fontSize: 16, fontWeight: 700, color: sub }}>{[tag, detail].filter(Boolean).join(" · ")}</Fit>
+        </span>
+        <span style={{ flex: "none", fontSize: 40, fontWeight: 900, color: HI_INK }}>
+          {big} <span style={{ fontSize: 21, fontWeight: 800, color: sub }}>{small}</span>
+        </span>
+      </div>
+    );
+    return card(
+      "At the crease",
+      !batters.length && !on?.bowler ? (
+        empty("No player names in this match")
+      ) : (
+        <>
+          {batters.map((name, i) => {
+            const b = inn.batting.find((x) => same(x.name, name));
+            const detail = b?.balls ? `4s ${b.fours} · 6s ${b.sixes} · SR ${((b.runs / b.balls) * 100).toFixed(1)}` : "";
+            return player(`bat${i}`, name, i === 0 && on?.striker ? "On strike" : "Batting", String(b?.runs ?? 0), `(${b?.balls ?? 0})`, detail, i === 0);
+          })}
+          {on?.bowler &&
+            player("bowl", on.bowler, "Bowling", `${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`, `(${overs(bowler?.balls ?? 0)})`, bowler?.balls ? `Econ ${((bowler.runs * bpo) / bowler.balls).toFixed(2)}` : "")}
+        </>
+      ),
+      `${scoreLine}${stand?.unbroken && stand.balls > 0 ? ` · Partnership ${stand.runs} (${stand.balls})` : ""}`,
+    );
+  }
 
   if (kind === "mvp") {
     const rows = rankMatchMvp(state as unknown as SnapshotLike).slice(0, 5);

@@ -83,7 +83,7 @@ const StreamGraphicsPage: React.FC = () => (
           <Points items={EXTRAS} />
         </Section>
 
-        <Section title="A control panel for whoever runs the stream" text={`${PANEL_ACTIONS.length} buttons put cards on the video from the computer, so the scorer can keep scoring. Each button has a key, and you can change the keys. Open it from Share, next to the overlay link.`}>
+        <Section title="A control panel for whoever runs the stream" text={`${PANEL_ACTIONS.filter((a) => !a.bigScreen).length} buttons put cards on the video from the computer, so the scorer can keep scoring. Each button has a key, and you can change the keys. Open it from Share, next to the overlay link.`}>
           <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", columnGap: 3, gridTemplateColumns: { xs: "repeat(auto-fill, minmax(150px, 1fr))", sm: "repeat(auto-fill, minmax(190px, 1fr))" } }}>
             {PANEL_ACTIONS.map((a) => (
               <Box component="li" key={a.id} sx={{ display: "flex", alignItems: "center", gap: 1.25, py: 0.75, borderTop: `1px solid ${A.line}`, fontSize: 15.5, color: A.ink }}>

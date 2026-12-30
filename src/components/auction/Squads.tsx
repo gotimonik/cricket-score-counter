@@ -6,9 +6,10 @@ import { AUCTION_ROLES } from "../../services/AuctionService";
 import { amountText } from "../../utils/auctionMoney";
 import { A, Empty, figures, Note, Paddle, PlayerPhoto } from "./kit";
 import { categoryOf, detailsOf, teamById } from "./Stage";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 export const squadOf = (state: AuctionState, teamId: string) =>
-  state.players.filter((p) => p.status === "sold" && p.teamId === teamId).sort((a, b) => Number(b.retained) - Number(a.retained) || b.price - a.price);
+  state.players.filter((p) => p.status === "sold" && p.teamId === teamId).sort((a, b) => Number(Boolean(b.isIcon)) - Number(Boolean(a.isIcon)) || Number(b.retained) - Number(a.retained) || b.price - a.price);
 
 const SHORT: Record<string, [string, string]> = { Batter: ["batter", "batters"], Bowler: ["bowler", "bowlers"], "All-rounder": ["all-rounder", "all-rounders"], Wicketkeeper: ["keeper", "keepers"] };
 /** "3 batters, 2 bowlers, 1 keeper" */
@@ -43,7 +44,7 @@ export const PlayerRow: React.FC<{ state: AuctionState; player: AuctionPlayer; o
     <>
       <PlayerPhoto player={p} plain sx={{ width: 46, height: 46, borderRadius: "9px" }} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ fontWeight: 750, fontSize: 16, lineHeight: 1.25, overflowWrap: "anywhere", color: A.ink }}>{p.name}</Typography>
+        <Typography sx={{ fontWeight: 750, fontSize: 16, lineHeight: 1.25, overflowWrap: "anywhere", color: A.ink }}>{p.name}{p.isIcon && <IconPlayerBadge />}</Typography>
         <Note>{[categoryOf(state, p), detailsOf(p)].filter(Boolean).join(", ")}</Note>
       </Box>
       <Box sx={{ textAlign: "right", flex: "none", maxWidth: "42%" }}>

@@ -10,6 +10,7 @@ import {
   EditRounded,
   EventBusyRounded,
   MoreVertRounded,
+  RestartAltRounded,
   EmojiEventsRounded,
   GroupsRounded,
   HistoryRounded,
@@ -99,6 +100,8 @@ import QuickAddPlayers from "./player/QuickAddPlayers";
 import PlayingTeamPicker from "./tournament/PlayingTeamPicker";
 import ScorerService from "../services/ScorerService";
 import ScorersCard from "./tournament/ScorersCard";
+import { canManageBigScreen } from "../utils/bigScreenAccess";
+import BigScreenCard from "./tournament/BigScreenCard";
 import SponsorsCard from "./tournament/SponsorsCard";
 import CompletedMatchCard from "./tournament/CompletedMatchCard";
 import { revisedTargetText } from "../utils/rain";
@@ -123,7 +126,7 @@ import {
   playoffLabel,
   type PlayoffSlotId,
 } from "../utils/playoffs";
-import { orderTable, tableRules } from "../utils/tableOrder";
+import { rateColumn, orderTable, tableRules } from "../utils/tableOrder";
 import { activeGroups, tablesByGroup } from "../utils/tournamentGroups";
 import MatchFormatPicker from "./match/MatchFormatPicker";
 import { ballsInMatch, isTestTournament, lengthOf, lengthProblem, lengthToTournament } from "../utils/matchFormats";
@@ -137,10 +140,21 @@ import PlayoffsPanel from "./tournament/PlayoffsPanel";
 import PlayerPoolPanel from "./tournament/PlayerPoolPanel";
 import { SOFT_SECTION_BACKGROUND, softCardSx } from "./tournament/softCard";
 import TeamCard from "./tournament/TeamCard";
+import SwitchTeamsButton from "./tournament/SwitchTeamsButton";
+import ResetTournamentDialog from "./tournament/ResetTournamentDialog";
+import TeamSelect from "./tournament/TeamSelect";
+import TeamDetailsDialog, { type TeamDetails } from "./tournament/TeamDetailsDialog";
+import TeamName, { TournamentTeamsProvider } from "./tournament/TeamName";
+import { teamMatches } from "./tournament/teamMatches";
+import FixtureToss, { battingFirstOf, type FixtureTossResult } from "./tournament/FixtureToss";
+import QuickAddTeam from "./tournament/QuickAddTeam";
+import TeamFormDialog from "./team/TeamFormDialog";
+import { playedFor } from "./team/tournamentTeam";
 import TournamentDetailsCard, { tournamentStatusLabel } from "./tournament/TournamentDetailsCard";
 import TeamPlayerStats from "./tournament/TeamPlayerStats";
 import { showTabStart } from "../utils/tabScroll";
 import MatchTeams from "./tournament/MatchTeams";
+import MatchesViews, { firstMatchesView, type MatchesView } from "./tournament/MatchesViews";
 import FixtureBuilder from "./tournament/FixtureBuilder";
 import PlaceField from "./location/PlaceField";
 import { isGoogleMapsUrl } from "../utils/maps";
@@ -182,6 +196,8 @@ const today = new Date().toISOString().slice(0, 10);
 const TOURNAMENT_SCORER_SETUP_KEY = "cricket-tournament-scorer-setup";
 const MIN_SAVED_TEAM_PLAYERS = 8;
 const CUSTOM_FIXTURE_KEY = "__custom-fixture__";
+/** Matches shown in "To play" before "Show all". */
+const TO_PLAY_SHOWN = 6;
 
 /** Today as YYYY-MM-DD in the organizer's own time zone (tournament dates are stored that way). */
 const localDateKey = (date = new Date()) =>
@@ -460,7 +476,12 @@ const TournamentDetail: React.FC = () => {
   const initialTabSelectedForTournamentIdRef = useRef<string | null>(null);
   const [showPlayerStats, setShowPlayerStats] = React.useState(true);
   const [showPointsTable, setShowPointsTable] = React.useState(true);
-  const [showCompletedMatches, setShowCompletedMatches] = React.useState(true);
+  /** The part of the Matches tab somebody chose; until then, what there is to do now. */
+  const [chosenMatchesView, setChosenMatchesView] = React.useState<MatchesView | null>(null);
+  /** The team whose players and matches are open. */
+  const [openedTeamId, setOpenedTeamId] = React.useState("");
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [showAllToPlay, setShowAllToPlay] = React.useState(false);
   const [tournamentMenuAnchor, setTournamentMenuAnchor] = React.useState<HTMLElement | null>(null);
   // Maps link filled in by picking a Google suggestion (vs pasted by hand).
   const [showRegisteredTeams, setShowRegisteredTeams] = React.useState(true);
@@ -474,6 +495,8 @@ const TournamentDetail: React.FC = () => {
     | { type: "team"; id: string; name: string }
     | null
   >(null);
+  /** The team being edited, as it was when the pop-up opened. */
+  const [editingTeam, setEditingTeam] = React.useState<TournamentTeam | null>(null);
   const [updatingStatus, setUpdatingStatus] = React.useState(false);
   const [syncingStats, setSyncingStats] = React.useState(false);
   const [selectedSavedTeamId, setSelectedSavedTeamId] = React.useState("");
@@ -491,19 +514,8 @@ const TournamentDetail: React.FC = () => {
   // wedged between the Fixture picker and the Schedule match button.
   const [showCustomFixtureModal, setShowCustomFixtureModal] =
     React.useState(false);
-  const [tossWinnerTeamId, setTossWinnerTeamId] = React.useState("");
-  const [tossDecision, setTossDecision] = React.useState<"bat" | "bowl">("bat");
-  // Drives the same coin-flip toss experience used for casual matches
-  // (heads/tails call, animated coin, then bat/bowl choice) instead of the
-  // old manual Toss Winner / Decision dropdowns.
-  const [tossChosenSide, setTossChosenSide] = React.useState<
-    null | "Heads" | "Tails"
-  >(null);
-  const [tossCoinResult, setTossCoinResult] = React.useState<
-    null | "Heads" | "Tails"
-  >(null);
-  const [tossCoinFlipped, setTossCoinFlipped] = React.useState(false);
-  const [tossCoinAnimating, setTossCoinAnimating] = React.useState(false);
+  /** Of the match being started; null until it is done (FixtureToss). */
+  const [fixtureToss, setFixtureToss] = React.useState<FixtureTossResult | null>(null);
   // Playing teams for the match being started: squad entry ids by team id.
   const [lineups, setLineups] = React.useState<Record<string, string[]>>({});
   const [keepLineup, setKeepLineup] = React.useState<Record<string, boolean>>({});
@@ -615,6 +627,7 @@ const TournamentDetail: React.FC = () => {
             wickets: player.statistics?.wickets ?? 0,
             ballsBowled: player.statistics?.ballsBowled ?? 0,
             runsConceded: player.statistics?.runsConceded ?? 0,
+            isIcon: player.isIcon,
           })),
         )
         .sort(
@@ -770,12 +783,23 @@ const TournamentDetail: React.FC = () => {
       { pathname: location.pathname, search: finished ? "?tab=matches" : location.search },
       { replace: true, state: null },
     );
+    if (finished) setChosenMatchesView(null);
     if (!finished || !isOrganizer) return;
     setAwardDialog({ kind: "match", matchId, justFinished: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedTournament]);
   const [savingAward, setSavingAward] = React.useState(false);
   const [leaveScoringOpen, setLeaveScoringOpen] = React.useState(false);
+  const matchesViews: Array<{ value: MatchesView; label: string; count?: number }> = [
+    { value: "play", label: "To play", count: playableFixtures.length },
+    ...(playoffPlan.length > 0 || (isOrganizer && selectedTournament?.format === "league") ? [{ value: "knockouts" as const, label: "Knockouts" }] : []),
+    ...(isOrganizer ? [{ value: "schedule" as const, label: "Schedule" }] : []),
+    ...(completedMatches.length > 0 ? [{ value: "results" as const, label: "Results", count: completedMatches.length }] : []),
+  ];
+  const matchesView: MatchesView =
+    chosenMatchesView && matchesViews.some((v) => v.value === chosenMatchesView)
+      ? chosenMatchesView
+      : firstMatchesView({ toPlay: playableFixtures.length, knockoutsLeft: playoffPlan.filter((p) => p.match?.status !== "completed").length, leagueComplete, played: completedMatches.length });
   const awardsKey = completedMatches.map((match) => match.id).join(",");
   React.useEffect(() => {
     if (!selectedTournament?.id || !awardsKey || activeTournamentTab !== "matches") return;
@@ -947,12 +971,7 @@ const TournamentDetail: React.FC = () => {
 
   React.useEffect(() => {
     if (!fixtureToStart) return;
-    setTossWinnerTeamId(fixtureToStart.team1.id);
-    setTossDecision("bat");
-    setTossChosenSide(null);
-    setTossCoinResult(null);
-    setTossCoinFlipped(false);
-    setTossCoinAnimating(false);
+    setFixtureToss(null);
     const teams = [fixtureToStart.team1, fixtureToStart.team2];
     setLineups(Object.fromEntries(teams.map((team) => [team.id, initialLineup(team)])));
     // Offered as the default the first time; later only when asked.
@@ -962,22 +981,6 @@ const TournamentDetail: React.FC = () => {
     !selectedTournamentUsesPlayers ||
     !fixtureToStart ||
     [fixtureToStart.team1, fixtureToStart.team2].every((team) => (lineups[team.id]?.length ?? 0) >= MIN_PLAYING);
-
-  // Mirrors the casual-match coin flip: team1 flips, team2 calls
-  // heads/tails, and whoever guessed the random result right wins the toss.
-  const handleFixtureCoinFlip = () => {
-    if (!fixtureToStart || !tossChosenSide) return;
-    setTossCoinAnimating(true);
-    setTimeout(() => {
-      const result: "Heads" | "Tails" = Math.random() < 0.5 ? "Heads" : "Tails";
-      setTossCoinResult(result);
-      setTossCoinFlipped(true);
-      setTossCoinAnimating(false);
-      const winner =
-        tossChosenSide === result ? fixtureToStart.team2 : fixtureToStart.team1;
-      setTossWinnerTeamId(winner.id);
-    }, 900);
-  };
 
   // Swipe left/right on the tournament view to switch Overview / Teams /
   // Matches / Standings on mobile. Wide tables scroll first and hand the
@@ -1231,25 +1234,7 @@ const TournamentDetail: React.FC = () => {
       setError("Please add the team name.");
       return;
     }
-    if (!payload.captainName) {
-      setError(
-        selectedTournamentUsesPlayers
-          ? "Please add the captain as Player 1."
-          : "Please add the captain's name.",
-      );
-      return;
-    }
-    // A saved team picked from My Teams has no mobile field on this form, and
-    // the backend already falls back to the saved team's details, so only
-    // require the number for manually entered teams.
-    if (!payload.contactNumber && !selectedSavedTeamId) {
-      setError("Please add the captain's mobile number.");
-      return;
-    }
-    if (selectedTournamentUsesPlayers && payload.players.length === 0) {
-      setError("Please add at least one player.");
-      return;
-    }
+    // Captain, number and players may follow later (Edit on the team's card).
     // Fewer players than My Teams takes: the team still joins, it just isn't saved there.
     const tooSmallToKeep = payload.players.length < MIN_SAVED_TEAM_PLAYERS;
 
@@ -1317,6 +1302,7 @@ const TournamentDetail: React.FC = () => {
       setSuccess(`Tournament marked as ${tournamentStatusLabel(status)}.`);
       if (status === "completed" && !saved.manOfTheTournament) {
         setActiveTournamentTab("matches");
+        setChosenMatchesView("results");
         setAwardDialog({ kind: "tournament" });
       }
     } catch (err) {
@@ -1492,20 +1478,12 @@ const TournamentDetail: React.FC = () => {
   };
 
   const handleConfirmStartFixture = async () => {
-    if (!selectedTournament || !fixtureToStart || !tossWinnerTeamId) {
-      setError("Select toss winner and batting decision.");
+    if (!selectedTournament || !fixtureToStart || !fixtureToss) {
+      setError("Do the toss first.");
       return;
     }
 
-    const tossWinner =
-      fixtureToStart.team1.id === tossWinnerTeamId
-        ? fixtureToStart.team1
-        : fixtureToStart.team2;
-    const tossLoser =
-      fixtureToStart.team1.id === tossWinnerTeamId
-        ? fixtureToStart.team2
-        : fixtureToStart.team1;
-    const battingFirst = tossDecision === "bat" ? tossWinner : tossLoser;
+    const battingFirst = battingFirstOf(fixtureToStart.team1, fixtureToStart.team2, fixtureToss);
 
     setStartingMatchId(fixtureToStart.key);
     setError("");
@@ -1520,8 +1498,8 @@ const TournamentDetail: React.FC = () => {
         const started = await TournamentService.startMatch(selectedTournament.id, {
           team1Id: fixtureToStart.team1.id,
           team2Id: fixtureToStart.team2.id,
-          tossWinnerTeamId,
-          tossDecision,
+          tossWinnerTeamId: fixtureToss.winnerId,
+          tossDecision: fixtureToss.decision,
           battingFirstTeamId: battingFirst.id,
           playoffSlot: fixtureToStart.playoffSlot,
           fixtureId: fixtureToStart.fixtureId,
@@ -1613,6 +1591,7 @@ const TournamentDetail: React.FC = () => {
             test={isTest}
             rows={table.rows}
             through={throughOf(i)}
+            onTeam={setOpenedTeamId}
           />
         ))}
         {selectedTournament && (
@@ -1670,8 +1649,47 @@ const TournamentDetail: React.FC = () => {
     </Box>
   );
 
+  const openedTeam = selectedTeams.find((team) => team.id === openedTeamId);
+  const openedRow = openedTeam && pointsTable.find((row) => row.teamId === openedTeam.id);
+  const openedTable = openedTeam && tablesByGroup(pointsTable, groups).find((table) => table.rows.some((row) => row.teamId === openedTeam.id));
+  const openedDetails: TeamDetails | null =
+    openedTeam && openedRow
+      ? {
+          id: openedTeam.id,
+          name: openedTeam.name,
+          logoUrl: openedTeam.logoUrl,
+          captainName: openedTeam.players?.find((player) => player.role?.trim().toLowerCase() === "captain")?.name ?? openedTeam.captainName,
+          stats: [
+            [openedTable?.name ? `In ${openedTable.name}` : "Place", openedTable ? openedTable.rows.findIndex((row) => row.teamId === openedTeam.id) + 1 : "–"],
+            ["Points", openedRow.points],
+            [rateColumn(isTest).label, `${openedRow.netRunRate > 0 ? "+" : ""}${openedRow.netRunRate.toFixed(3)}`],
+            ["Played", openedRow.played],
+            ["Won", openedRow.won],
+            ["Lost", openedRow.lost],
+            [isTest ? "Drawn / tied" : "Tied / no result", openedRow.tied],
+            ["Runs", openedRow.runsFor],
+          ],
+          players: selectedTournamentUsesPlayers
+            ? (openedTeam.players ?? []).map((player) => {
+                const n = player.statistics;
+                return {
+                  key: player.id,
+                  name: player.name,
+                  username: player.username,
+                  role: player.role,
+                  profileId: player.playerId,
+                  avatarUrl: player.avatarUrl,
+                  isIcon: player.isIcon,
+                  numbers: n?.matchesPlayed ? `${n.matchesPlayed} ${n.matchesPlayed === 1 ? "match" : "matches"} · ${n.runs} runs · ${n.wickets} wkts` : "",
+                };
+              })
+            : null,
+          matches: teamMatches(openedTeam.id, completedMatches.concat((selectedTournament?.matches ?? []).filter((match) => match.status === "in_progress")), playableFixtures),
+        }
+      : null;
+
   return (
-    <>
+    <TournamentTeamsProvider teams={selectedTeams}>
       <MetaHelmet
         pageTitle={selectedTournament ? selectedTournament.name : "Tournament"}
         canonical={location.pathname}
@@ -2231,6 +2249,20 @@ const TournamentDetail: React.FC = () => {
                           <Divider />
                           <MenuItem
                             className="danger"
+                            data-ga-click="tournament_reset_open"
+                            disabled={!(selectedTournament.matches ?? []).length}
+                            onClick={() => {
+                              setTournamentMenuAnchor(null);
+                              setResetOpen(true);
+                            }}
+                          >
+                            <ListItemIcon>
+                              <RestartAltRounded fontSize="small" />
+                            </ListItemIcon>
+                            Reset tournament
+                          </MenuItem>
+                          <MenuItem
+                            className="danger"
                             onClick={() => {
                               setTournamentMenuAnchor(null);
                               setDeletingTarget({
@@ -2285,7 +2317,10 @@ const TournamentDetail: React.FC = () => {
                       nextFixture={toSummary(nextFixture) ?? nextPlayoff}
                       leader={!groups.length && pointsTable[0] && pointsTable[0].played > 0 ? { teamName: pointsTable[0].teamName, points: pointsTable[0].points } : undefined}
                       busy={Boolean(startingMatchId)}
-                      onTab={(tab) => setActiveTournamentTab(tab)}
+                      onTab={(tab) => {
+                        setChosenMatchesView(null);
+                        setActiveTournamentTab(tab);
+                      }}
                       onAddTeam={() => {
                         setActiveTournamentTab("teams");
                         setShowTeamForm(true);
@@ -2386,6 +2421,10 @@ const TournamentDetail: React.FC = () => {
                   />
                 )}
 
+                {activeTournamentTab === "overview" && selectedTournament && isOrganizer && canManageBigScreen() && (
+                  <BigScreenCard tournamentId={selectedTournament.id} />
+                )}
+
                 {activeTournamentTab === "overview" && selectedTournament && isOrganizer && (
                   <ScorersCard tournamentId={selectedTournament.id} tournamentName={selectedTournament.name} />
                 )}
@@ -2402,6 +2441,18 @@ const TournamentDetail: React.FC = () => {
                       onMessage={showPoolMessage}
                     />
                   )}
+
+                {activeTournamentTab === "teams" && selectedTournament && isOrganizer && !playersFirst && (
+                  <QuickAddTeam
+                    tournamentId={selectedTournament.id}
+                    usesPlayers={selectedTournamentUsesPlayers}
+                    onAdded={async (name) => {
+                      setError("");
+                      await refreshTournament();
+                      setSuccess(`${name} added.`);
+                    }}
+                  />
+                )}
 
                 {activeTournamentTab === "teams" &&
                   selectedTournament &&
@@ -2619,7 +2670,6 @@ const TournamentDetail: React.FC = () => {
                                 label="Captain"
                                 value={teamForm.captainName}
                                 onChange={(event) => updateTeamField("captainName", event.target.value)}
-                                required
                                 sx={fieldSx}
                               />
                             )}
@@ -2629,8 +2679,7 @@ const TournamentDetail: React.FC = () => {
                               inputProps={{ inputMode: "tel", autoComplete: "tel" }}
                               value={teamForm.contactNumber}
                               onChange={(event) => updateTeamField("contactNumber", event.target.value)}
-                              helperText={selectedTournamentUsesPlayers ? "Captain's contact · Player 1 is captain" : "Captain's contact"}
-                              required
+                              helperText={selectedTournamentUsesPlayers ? "Captain's contact, optional · Player 1 is captain" : "Captain's contact, optional"}
                               sx={fieldSx}
                             />
                           </Box>
@@ -2887,7 +2936,12 @@ const TournamentDetail: React.FC = () => {
             </Box>
           )}
 
+          {activeTournamentTab === "matches" && isLoggedIn && selectedTournament && matchesViews.length > 1 && (
+            <MatchesViews views={matchesViews} value={matchesView} onChange={setChosenMatchesView} />
+          )}
+
           {activeTournamentTab === "matches" &&
+            matchesView === "play" &&
             isLoggedIn &&
             selectedTournament && (
               <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
@@ -2895,7 +2949,7 @@ const TournamentDetail: React.FC = () => {
                   direction={{ xs: "column", sm: "row" }}
                   justifyContent="space-between"
                   spacing={1}
-                  sx={{ mb: 2 }}
+                  sx={{ mb: 1.5 }}
                 >
                   <Box>
                     <Stack direction="row" spacing={1} alignItems="center">
@@ -2918,19 +2972,20 @@ const TournamentDetail: React.FC = () => {
                     Register at least two teams before starting a match.
                   </Alert>
                 ) : (
-                  <Stack spacing={1}>
+                  <Stack spacing={0.75}>
                     {hasOnlyCustomFixtures && (
                       <Alert severity="info">
                         {selectedTournament.scheduleMode === "custom" &&
                         selectedTournament.fixtures.length === 0
-                          ? "No fixtures in the schedule yet. Add them in Schedule below (or tap Auto schedule), or start a one-off match below."
+                          ? "No fixtures in the schedule yet. The organizer adds them in Schedule. You can also start a one-off match below."
                           : playoffPlan.length > 0 && leagueComplete
-                            ? "All matches before the knockouts are finished. The knockouts are below."
-                            : "All scheduled fixtures are completed. Add more in Schedule below, or start a one-off match below."}
+                            ? "All matches before the knockouts are finished. Next: the matches in Knockouts."
+                            : "All scheduled fixtures are completed. Add more in Schedule, or start a one-off match below."}
                       </Alert>
                     )}
                     {[...playableFixtures]
                       .sort((x, y) => Number(y.status === "in_progress") - Number(x.status === "in_progress"))
+                      .filter((_, index) => showAllToPlay || playableFixtures.length <= TO_PLAY_SHOWN + 2 || index < TO_PLAY_SHOWN)
                       .map((fixture, index, all) => {
                         const live = fixture.status === "in_progress";
                         const isUpNext = !live && all.find((f) => f.status !== "in_progress")?.key === fixture.key;
@@ -2943,7 +2998,9 @@ const TournamentDetail: React.FC = () => {
                             alignItems="center"
                             sx={{
                               ...softCardSx,
-                              p: 1.5,
+                              py: 1,
+                              pl: 1,
+                              pr: 1.25,
                               borderRadius: 3,
                               ...(live ? { boxShadow: "inset 4px 0 0 #e0463c, 0 4px 14px rgba(15,46,37,0.08)" } : isUpNext ? { boxShadow: "inset 4px 0 0 #D9B45A, 0 4px 14px rgba(15,46,37,0.08)" } : {}),
                             }}
@@ -2951,14 +3008,18 @@ const TournamentDetail: React.FC = () => {
                             <MatchTeams
                               team1={fixture.team1}
                               team2={fixture.team2}
-                              caption={
-                                <>
-                                  {fixture.number ? `Match ${fixture.number}${fixture.group ? ` · ${fixture.group}` : ""}${fixture.round ? ` · Round ${fixture.round}` : ""}` : "Extra match"}
-                                  {(live || isUpNext) && (
-                                    <Box component="span" sx={{ fontWeight: 800, color: live ? "#c0352c" : "#8a6a22" }}>{live ? " · Live now" : " · Up next"}</Box>
-                                  )}
-                                </>
-                              }
+                              number={fixture.number || undefined}
+                              note={(() => {
+                                const parts = [
+                                  (live || isUpNext) && (
+                                    <Box key="now" component="span" sx={{ fontWeight: 800, color: live ? "#c0352c" : "#8a6a22" }}>{live ? "Live now" : "Up next"}</Box>
+                                  ),
+                                  !fixture.number && "Extra match",
+                                  fixture.group,
+                                  fixture.round && `Round ${fixture.round}`,
+                                ].filter(Boolean);
+                                return parts.length ? parts.map((part, i) => <React.Fragment key={i}>{i > 0 && " · "}{part}</React.Fragment>) : undefined;
+                              })()}
                             />
                             {/* Phones: one above the other, so the team names keep their room. */}
                             <Stack direction={{ xs: "column-reverse", sm: "row" }} alignItems="center" spacing={0} gap={1} sx={{ flex: "none" }}>
@@ -2984,8 +3045,8 @@ const TournamentDetail: React.FC = () => {
                               sx={{
                                 ...boardButtonSx,
                                 flex: "none",
-                                minHeight: { xs: 38, sm: 44 },
-                                px: 2,
+                                minHeight: 40,
+                                px: { xs: 1.5, sm: 2 },
                               }}
                             >
                               {live ? "Resume" : "Start"}
@@ -2994,21 +3055,34 @@ const TournamentDetail: React.FC = () => {
                           </Stack>
                         );
                       })}
-                    <Button
-                      onClick={() => {
-                        setSelectedFixtureKey(CUSTOM_FIXTURE_KEY);
-                        setShowCustomFixtureModal(true);
-                      }}
-                      sx={{ ...softButtonSx, alignSelf: "flex-start", minHeight: 36 }}
-                    >
-                      + Play any two teams
-                    </Button>
+                    <Stack direction="row" spacing={0} gap={1} sx={{ flexWrap: "wrap", pt: 0.5 }}>
+                      {playableFixtures.length > TO_PLAY_SHOWN + 2 && (
+                        <Button aria-expanded={showAllToPlay} onClick={() => setShowAllToPlay((all) => !all)} sx={{ ...softButtonSx, minHeight: 40 }}>
+                          {showAllToPlay ? "Show fewer" : `Show all ${playableFixtures.length} matches`}
+                        </Button>
+                      )}
+                      {isOrganizer && playableFixtures.length === 0 && (
+                        <Button onClick={() => setChosenMatchesView("schedule")} sx={{ ...softButtonSx, minHeight: 40 }}>
+                          Open Schedule
+                        </Button>
+                      )}
+                      <Button
+                        onClick={() => {
+                          setSelectedFixtureKey(CUSTOM_FIXTURE_KEY);
+                          setShowCustomFixtureModal(true);
+                        }}
+                        sx={{ ...softButtonSx, minHeight: 40 }}
+                      >
+                        + Play any two teams
+                      </Button>
+                    </Stack>
                   </Stack>
                 )}
               </Paper>
             )}
 
           {activeTournamentTab === "matches" &&
+            matchesView === "knockouts" &&
             isLoggedIn &&
             selectedTournament && (
               <PlayoffsPanel
@@ -3026,24 +3100,21 @@ const TournamentDetail: React.FC = () => {
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
             selectedTournament &&
-            isOrganizer && (
-              <Stack spacing={2} sx={{ mt: 2 }}>
-                {selectedTournament.format === "league" && (
+            isOrganizer &&
+            (matchesView === "schedule" || (matchesView === "knockouts" && selectedTournament.format === "league")) && (
+              <Box sx={{ mt: 2 }}>
+                {matchesView === "knockouts" ? (
                   <StagesCard tournament={selectedTournament} teams={selectedTeams} onSaved={setTournament} onMessage={showPoolMessage} />
+                ) : (
+                  <FixtureBuilder tournament={selectedTournament} teams={selectedTeams} onSaved={setTournament} onMessage={showPoolMessage} />
                 )}
-                <FixtureBuilder
-                  tournament={selectedTournament}
-                  teams={selectedTeams}
-                  onSaved={setTournament}
-                  onMessage={showPoolMessage}
-                />
-              </Stack>
+              </Box>
             )}
 
           {activeTournamentTab === "matches" &&
             isLoggedIn &&
             selectedTournament &&
-            completedMatches.length > 0 && (() => {
+            matchesView === "results" && (() => {
               const mot = selectedTournament.manOfTheTournament;
               const suggestion = awards?.manOfTheTournament[0];
               return (
@@ -3252,55 +3323,18 @@ const TournamentDetail: React.FC = () => {
             )}
 
           {activeTournamentTab === "matches" &&
+            matchesView === "results" &&
             isLoggedIn &&
             selectedTournament && (
               <Paper elevation={0} sx={{ ...sectionSx, mt: 2, background: SOFT_SECTION_BACKGROUND }}>
-                <Stack
-                  direction={{ xs: "column", sm: "row" }}
-                  justifyContent="space-between"
-                  spacing={1}
-                  onClick={() => setShowCompletedMatches((prev) => !prev)}
-                  sx={{ cursor: "pointer" }}
-                >
-                  <Box>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <HistoryRounded sx={{ color: "#D9B45A" }} />
-                      <Typography
-                        variant="h6"
-                        sx={{ fontWeight: 900, color: "#0F2E25" }}
-                      >
-                        Completed matches
-                      </Typography>
-                    </Stack>
-                    <Typography sx={{ color: "#55665f", fontWeight: 600 }}>
-                      Scores, results and the best player of each match.
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Chip
-                      label={`${completedMatches.length} completed`}
-                      sx={{
-                        fontWeight: 900,
-                        bgcolor: "rgba(27,84,67,0.12)",
-                        color: "#1b5443",
-                        alignSelf: { xs: "flex-start", sm: "center" },
-                      }}
-                    />
-                    <ExpandMoreRounded
-                      sx={{
-                        color: "#D9B45A",
-                        flexShrink: 0,
-                        transform: showCompletedMatches
-                          ? "rotate(180deg)"
-                          : "rotate(0deg)",
-                        transition: "transform 0.2s ease",
-                      }}
-                    />
-                  </Stack>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.75 }}>
+                  <HistoryRounded sx={{ color: "#D9B45A" }} />
+                  <Typography variant="h6" sx={{ fontWeight: 900, color: "#0F2E25" }}>
+                    Completed matches
+                  </Typography>
                 </Stack>
 
-                <Collapse in={showCompletedMatches}>
-                  <Box sx={{ pt: 2 }}>
+                  <Box>
                     {completedMatches.length === 0 ? (
                       <Alert severity="info">
                         Completed tournament matches will appear here after the
@@ -3343,7 +3377,6 @@ const TournamentDetail: React.FC = () => {
                       </Box>
                     )}
                   </Box>
-                </Collapse>
               </Paper>
             )}
 
@@ -3379,7 +3412,7 @@ const TournamentDetail: React.FC = () => {
                       )}
                     </Stack>
                     <Typography sx={{ color: "#56665f", fontSize: 14.5 }}>
-                      Each team&apos;s results so far and its players.
+                      Tap a team to see its players, results and matches.
                     </Typography>
                   </Box>
                   <ExpandMoreRounded
@@ -3409,7 +3442,7 @@ const TournamentDetail: React.FC = () => {
                             xs: "1fr",
                             md: "repeat(2, minmax(0, 1fr))",
                           },
-                          gap: 2,
+                          gap: { xs: 1, sm: 1.5 },
                         }}
                       >
                         {selectedTeams.map((team: TournamentTeam) => (
@@ -3417,7 +3450,8 @@ const TournamentDetail: React.FC = () => {
                             key={team.id}
                             team={team}
                             showPlayers={selectedTournamentUsesPlayers}
-                            test={isTest}
+                            onOpen={() => setOpenedTeamId(team.id)}
+                            onEdit={isOrganizer ? () => setEditingTeam(team) : undefined}
                             onDelete={
                               isOrganizer
                                 ? () => setDeletingTarget({ type: "team", id: team.id, name: team.name })
@@ -3433,6 +3467,27 @@ const TournamentDetail: React.FC = () => {
             )}
         </Box>
       </Box>
+      {selectedTournament && isOrganizer && (
+        <TeamFormDialog
+          open={Boolean(editingTeam)}
+          team={editingTeam}
+          tournament={{
+            showPlayers: selectedTournamentUsesPlayers && !playersFirst,
+            askCaptain: !selectedTournamentUsesPlayers,
+            played: editingTeam && playedFor(editingTeam, selectedTournament.matches ?? []),
+            save: async (input) => {
+              if (editingTeam) await TournamentService.updateTeam(selectedTournament.id, editingTeam.id, input);
+            },
+          }}
+          onClose={() => setEditingTeam(null)}
+          onSaved={async () => {
+            const name = editingTeam?.name ?? "Team";
+            setEditingTeam(null);
+            await refreshTournament();
+            setSuccess(`${name} updated.`);
+          }}
+        />
+      )}
       <Dialog
         open={showCustomFixtureModal}
         onClose={() => setShowCustomFixtureModal(false)}
@@ -3473,43 +3528,22 @@ const TournamentDetail: React.FC = () => {
               Pick any two registered teams to play a match outside the
               predefined fixture list.
             </Alert>
-            <FormControl fullWidth sx={fieldSx}>
-              <InputLabel>Team 1</InputLabel>
-              <Select
-                label="Team 1"
-                value={customTeam1Id}
-                onChange={(event) => {
-                  const nextTeam1Id = event.target.value;
-                  setCustomTeam1Id(nextTeam1Id);
-                  if (nextTeam1Id === customTeam2Id) {
-                    setCustomTeam2Id(
-                      selectedTeams.find((team) => team.id !== nextTeam1Id)
-                        ?.id || "",
-                    );
-                  }
-                }}
-              >
-                {selectedTeams.map((team) => (
-                  <MenuItem key={team.id} value={team.id}>
-                    {team.name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl fullWidth sx={fieldSx}>
-              <InputLabel>Team 2</InputLabel>
-              <Select
-                label="Team 2"
-                value={customTeam2Id}
-                onChange={(event) => setCustomTeam2Id(event.target.value)}
-              >
-                {customTeam2Options.map((team) => (
-                  <MenuItem key={team.id} value={team.id}>
-                    {team.name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <TeamSelect
+              label="Team 1"
+              teams={selectedTeams}
+              value={customTeam1Id}
+              onChange={(id) => {
+                setCustomTeam1Id(id);
+                if (id === customTeam2Id) setCustomTeam2Id(selectedTeams.find((team) => team.id !== id)?.id || "");
+              }}
+            />
+            <SwitchTeamsButton
+              onClick={() => {
+                setCustomTeam1Id(customTeam2Id);
+                setCustomTeam2Id(customTeam1Id);
+              }}
+            />
+            <TeamSelect label="Team 2" teams={customTeam2Options} value={customTeam2Id} onChange={setCustomTeam2Id} />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 2, pt: 0 }}>
@@ -3575,7 +3609,7 @@ const TournamentDetail: React.FC = () => {
                   },
                 }}
               >
-                {fixtureToStart.team1.name} vs {fixtureToStart.team2.name}
+                <TeamName id={fixtureToStart.team1.id} name={fixtureToStart.team1.name} /> vs <TeamName id={fixtureToStart.team2.id} name={fixtureToStart.team2.name} />
               </Alert>
               {selectedTournament && (() => {
                 const warning = getMatchDateWarning(selectedTournament);
@@ -3618,7 +3652,7 @@ const TournamentDetail: React.FC = () => {
               })()}
               {selectedTournamentUsesPlayers && (
                 <>
-                  {[fixtureToStart.team1, fixtureToStart.team2].map((team) => (
+                  {[fixtureToStart.team1, fixtureToStart.team2].filter((team) => team.players.length >= MIN_PLAYING).map((team) => (
                     <PlayingTeamPicker
                       key={`${fixtureToStart.key}-${team.id}`}
                       team={team}
@@ -3628,6 +3662,31 @@ const TournamentDetail: React.FC = () => {
                       onKeepChange={isOrganizer ? (keep) => setKeepLineup((all) => ({ ...all, [team.id]: keep })) : undefined}
                     />
                   ))}
+                  {[fixtureToStart.team1, fixtureToStart.team2]
+                    .filter((team) => team.players.length < MIN_PLAYING)
+                    .map((team) => (
+                      <Alert
+                        key={team.id}
+                        severity="warning"
+                        sx={{ borderRadius: 2, fontWeight: 600, alignItems: "center", "& .MuiAlert-action": { pt: 0 } }}
+                        action={
+                          isOrganizer && !playersFirst ? (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setFixtureToStart(null);
+                                setEditingTeam(team);
+                              }}
+                              sx={{ ...softButtonSx, minHeight: 36, whiteSpace: "nowrap" }}
+                            >
+                              Add players
+                            </Button>
+                          ) : undefined
+                        }
+                      >
+                        {team.name} needs at least {MIN_PLAYING} players.{!isOrganizer ? " Ask the organizer to add them." : playersFirst ? " Add them on the Teams tab." : ""}
+                      </Alert>
+                    ))}
                   {lineupsReady &&
                     lineups[fixtureToStart.team1.id]?.length !== lineups[fixtureToStart.team2.id]?.length && (
                       <Alert severity="info" sx={{ borderRadius: 2, fontWeight: 600 }}>
@@ -3637,207 +3696,7 @@ const TournamentDetail: React.FC = () => {
                     )}
                 </>
               )}
-              {/* Same coin-flip toss experience as the casual match flow:
-                  team1 flips, team2 calls heads/tails, then the toss winner
-                  picks bat or bowl. */}
-              {!tossCoinFlipped ? (
-                <Box sx={{ textAlign: "center", py: 1 }}>
-                  <Box
-                    sx={{
-                      fontWeight: 700,
-                      fontSize: "calc(17px * var(--app-font-scale, 1))",
-                      mb: 2,
-                    }}
-                  >
-                    <span style={{ color: "var(--app-accent-start, #2f7a62)" }}>
-                      {fixtureToStart.team1.name}
-                    </span>{" "}
-                    will flip the coin
-                    <br />
-                    <span style={{ color: "var(--app-accent-text, #1b5443)" }}>
-                      {fixtureToStart.team2.name}
-                    </span>{" "}
-                    will select Heads or Tails
-                  </Box>
-                  <Box
-                    sx={{ flexWrap: "wrap",
-                      display: "flex",
-                      justifyContent: "center",
-                      gap: 2,
-                      mb: 2,
-                    }}
-                  >
-                    <Button
-                      variant={
-                        tossChosenSide === "Heads" ? "contained" : "outlined"
-                      }
-                      sx={{ ...(tossChosenSide === "Heads" ? boardButtonSx : ghostButtonSx), px: 3 }}
-                      onClick={() => setTossChosenSide("Heads")}
-                    >
-                      Heads
-                    </Button>
-                    <Button
-                      variant={
-                        tossChosenSide === "Tails" ? "contained" : "outlined"
-                      }
-                      sx={{ ...(tossChosenSide === "Tails" ? boardButtonSx : ghostButtonSx), px: 3 }}
-                      onClick={() => setTossChosenSide("Tails")}
-                    >
-                      Tails
-                    </Button>
-                  </Box>
-                  <Box sx={{ display: "flex", justifyContent: "center" }}>
-                    <Box
-                      onClick={
-                        !tossChosenSide || tossCoinAnimating
-                          ? undefined
-                          : () => handleFixtureCoinFlip()
-                      }
-                      sx={{
-                        borderRadius: "50%",
-                        width: 72,
-                        height: 72,
-                        background: !tossChosenSide
-                          ? "radial-gradient(circle, #e0eafc 60%, #bdbdbd 100%)"
-                          : "radial-gradient(circle, var(--app-accent-start, #2f7a62) 60%, var(--app-accent-end, #1b5443) 100%)",
-                        boxShadow:
-                          "0 4px 16px 0 color-mix(in srgb, var(--app-accent-end, #1b5443) 27%, transparent 73%)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 28,
-                        color: "#fff",
-                        cursor: !tossChosenSide ? "not-allowed" : "pointer",
-                        opacity: !tossChosenSide ? 0.5 : 1,
-                        userSelect: "none",
-                        transition:
-                          "background 0.3s, opacity 0.3s, transform 0.9s cubic-bezier(.68,-0.55,.27,1.55)",
-                        transform: tossCoinAnimating
-                          ? "rotateY(720deg)"
-                          : "none",
-                      }}
-                      title={
-                        !tossChosenSide
-                          ? "Select Heads or Tails first"
-                          : "Click to flip coin"
-                      }
-                    >
-                      🪙
-                    </Box>
-                  </Box>
-                  <Box
-                    sx={{
-                      fontWeight: 500,
-                      fontSize: "calc(14px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #1b5443)",
-                      mt: 1,
-                    }}
-                  >
-                    {tossChosenSide
-                      ? "Tap the coin to flip"
-                      : "Select Heads or Tails to enable coin"}
-                  </Box>
-                </Box>
-              ) : (
-                <Box sx={{ textAlign: "center", py: 1 }}>
-                  <Box
-                    sx={{
-                      fontWeight: 700,
-                      fontSize: "calc(17px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #1b5443)",
-                      mb: 0.5,
-                    }}
-                  >
-                    Coin Flip Result:{" "}
-                    <span style={{ color: "var(--app-accent-start, #2f7a62)" }}>
-                      {tossCoinResult}
-                    </span>
-                  </Box>
-                  <Box
-                    sx={{
-                      fontWeight: 600,
-                      fontSize: "calc(15px * var(--app-font-scale, 1))",
-                      color: "var(--app-accent-text, #1b5443)",
-                      mb: 2,
-                    }}
-                  >
-                    {
-                      (tossWinnerTeamId === fixtureToStart.team1.id
-                        ? fixtureToStart.team1
-                        : fixtureToStart.team2
-                      ).name
-                    }{" "}
-                    won the toss!
-                  </Box>
-                  <Box
-                    sx={{ flexWrap: "wrap", display: "flex", justifyContent: "center", gap: 2 }}
-                  >
-                    <Button
-                      variant={
-                        tossDecision === "bat" ? "contained" : "outlined"
-                      }
-                      sx={{ ...(tossDecision === "bat" ? boardButtonSx : ghostButtonSx), px: 3 }}
-                      onClick={() => setTossDecision("bat")}
-                    >
-                      Bat First
-                    </Button>
-                    <Button
-                      variant={
-                        tossDecision === "bowl" ? "contained" : "outlined"
-                      }
-                      sx={{ ...(tossDecision === "bowl" ? boardButtonSx : ghostButtonSx), px: 3 }}
-                      onClick={() => setTossDecision("bowl")}
-                    >
-                      Bowl First
-                    </Button>
-                  </Box>
-                </Box>
-              )}
-              {tossCoinFlipped && (
-                <Box
-                  sx={{
-                    p: 1.6,
-                    borderRadius: 2,
-                    background:
-                      "linear-gradient(135deg, #ffffff 0%, color-mix(in srgb, var(--app-accent-start, #2f7a62) 12%, #ffffff 88%) 100%)",
-                    border: "1.5px solid var(--app-accent-start, #2f7a62)",
-                    boxShadow:
-                      "0 4px 14px 0 color-mix(in srgb, var(--app-accent-end, #1b5443) 18%, transparent 82%)",
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      color: "var(--app-accent-text, #1b5443)",
-                      opacity: 0.75,
-                      fontWeight: 800,
-                      fontSize: "calc(13px * var(--app-font-scale, 1))",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.4px",
-                    }}
-                  >
-                    Batting first
-                  </Typography>
-                  <Typography
-                    sx={{
-                      color: "var(--app-accent-text, #1b5443)",
-                      fontWeight: 950,
-                      fontSize: "calc(17px * var(--app-font-scale, 1))",
-                    }}
-                  >
-                    {(() => {
-                      const winner =
-                        fixtureToStart.team1.id === tossWinnerTeamId
-                          ? fixtureToStart.team1
-                          : fixtureToStart.team2;
-                      const loser =
-                        fixtureToStart.team1.id === tossWinnerTeamId
-                          ? fixtureToStart.team2
-                          : fixtureToStart.team1;
-                      return tossDecision === "bat" ? winner.name : loser.name;
-                    })()}
-                  </Typography>
-                </Box>
-              )}
+              <FixtureToss key={fixtureToStart.key} team1={fixtureToStart.team1} team2={fixtureToStart.team2} value={fixtureToss} onChange={setFixtureToss} />
             </Stack>
           )}
         </DialogContent>
@@ -3858,7 +3717,7 @@ const TournamentDetail: React.FC = () => {
                 <PlayArrowRounded />
               )
             }
-            disabled={Boolean(startingMatchId) || !tossCoinFlipped || !lineupsReady}
+            disabled={Boolean(startingMatchId) || !fixtureToss || !lineupsReady}
             onClick={handleConfirmStartFixture}
             sx={primaryButtonSx}
           >
@@ -3920,7 +3779,53 @@ const TournamentDetail: React.FC = () => {
         onClose={() => setDeletingTarget(null)}
         onConfirm={handleConfirmDelete}
       />
-    </>
+      {selectedTournament && isOrganizer && (
+        <ResetTournamentDialog
+          open={resetOpen}
+          name={selectedTournament.name}
+          played={(selectedTournament.matches ?? []).filter((match) => match.status !== "in_progress").length}
+          live={(selectedTournament.matches ?? []).filter((match) => match.status === "in_progress").length}
+          onClose={() => setResetOpen(false)}
+          onReset={async () => {
+            const saved = await TournamentService.resetTournament(selectedTournament.id);
+            sessionStorage.removeItem(TOURNAMENT_SCORER_SETUP_KEY);
+            setTournament(saved);
+            setAwards(null);
+            setChosenMatchesView(null);
+            setResetOpen(false);
+            setError("");
+            setSuccess("Tournament reset. Every match is ready to play again.");
+          }}
+        />
+      )}
+      <TeamDetailsDialog
+        team={openedDetails}
+        onClose={() => setOpenedTeamId("")}
+        onPlayer={(id) => navigate(`/players/${id}`)}
+        onIcon={
+          isOrganizer && openedTeam && selectedTournament
+            ? async (playerKey, on) => {
+                try {
+                  const saved = await TournamentService.updateTeam(selectedTournament.id, openedTeam.id, {
+                    players: openedTeam.players.map(({ id, playerId, username, name, role, contactNumber, isIcon }) => ({ playerId, username, name, role, contactNumber, isIcon: id === playerKey ? on : Boolean(isIcon) })),
+                  });
+                  if (saved) setTournament((now) => (now ? { ...now, teams: now.teams.map((team) => (team.id === saved.id ? saved : team)) } : now));
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Unable to change the icon player.");
+                }
+              }
+            : undefined
+        }
+        onEdit={
+          isOrganizer && openedTeam
+            ? () => {
+                setOpenedTeamId("");
+                setEditingTeam(openedTeam);
+              }
+            : undefined
+        }
+      />
+    </TournamentTeamsProvider>
   );
 };
 

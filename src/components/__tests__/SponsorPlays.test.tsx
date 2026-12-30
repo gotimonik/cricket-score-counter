@@ -1,0 +1,188 @@
+import "@testing-library/jest-dom";
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import StreamOverlay from "../StreamOverlay";
+import StreamPanel from "../StreamPanel";
+import { SPONSOR_MAX_MS, SPONSOR_MIN_MS } from "../streamOverlay/SponsorBreak";
+import { encodeScoreStateForWire } from "../../utils/scoreStateWire";
+import type { BallEvent, ScoreState } from "../../types/cricket";
+
+// eslint-disable-next-line no-var
+var mockOwner = true;
+// eslint-disable-next-line no-var
+var mockWeb = true;
+jest.mock("../../utils/bigScreenAccess", () => ({ canManageBigScreen: () => mockOwner && mockWeb, showsSponsorPlays: () => mockWeb }));
+// eslint-disable-next-line no-var
+var mockListeners: Record<string, (data: unknown) => void> = {};
+// eslint-disable-next-line no-var
+var mockSent: unknown[] = [];
+jest.mock("../../services/WebSocketService", () => ({
+  __esModule: true,
+  default: class {
+    sendOnEveryConnect() {}
+    send(event: string, data: unknown) { mockSent.push([event, data]); }
+    startListening(event: string, cb: (data: unknown) => void) { mockListeners[event] = cb; }
+    stopListening() {}
+    isConnected() { return true; }
+    close() {}
+  },
+}));
+// eslint-disable-next-line no-var
+var mockSearch = "";
+jest.mock("react-router-dom", () => ({ useParams: () => ({ gameId: "TABC234" }), useLocation: () => ({ pathname: "/", search: mockSearch, state: null }), useNavigate: () => jest.fn() }), { virtual: true });
+jest.mock("react-helmet", () => ({ Helmet: () => null }));
+
+const list = [
+  { id: "a", name: "Alpha Bank", roles: ["title"], videoUrl: "https://x.example/a.mp4" },
+  { id: "b", name: "Beta Cafe", roles: ["six"], photoUrl: "https://x.example/b.jpg", audioUrl: "https://x.example/b.mp3" },
+  { id: "c", name: "Gamma Tyres", roles: ["six", "wicket"] },
+  { id: "d", name: "Delta Juice", roles: ["drinks"] },
+];
+const ball = (type: BallEvent["type"], value: number, extra: Partial<BallEvent> = {}): BallEvent => ({ type, value, striker: "Rohit", bowler: "Starc", ...extra });
+const state = (balls: BallEvent[]): ScoreState =>
+  ({
+    score: balls.reduce((n, b) => n + b.value, 0), wickets: 0, targetScore: 0, currentOver: 0, currentBallOfOver: balls.length, targetOvers: 20, totalBalls: 120, teams: ["Tigers", "Lions"],
+    remainingBalls: 120 - balls.length, winningTeam: "", recentEvents: {}, recentEventsByTeams: { Tigers: { 0: balls } }, activePlayers: { striker: "Rohit", nonStriker: "Gill", bowler: "Starc" }, playerScorecardByTeam: {},
+  }) as unknown as ScoreState;
+const push = (balls: BallEvent[]) => act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire(state(balls)))));
+const scene = (data: object) => act(() => mockListeners.OVERLAY_SCENE(JSON.stringify({ gameId: "TABC234", id: Math.random().toString(36), remainingMs: 20000, ...data })));
+const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+const plays = () => screen.queryByTestId("sponsor-break");
+
+let play: jest.SpyInstance;
+beforeEach(() => {
+  mockOwner = true;
+  mockWeb = true;
+  jest.useFakeTimers();
+  localStorage.clear();
+  mockListeners = {};
+  mockSent = [];
+  mockSearch = "";
+  play = jest.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  jest.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+  global.fetch = jest.fn(async (url: RequestInfo | URL) => ({
+    ok: true,
+    json: async () => (String(url).includes("/check") ? { valid: true } : /\/live\/TABC234$/.test(String(url)) ? { match: { status: "in_progress", tournamentName: "Cup", snapshot: null, sponsors: list } } : {}),
+  })) as unknown as typeof fetch;
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+const bigScreen = async () => {
+  render(<StreamOverlay tv bigScreen match={{ code: "TABC234", key: "k" }} />);
+  await settle();
+  push([ball("run", 1)]);
+};
+
+test("a six plays its sponsor, and sponsors of the same thing take turns", async () => {
+  await bigScreen();
+  expect(plays()).not.toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).toHaveAttribute("data-cue", "six");
+  expect(plays()).toHaveTextContent("SIX");
+  // The sound starts with the word.
+  expect(play).toHaveBeenCalledTimes(1);
+  act(() => { jest.advanceTimersByTime(1600); });
+  expect(plays()).toHaveTextContent("Beta Cafe");
+  expect(screen.getByRole("img", { name: "Beta Cafe" })).toHaveAttribute("src", "https://x.example/b.jpg");
+  // The score stays on screen.
+  expect(screen.getByText("7/0")).toBeInTheDocument();
+  // Until the sound is over, however short the picture; never longer than the limit.
+  act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS); });
+  expect(plays()).toBeInTheDocument();
+  act(() => { jest.advanceTimersByTime(SPONSOR_MAX_MS); });
+  expect(plays()).not.toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 6)]);
+  act(() => { jest.advanceTimersByTime(1600); });
+  expect(plays()).toHaveTextContent("Gamma Tyres");
+  act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS); });
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("a four without a sponsor keeps its own animation, and other balls play nothing", async () => {
+  await bigScreen();
+  push([ball("run", 1), ball("run", 4)]);
+  expect(plays()).not.toBeInTheDocument();
+  expect(screen.getByText("FOUR!")).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 4), ball("run", 2)]);
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("the controller plays any sponsor and stops it; the drinks break plays its own first", async () => {
+  await bigScreen();
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(plays()).toHaveTextContent("Title sponsor");
+  expect(screen.getByTestId("sponsor-video")).toHaveAttribute("src", "https://x.example/a.mp4");
+  scene({ kind: "hide", remainingMs: 0 });
+  expect(plays()).not.toBeInTheDocument();
+  scene({ kind: "sponsor", sponsor: "gone" });
+  await settle();
+  expect(plays()).not.toBeInTheDocument();
+  scene({ kind: "message", id: "m1", message: { title: "Drinks break", detail: "", cue: "drinks" } });
+  expect(plays()).toHaveAttribute("data-cue", "drinks");
+  act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS + 100); });
+  expect(plays()).not.toBeInTheDocument();
+  expect(screen.getByTestId("tv-card")).toHaveTextContent("Delta Juice");
+  // The same card again, after a reconnect.
+  scene({ kind: "message", id: "m1", message: { title: "Drinks break", detail: "", cue: "drinks" } });
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("on a stream: a still card without video or sound, unless the link asks for them", async () => {
+  mockSearch = "?key=k";
+  const { unmount } = render(<StreamOverlay />);
+  await settle();
+  push([ball("run", 1)]);
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(screen.getByTestId("overlay-card")).toContainElement(plays());
+  expect(screen.queryByTestId("sponsor-video")).not.toBeInTheDocument();
+  scene({ kind: "sponsor", sponsor: "b" });
+  expect(play).not.toHaveBeenCalled();
+  unmount();
+  mockSearch = "?key=k&ads=1";
+  render(<StreamOverlay />);
+  await settle();
+  push([ball("run", 1)]);
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(screen.getByTestId("sponsor-video")).toBeInTheDocument();
+});
+
+test("TV view stays silent until its viewer turns the sponsors' sound on", async () => {
+  render(<StreamOverlay tv />);
+  await settle();
+  push([ball("run", 1)]);
+  scene({ kind: "sponsor", sponsor: "b" });
+  expect(play).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Turn on sponsor sound" }));
+  expect(play).toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Turn off sponsor sound" })).toBeInTheDocument();
+});
+
+test("the control panel has a button for every sponsor", async () => {
+  mockSearch = "?key=secret";
+  render(<StreamPanel />);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: /Gamma Tyres/ }));
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "TABC234", key: "secret", kind: "sponsor", seconds: 30, sponsor: "c" }]);
+});
+
+test("in the phone apps nothing plays: the usual animation stays", async () => {
+  mockWeb = false;
+  await bigScreen();
+  push([ball("run", 1), ball("run", 6)]);
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(plays()).not.toBeInTheDocument();
+  expect(screen.getByText("SIX!")).toBeInTheDocument();
+});
+
+test("other accounts' control panel is as before", async () => {
+  mockOwner = false;
+  mockSearch = "?key=secret";
+  render(<StreamPanel />);
+  await settle();
+  expect(screen.getByRole("button", { name: /^Striker/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Gamma Tyres/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^At the crease/ })).not.toBeInTheDocument();
+});

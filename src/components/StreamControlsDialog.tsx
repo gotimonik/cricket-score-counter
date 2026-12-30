@@ -49,6 +49,8 @@ import StreamThemePicker from "./share/StreamThemePicker";
 import StreamBarPicker from "./share/StreamBarPicker";
 import StreamDesignPicker from "./share/StreamDesignPicker";
 import StreamPreview from "./share/StreamPreview";
+import { canManageBigScreen } from "../utils/bigScreenAccess";
+import { sponsorTitle, type Sponsor } from "../utils/sponsors";
 import type { OverlayBar } from "../utils/overlayBars";
 import type { ScoreStateWirePayload } from "../utils/scoreStateWire";
 import {
@@ -100,8 +102,8 @@ interface Props {
   onGetOverlayLink?: () => void;
   /** Tournament match: offers the tournament's cards. */
   isTournament?: boolean;
-  /** How many sponsors the tournament has; not known: left out. */
-  sponsorCount?: number;
+  /** The tournament's sponsors; not known: left out. */
+  sponsors?: Sponsor[];
   /** Second innings under way. */
   chasing?: boolean;
   /** Shot directions are being recorded. */
@@ -138,7 +140,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   preview,
   onGetOverlayLink,
   isTournament,
-  sponsorCount,
+  sponsors,
   squads = [],
   onField = [],
   chasing = false,
@@ -150,6 +152,7 @@ const StreamControlsDialog: React.FC<Props> = ({
   onBar: onLiveBar,
 }) => {
   const { t } = useTranslation();
+  const bigScreen = canManageBigScreen();
   const [seconds, setSeconds] = React.useState(20);
   const [sent, setSent] = React.useState("");
   /** Batting side for the innings cards; "" = whatever is being played. */
@@ -389,6 +392,7 @@ const StreamControlsDialog: React.FC<Props> = ({
             {tile("summary", "Match summary", <ScoreboardRounded />, "#185a9d")}
             {tile("equation", chasing ? "Runs needed" : "Projected score", <CalculateRounded />, "#c2410c")}
             {tile("teams", "Team comparison", <CompareArrowsRounded />, "#0f766e")}
+            {bigScreen && withPlayers && tile("crease", "At the crease", <SportsCricketRounded />, "#0F2E25")}
             {withPlayers && tile("mvp", "Top performers", <WorkspacePremiumRounded />, "#b8862b")}
           </Box>
         </Section>
@@ -505,6 +509,25 @@ const StreamControlsDialog: React.FC<Props> = ({
           </Section>
         )}
 
+        {bigScreen && isTournament && sponsors && sponsors.length > 0 && (
+          <Section title={t("Play a sponsor")}>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+              {sponsors.map((s) => (
+                <Chip
+                  key={s.id}
+                  label={[s.name, sponsorTitle(s) && t(sponsorTitle(s))].filter(Boolean).join(" · ")}
+                  data-ga-click="stream_sponsor_play"
+                  onClick={() => sendNow("sponsor", s.name, { sponsor: s.id })}
+                  sx={{ ...darkChipSx, height: "auto", minHeight: 32 }}
+                />
+              ))}
+            </Box>
+            <Typography sx={{ mt: 0.75, fontSize: 12.5, fontWeight: 600, color: "#526274 !important" }}>
+              {t("Plays at once on the big screen and in TV view. \"Back to score bar\" stops it. Four, six, wicket and drinks break sponsors also play by themselves.")}
+            </Typography>
+          </Section>
+        )}
+
         {isTournament && (
           <Section title={t("Tournament")}>
             <Box sx={grid}>
@@ -514,7 +537,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               {tile("topWickets", "Most wickets", <AccountTreeRounded />, "#7b3fe4")}
               {tile("topSixes", "Most sixes", <RocketLaunchRounded />, "#c2185b")}
               {tile("toss", "Toss result", <MonetizationOnRounded />, "#b8862b")}
-              {tile("sponsors", "Sponsors", <StorefrontRounded />, "#0F2E25", undefined, sponsorCount === 0 ? t("Add them on the tournament page") : "")}
+              {tile("sponsors", "Sponsors", <StorefrontRounded />, "#0F2E25", undefined, sponsors?.length === 0 ? t("Add them on the tournament page") : "")}
             </Box>
           </Section>
         )}
@@ -528,7 +551,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               </Box>
               <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
                 {MESSAGES.map((title) => (
-                  <Chip key={title} label={t(title)} onClick={() => send("message", t(title), { message: { title: t(title), detail: "" } })} data-ga-click="stream_card_message" sx={darkChipSx} />
+                  <Chip key={title} label={t(title)} onClick={() => send("message", t(title), { message: { title: t(title), detail: "", ...(title === "Drinks break" ? { cue: "drinks" as const } : {}) } })} data-ga-click="stream_card_message" sx={darkChipSx} />
                 ))}
               </Box>
               <TextField size="small" label={t("Your own message")} value={message.title} inputProps={{ maxLength: 40 }} onChange={(e) => setMessage((m) => ({ ...m, title: e.target.value }))} />

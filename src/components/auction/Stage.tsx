@@ -7,6 +7,7 @@ import { amountText } from "../../utils/auctionMoney";
 import { useSecondsLeft } from "../../hooks/useAuction";
 import { A, figures, Paddle, PlayerPhoto, poster, goldSurface } from "./kit";
 import { darkBoardBackground } from "../ui/Pavilion";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 export const categoryOf = (state: AuctionState, p: AuctionPlayer) => state.auction.categories.find((c) => c.id === p.category)?.name ?? "";
 export const teamById = (state: AuctionState, id: string | undefined): AuctionTeam | undefined => state.teams.find((t) => t.id === id);
@@ -91,7 +92,7 @@ const Stage: React.FC<{ state: AuctionState; offset: number; children?: React.Re
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {/* The name goes around the clock and below it. */}
           <Box sx={{ float: "right", ml: 1, mb: 0.5 }}><Clock endsAt={live.endsAt} offset={offset} total={auction.clock || 15} size={54} /></Box>
-          <Typography sx={{ fontSize: 14.5, fontWeight: 650, color: "rgba(255,255,255,.82)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}{state.round > 1 ? `, round ${state.round}` : ""}</Typography>
+          <Typography sx={{ fontSize: 14.5, fontWeight: 650, color: "rgba(255,255,255,.82)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}{state.round > 1 ? `, round ${state.round}` : ""}{player.isIcon && <IconPlayerBadge />}</Typography>
           <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: nameSize(player.name, compact ? 215 : 180, compact ? 25 : 29), sm: narrow ? nameSize(player.name, 215, 25) : 46 }, overflowWrap: "anywhere" }}>{player.name}</Typography>
           <Typography sx={{ mt: 0.75, fontSize: { xs: 14.5, sm: 16.5 }, lineHeight: 1.35, color: "rgba(255,255,255,.88)" }}>{detailsOf(player)}</Typography>
           {player.about && <Typography sx={{ mt: 0.5, fontSize: { xs: 14.5, sm: 16.5 }, lineHeight: 1.35, color: "#f1d68a" }}>{player.about}</Typography>}

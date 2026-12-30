@@ -87,7 +87,7 @@ export interface PublicTournamentResponse {
     name: string;
     logoUrl: string;
     captainName: string;
-    players: Array<{ name: string; role: string; player: PublicPlayer | null }>;
+    players: Array<{ name: string; role: string; isIcon?: boolean; player: PublicPlayer | null }>;
   }>;
   matches: Array<{
     id: string;

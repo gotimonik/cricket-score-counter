@@ -3,6 +3,8 @@ import { Box, Button, ButtonBase, Checkbox, Collapse, FormControlLabel, Typograp
 import { ExpandMoreRounded } from "@mui/icons-material";
 import type { TournamentTeam } from "../../types/tournament";
 import { canKeepLineup, initialLineup, isDefaultLineup, MIN_PLAYING } from "../../utils/playingTeam";
+import TeamName from "./TeamName";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 interface Props {
   team: TournamentTeam;
@@ -39,7 +41,7 @@ const PlayingTeamPicker: React.FC<Props> = ({ team, selected, onChange, keep, on
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontWeight: 900, fontSize: 15, color: `${DARK} !important` }}>
-            {team.name}
+            <TeamName id={team.id} name={team.name} size={28} />
           </Typography>
           <Typography sx={{ fontWeight: 650, fontSize: 12.5, color: selected.length < MIN_PLAYING ? "#b3261e !important" : "#52635c !important" }}>
             {selected.length < MIN_PLAYING
@@ -76,6 +78,7 @@ const PlayingTeamPicker: React.FC<Props> = ({ team, selected, onChange, keep, on
                   label={
                     <>
                       {player.name}
+                      {player.isIcon && <IconPlayerBadge />}
                       {player.role && (
                         <Box component="span" sx={{ ml: 0.75, fontSize: 12, fontWeight: 600, color: "#6b7785" }}>
                           {player.role}

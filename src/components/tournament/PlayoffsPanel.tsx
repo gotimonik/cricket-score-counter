@@ -1,10 +1,12 @@
 import React from "react";
-import { Box, Button, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { PlayArrowRounded } from "@mui/icons-material";
 import type { TournamentMatch, TournamentTeam } from "../../types/tournament";
 import type { PlayoffSlotId, PlayoffSlotPlan } from "../../utils/playoffs";
 import { boardButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
+import TeamSelect from "./TeamSelect";
+import TeamName from "./TeamName";
 
 type Plan = PlayoffSlotPlan<TournamentTeam, TournamentMatch>;
 
@@ -62,20 +64,15 @@ export default function PlayoffsPanel({ plan, teams, leagueComplete, description
                 <>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} alignItems={{ xs: "stretch", sm: "center" }}>
                     {(["team1Id", "team2Id"] as const).map((side, i) => (
-                      <TextField
+                      <TeamSelect
                         key={side}
-                        select
-                        size="small"
+                        small
                         label={i === 0 ? p.seed1 : p.seed2}
+                        teams={teams}
                         value={(i === 0 ? team1 : team2)?.id ?? ""}
-                        onChange={(e) => setPicks((all) => ({ ...all, [p.slot]: { ...all[p.slot], [side]: e.target.value } }))}
-                        SelectProps={{ sx: { borderRadius: 2, "& .MuiSelect-select": { whiteSpace: "normal" } } }}
+                        onChange={(id) => setPicks((all) => ({ ...all, [p.slot]: { ...all[p.slot], [side]: id } }))}
                         sx={{ flex: 1, minWidth: 0 }}
-                      >
-                        {teams.map((t) => (
-                          <MenuItem key={t.id} value={t.id} sx={{ whiteSpace: "normal" }}>{t.name}</MenuItem>
-                        ))}
-                      </TextField>
+                      />
                     ))}
                     <Button
                       variant="contained"
@@ -98,7 +95,7 @@ export default function PlayoffsPanel({ plan, teams, leagueComplete, description
                 <Stack direction="row" spacing={1.5} alignItems="center">
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: 16, lineHeight: 1.4, fontWeight: 700, color: INK, overflowWrap: "anywhere" }}>
-                      {team1?.name ?? p.seed1} <Box component="span" sx={{ fontWeight: 400, color: SOFT }}>vs</Box> {team2?.name ?? p.seed2}
+                      {team1 ? <TeamName id={team1.id} name={team1.name} /> : p.seed1} <Box component="span" sx={{ fontWeight: 400, color: SOFT }}>vs</Box> {team2 ? <TeamName id={team2.id} name={team2.name} /> : p.seed2}
                     </Typography>
                     {completed && (
                       <Typography sx={{ fontSize: 14.5, fontWeight: 600, color: "#0b6f55", overflowWrap: "anywhere" }}>

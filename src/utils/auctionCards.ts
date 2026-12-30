@@ -171,7 +171,8 @@ export const drawSoldCard = async (player: AuctionPlayer, team: AuctionTeam, auc
   ctx.textAlign = "left";
   ctx.fillStyle = ink;
   let y = block(ctx, player.name, 64, PHOTO - 90, W - 128, 2, 118);
-  if (player.role) y = block(ctx, player.role, 64, y + 4, W - 128, 1, 40, 600);
+  const under = [player.isIcon ? "★ Icon player" : "", player.role].filter(Boolean).join(", ");
+  if (under) y = block(ctx, under, 64, y + 4, W - 128, 1, 40, 600);
   const band = Math.max(y + 34, 960);
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, band, W, 200);
@@ -230,7 +231,7 @@ export const drawSquadCard = async (team: AuctionTeam, squad: AuctionPlayer[], a
     const next = x + size + 20;
     ctx.textAlign = "left";
     if (columns === 1) {
-      const detail = [p.role, p.retained ? "kept" : ""].filter(Boolean).join(", ");
+      const detail = [p.isIcon ? "★ Icon" : "", p.role, p.retained ? "kept" : ""].filter(Boolean).join(", ");
       ctx.font = `850 ${36 * Math.min(k, 1.3)}px ${FONT}`;
       const wide = price ? ctx.measureText(price).width : 0;
       ctx.fillStyle = "#F1D68A";
@@ -244,7 +245,7 @@ export const drawSquadCard = async (team: AuctionTeam, squad: AuctionPlayer[], a
       ctx.fillStyle = "#fff";
       const under = block(ctx, p.name, next, at + ROW / 2 - 37 * k, x + width - next, 1, 34 * k, 800);
       ctx.fillStyle = "#F1D68A";
-      block(ctx, [price, p.retained ? "kept" : p.role].filter(Boolean).join(", "), next, under + 5, x + width - next, 1, 28 * k, 650);
+      block(ctx, [p.isIcon ? "★ Icon" : "", price, p.retained ? "kept" : p.isIcon ? "" : p.role].filter(Boolean).join(", "), next, under + 5, x + width - next, 1, 28 * k, 650);
     }
   });
   foot(ctx, auction.name, sponsors, height, "#fff");

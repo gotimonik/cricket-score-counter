@@ -1,4 +1,4 @@
-import type React from "react";
+import React from "react";
 
 /**
  * Full-screen stage behind the score bar in TV view (/tv/:code): a floodlit
@@ -26,7 +26,12 @@ type Props = {
   insets: { top: number; right: number; bottom: number; left: number };
   /** Web only: the browser's full-screen API. */
   canFullscreen: boolean;
-  onClose: () => void;
+  /** Missing on a ground's big screen: there is nowhere to go back to. */
+  onClose?: () => void;
+  /** The buttons go away while nobody moves the mouse. */
+  fadeButtons?: boolean;
+  /** Sound of the sponsors' videos and jingles. */
+  sponsorSound?: { on: boolean; toggle: () => void };
   onRotate: () => void;
   onFullscreen: () => void;
   /** The spoken commentary; missing = this device has no voice. */
@@ -60,7 +65,30 @@ const iconButton: React.CSSProperties = {
   flex: "none",
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, lang, listen, quiet, compact, hasVideo }) => (
+const IDLE_MS = 4000;
+const useIdle = (on: boolean): boolean => {
+  const [idle, setIdle] = React.useState(false);
+  React.useEffect(() => {
+    if (!on) return undefined;
+    let timer = window.setTimeout(() => setIdle(true), IDLE_MS);
+    const wake = () => {
+      setIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), IDLE_MS);
+    };
+    const events = ["pointermove", "pointerdown", "keydown"];
+    events.forEach((e) => window.addEventListener(e, wake));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [on]);
+  return on && idle;
+};
+
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, lang, listen, quiet, compact, hasVideo, fadeButtons = false, sponsorSound }) => {
+  const idle = useIdle(fadeButtons);
+  return (
   <div
     data-testid="tv-backdrop"
     style={{
@@ -70,6 +98,7 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, 
       overflow: "hidden",
       fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
       color: "#fff",
+      cursor: idle ? "none" : undefined,
     }}
   >
     {/* pitch strip */}
@@ -100,12 +129,28 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, 
         alignItems: "center",
         justifyContent: "space-between",
         gap: 8,
+        opacity: idle ? 0 : 1,
+        transition: "opacity 400ms ease",
       }}
     >
-      <button type="button" aria-label="Back to live score" data-ga-click="tv_view_close" onClick={onClose} style={iconButton}>
+      {!onClose && <span />}
+      {onClose && <button type="button" aria-label="Back to live score" data-ga-click="tv_view_close" onClick={onClose} style={iconButton}>
         <span aria-hidden style={{ fontSize: 18, lineHeight: 1 }}>‹</span> Live score
-      </button>
+      </button>}
       <div style={{ display: "flex", gap: compact ? 6 : 8 }}>
+        {sponsorSound && (
+          <button
+            type="button"
+            data-ga-click="tv_view_sponsor_sound"
+            aria-label={sponsorSound.on ? "Turn off sponsor sound" : "Turn on sponsor sound"}
+            aria-pressed={sponsorSound.on}
+            onClick={sponsorSound.toggle}
+            style={{ ...iconButton, ...(compact ? { width: 38, padding: 0, justifyContent: "center" } : {}), ...(sponsorSound.on ? { background: "#F1D68A", color: "#0F2E25" } : {}) }}
+          >
+            <span aria-hidden style={{ fontSize: 16, lineHeight: 1 }}>♪</span>
+            {!compact && " Sponsor sound"}
+          </button>
+        )}
         {lang && (
           // Shows the language it switches to.
           <button
@@ -221,6 +266,7 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, 
     </div>
     <style>{"@keyframes cscTvPulse{0%,100%{opacity:1}50%{opacity:0.25}}"}</style>
   </div>
-);
+  );
+};
 
 export default TvBackdrop;

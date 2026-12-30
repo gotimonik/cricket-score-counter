@@ -17,6 +17,7 @@ import {
 import type { TournamentGroup } from "../../utils/tournamentGroups";
 import { ghostButtonSx } from "../ui/Pavilion";
 import { INK, SOFT, softCardSx } from "./softCard";
+import TeamName from "./TeamName";
 
 export type QualificationRow = { teamId: string; teamName: string; points: number; won: number } & Partial<RateFigures>;
 
@@ -96,10 +97,10 @@ const RateHelper: React.FC<{ me: QualificationRow; rows: QualificationRow[]; opp
       </Typography>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>
         <TextField select size="small" label="Team to pass" value={rivalId} onChange={(e) => setRivalId(e.target.value)} sx={selectSx}>
-          {rivals.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}>{r.teamName}</MenuItem>)}
+          {rivals.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}><TeamName id={r.teamId} name={r.teamName} /></MenuItem>)}
         </TextField>
         <TextField select size="small" label="Match against" value={opponentId} onChange={(e) => setOpponentId(e.target.value)} sx={selectSx}>
-          {opponents.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}>{r.teamName}</MenuItem>)}
+          {opponents.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}><TeamName id={r.teamId} name={r.teamName} /></MenuItem>)}
         </TextField>
         <TextField select size="small" label="Batting order" value={first ? "first" : "second"} onChange={(e) => setFirst(e.target.value === "first")} sx={selectSx}>
           <MenuItem value="first" sx={{ whiteSpace: "normal" }}>{me.teamName} bats first</MenuItem>
@@ -174,7 +175,7 @@ const QualificationCard: React.FC<Props> = ({ rows, left, size, groups, matchBal
                       const chance = CHANCE[chances.get(r.teamId) ?? "open"];
                       return (
                         <Stack component="li" key={r.teamId} direction="row" alignItems="center" spacing={1.5} sx={{ py: 0.75, borderTop: "1px solid #edf2ef" }}>
-                          <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15.5, fontWeight: 600, color: INK, overflowWrap: "anywhere" }}>{r.teamName}</Typography>
+                          <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15.5, fontWeight: 600, color: INK, overflowWrap: "anywhere" }}><TeamName id={r.teamId} name={r.teamName} /></Typography>
                           <Typography sx={{ flex: "none", fontSize: 14, color: SOFT }}>{r.points} pts</Typography>
                           <Box component="span" sx={{ flex: "none", minWidth: 104, textAlign: "center", px: 1.25, py: 0.4, borderRadius: 99, fontSize: 13.5, fontWeight: 700, color: chance.color, background: chance.background }}>{chance.label}</Box>
                         </Stack>
@@ -186,7 +187,7 @@ const QualificationCard: React.FC<Props> = ({ rows, left, size, groups, matchBal
             </Box>
 
             <TextField select fullWidth size="small" label="What does this team need?" value={teamId} onChange={(e) => setPicked(e.target.value)} sx={{ ...selectSx, mt: 1.5 }}>
-              {inTables.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}>{r.teamName}</MenuItem>)}
+              {inTables.map((r) => <MenuItem key={r.teamId} value={r.teamId} sx={{ whiteSpace: "normal" }}><TeamName id={r.teamId} name={r.teamName} /></MenuItem>)}
             </TextField>
             {me && (
               <Box sx={{ mt: 1.5 }}>

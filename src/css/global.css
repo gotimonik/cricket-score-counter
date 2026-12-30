@@ -11,6 +11,8 @@
   --app-font-scale: 1;
   /* Text on small screens: see utils/phoneText.ts. 1 = as written. */
   --app-text-fit: 1;
+  /* The same for pictures, icons, buttons, padding and gaps. */
+  --app-size-fit: 1;
   --app-space-scale: 1;
   --app-safe-top: env(safe-area-inset-top, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -599,10 +601,19 @@ html[data-app-font-size="large"] {
   }
 }
 
-/* Small screens: all text a little smaller, so it fits its chip or button. */
+/* Small screens: text, pictures, buttons and spacing get smaller with the
+ * screen (utils/phoneText.ts). Tablets a touch, small phones the most. */
+@media (max-width: 899.95px) {
+  html:not([data-fixed-text]) {
+    --app-text-fit: 0.96;
+    --app-size-fit: 0.94;
+  }
+}
+
 @media (max-width: 599.95px) {
   html:not([data-fixed-text]) {
-    --app-text-fit: 0.92;
+    --app-text-fit: 0.9;
+    --app-size-fit: 0.86;
   }
 
   /* A chip's text has the size its chip asks for. The rule above made it
@@ -612,9 +623,17 @@ html[data-app-font-size="large"] {
   }
 }
 
-@media (max-width: 359.95px) {
+@media (max-width: 399.95px) {
   html:not([data-fixed-text]) {
     --app-text-fit: 0.88;
+    --app-size-fit: 0.82;
+  }
+}
+
+@media (max-width: 359.95px) {
+  html:not([data-fixed-text]) {
+    --app-text-fit: 0.85;
+    --app-size-fit: 0.76;
   }
 }
 
@@ -1053,6 +1072,19 @@ ins.adsbygoogle.adsense-fixed-slot {
     line-height: 1.15 !important;
     font-style: normal !important;
     text-shadow: none !important;
+    text-wrap: balance;
+    padding-right: 8px;
+  }
+
+  /* A long name (a tournament's): smaller, and the app button makes room for it. */
+  .app-header-title .page-title-bar[data-long="true"] > :last-child {
+    font-size: calc(13.5px * var(--app-font-scale, 1) * var(--app-text-fit, 1)) !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0 !important;
+  }
+
+  .app-header:has(.page-title-bar[data-long="true"]) .app-header-get-app {
+    display: none;
   }
 
   .app-header:has(.app-header-title .page-title-bar) .app-header-logo {
@@ -1061,9 +1093,12 @@ ins.adsbygoogle.adsense-fixed-slot {
 
   /* Next to a title there is room for the icon only. */
   .app-header:has(.app-header-title .page-title-bar) .app-header-get-app {
-    min-width: 40px;
-    width: 40px;
-    height: 40px;
+    /* As big as the buttons beside it. */
+    --side: max(36px, calc(40px * var(--app-size-fit, 1)));
+    min-width: var(--side);
+    width: var(--side);
+    height: var(--side);
+    min-height: 0;
     padding: 0;
     font-size: 0 !important;
   }

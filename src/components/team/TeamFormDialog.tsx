@@ -1,16 +1,19 @@
 import React from "react";
 import { Alert, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField, Typography } from "@mui/material";
-import { AddRounded, CloseRounded, DeleteOutlineRounded, ExpandMoreRounded, StarRounded, VerifiedRounded } from "@mui/icons-material";
+import { AddRounded, CloseRounded, DeleteOutlineRounded, ExpandMoreRounded, StarBorderRounded, StarRounded, VerifiedRounded } from "@mui/icons-material";
 import AppSpinner from "../AppSpinner";
 import ConfirmDialog from "../ConfirmDialog";
+import PlayerAvatar from "../player/PlayerAvatar";
 import PlayerPicker, { type PickedPlayer } from "../player/PlayerPicker";
 import QuickAddPlayers from "../player/QuickAddPlayers";
 import { refreshMyPlayers } from "../player/MyPlayersDialog";
 import TeamLibraryService from "../../services/TeamLibraryService";
 import type { SavedPlayerTeam, SavedPlayerTeamInput } from "../../types/playerTeam";
+import type { TournamentTeam, TournamentTeamInput } from "../../types/tournament";
 import { BOARD } from "../../utils/brand";
 import { parsePlayerNames } from "../../utils/playerNames";
 import TeamLogoPicker from "./TeamLogoPicker";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 /** The server asks for this many too (playerTeamController). */
 export const MIN_SAVED_TEAM = 8;
@@ -20,17 +23,37 @@ const LINE = "rgba(15,46,37,0.14)";
 const size = (px: number) => `calc(${px}px * var(--app-font-scale, 1))`;
 
 type Player = SavedPlayerTeamInput["players"][number];
-type Form = { name: string; logoUrl: string; players: Player[] };
+type Form = { name: string; logoUrl: string; players: Player[]; captainName: string; contactNumber: string };
+type EditedTeam = SavedPlayerTeam | TournamentTeam;
 
-const formOf = (team: SavedPlayerTeam | null): Form => ({
+/** Editing a team inside a tournament: players may come later, and what has been played stays. */
+export interface TournamentTeamMode {
+  /** False: scored by team only, or its players come from the tournament's player list. */
+  showPlayers: boolean;
+  /** Asks for the captain's name (scored by team only). */
+  askCaptain: boolean;
+  /** Who has played already, by lower-case name (playedFor); null: no match started yet. */
+  played: Set<string> | null;
+  save: (input: Partial<TournamentTeamInput>) => Promise<unknown>;
+}
+
+const isCaptain = (p: { role?: string }) => p.role?.trim().toLowerCase() === "captain";
+/** "N/A" is what the server keeps when there is no number. */
+const phoneOf = (value?: string) => (value && value !== "N/A" ? value : "");
+
+const formOf = (team: EditedTeam | null): Form => ({
+  captainName: team?.captainName ?? "",
+  contactNumber: phoneOf(team?.contactNumber),
   name: team?.name ?? "",
   logoUrl: team?.logoUrl ?? "",
-  players: (team?.players ?? []).map((p) => ({
+  // The captain is always the first in this form.
+  players: [...(team?.players ?? [])].sort((a, b) => Number(isCaptain(b)) - Number(isCaptain(a))).map((p) => ({
     playerId: p.playerId,
     username: p.username,
     name: p.name,
     role: p.role ?? "",
     contactNumber: p.contactNumber ?? "",
+    ...("isIcon" in p && p.isIcon ? { isIcon: true } : {}),
   })),
 });
 
@@ -51,10 +74,13 @@ const withCaptainFirst = (players: Player[]): Player[] => {
  */
 const TeamFormDialog: React.FC<{
   open: boolean;
-  team: SavedPlayerTeam | null;
+  team: EditedTeam | null;
+  tournament?: TournamentTeamMode;
   onClose: () => void;
   onSaved: (wasEditing: boolean) => void | Promise<void>;
-}> = ({ open, team, onClose, onSaved }) => {
+}> = ({ open, team, tournament, onClose, onSaved }) => {
+  const nameFixed = Boolean(tournament?.played);
+  const hasPlayed = (player: Player) => Boolean(tournament?.played?.has(player.name.trim().toLowerCase()));
   const [form, setForm] = React.useState<Form>(() => formOf(team));
   const [draft, setDraft] = React.useState<PickedPlayer>({ name: "" });
   const [openRow, setOpenRow] = React.useState<number | null>(null);
@@ -130,7 +156,7 @@ const TeamFormDialog: React.FC<{
       .filter((p) => p.name);
     const name = form.name.trim();
     if (!name) return setError("Give your team a name.");
-    if (players.length < MIN_SAVED_TEAM) {
+    if (!tournament && players.length < MIN_SAVED_TEAM) {
       const missing = MIN_SAVED_TEAM - players.length;
       return setError(`Add ${missing} more ${missing === 1 ? "player" : "players"}. A saved team needs at least ${MIN_SAVED_TEAM}.`);
     }
@@ -141,7 +167,14 @@ const TeamFormDialog: React.FC<{
     setError("");
     try {
       const payload = { name, logoUrl: form.logoUrl.trim(), players };
-      if (team) await TeamLibraryService.updateTeam(team.id, payload);
+      if (tournament) {
+        await tournament.save({
+          name,
+          logoUrl: payload.logoUrl,
+          contactNumber: form.contactNumber.trim() || "N/A",
+          ...(tournament.showPlayers ? { players, captainName: players[0]?.name ?? "" } : tournament.askCaptain ? { captainName: form.captainName.trim() } : {}),
+        });
+      } else if (team) await TeamLibraryService.updateTeam(team.id, payload);
       else await TeamLibraryService.createTeam(payload);
       refreshMyPlayers();
       await onSaved(Boolean(team));
@@ -151,6 +184,9 @@ const TeamFormDialog: React.FC<{
       setSaving(false);
     }
   };
+
+  // Photos come with a tournament's team only, for players with a profile.
+  const photoOf = new Map((team?.players ?? []).flatMap((p) => (p.playerId && "avatarUrl" in p && p.avatarUrl ? [[p.playerId, p.avatarUrl] as const] : [])));
 
   const count = form.players.length;
   const enough = count >= MIN_SAVED_TEAM;
@@ -167,7 +203,7 @@ const TeamFormDialog: React.FC<{
         <DialogTitle>
           {team ? "Edit team" : "New team"}
           <Box component="span" className="modal-subtitle" sx={{ display: "block" }}>
-            Save it once, use it in any match or tournament
+            {tournament ? "Name, logo and players in this tournament" : "Save it once, use it in any match or tournament"}
           </Box>
           <IconButton aria-label="Close" onClick={askClose} sx={{ position: "absolute", top: 12, right: 12 }}>
             <CloseRounded fontSize="small" />
@@ -181,6 +217,8 @@ const TeamFormDialog: React.FC<{
                 label="Team name"
                 placeholder="e.g. Rahul Eleven"
                 value={form.name}
+                disabled={nameFixed}
+                helperText={nameFixed ? "This team has started a match, so its name stays: scorecards are kept under it." : undefined}
                 onChange={(event) => {
                   setError("");
                   setForm((current) => ({ ...current, name: event.target.value }));
@@ -190,12 +228,27 @@ const TeamFormDialog: React.FC<{
             <TeamLogoPicker name={form.name} value={form.logoUrl} onChange={(logoUrl) => setForm((current) => ({ ...current, logoUrl }))} size={52} />
           </Stack>
 
+          {tournament && (
+            <Box sx={{ mt: 2, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: tournament.askCaptain ? "1fr 1fr" : "minmax(0, 1fr)" } }}>
+              {tournament.askCaptain && (
+                <TextField label="Captain (optional)" value={form.captainName} onChange={(event) => setForm((current) => ({ ...current, captainName: event.target.value }))} />
+              )}
+              <TextField
+                label="Captain's mobile number (optional)"
+                type="tel"
+                inputProps={{ inputMode: "tel" }}
+                value={form.contactNumber}
+                onChange={(event) => setForm((current) => ({ ...current, contactNumber: event.target.value }))}
+              />
+            </Box>
+          )}
+          {(!tournament || tournament.showPlayers) && (<>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 2, mb: 1 }}>
             <Typography sx={{ fontWeight: 900, color: BOARD.green, fontSize: size(16) }}>Players</Typography>
             <Chip
               size="small"
-              label={enough ? `${count} players` : `${count} of ${MIN_SAVED_TEAM} needed`}
-              sx={{ fontWeight: 800, bgcolor: enough ? "rgba(27,138,90,0.14)" : "rgba(217,180,90,0.24)", color: enough ? "#126b45" : "#6e5000" }}
+              label={tournament || enough ? `${count} ${count === 1 ? "player" : "players"}` : `${count} of ${MIN_SAVED_TEAM} needed`}
+              sx={{ fontWeight: 800, bgcolor: tournament || enough ? "rgba(27,138,90,0.14)" : "rgba(217,180,90,0.24)", color: tournament || enough ? "#126b45" : "#6e5000" }}
             />
           </Stack>
 
@@ -246,9 +299,11 @@ const TeamFormDialog: React.FC<{
                       sx={{ width: "100%", minHeight: 48, px: 1.5, py: 0.75, gap: 1.25, justifyContent: "flex-start", textAlign: "left", fontFamily: "inherit" }}
                     >
                       <Box component="span" sx={{ width: 24, flexShrink: 0, color: MUTED, fontWeight: 800, fontSize: size(13) }}>{index + 1}</Box>
+                      {tournament && <Box component="span" aria-hidden sx={{ flexShrink: 0 }}><PlayerAvatar name={player.name} avatarUrl={photoOf.get(player.playerId ?? "")} size={34} /></Box>}
                       <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
                         <Box component="span" sx={{ display: "block", color: BOARD.green, fontWeight: 800, fontSize: size(14.5), overflowWrap: "anywhere" }}>
                           {player.name || "No name"}
+                          {player.isIcon && <IconPlayerBadge />}
                           {player.playerId ? <VerifiedRounded titleAccess="Has a player profile" sx={{ ml: 0.5, fontSize: 15, verticalAlign: "-2px", color: "#0b7f61" }} /> : null}
                         </Box>
                         {player.role ? (
@@ -259,14 +314,30 @@ const TeamFormDialog: React.FC<{
                     </ButtonBase>
                     {expanded && (
                       <Box sx={{ px: 1.5, pb: 1.5, pt: 0.75 }}>
-                        <PlayerPicker
+                        {hasPlayed(player) ? (
+                          <Typography sx={{ color: MUTED, fontWeight: 600, fontSize: size(12.5) }}>
+                            Has played for this team, so the name stays: scorecards are kept under it.
+                          </Typography>
+                        ) : <PlayerPicker
                           label="Name"
                           value={player}
                           excludeIds={form.players.map((p) => p.playerId ?? "").filter(Boolean)}
                           onChange={(next) =>
                             setPlayers((players) => players.map((p, i) => (i === index ? { ...p, name: next.name, playerId: next.playerId, username: next.username } : p)))
                           }
-                        />
+                        />}
+                        {tournament && (
+                          <TextField
+                            fullWidth
+                            size="small"
+                            type="tel"
+                            label="Mobile number (optional)"
+                            inputProps={{ inputMode: "tel" }}
+                            value={player.contactNumber ?? ""}
+                            onChange={(event) => setPlayers((players) => players.map((p, i) => (i === index ? { ...p, contactNumber: event.target.value } : p)))}
+                            sx={{ mt: 1.25 }}
+                          />
+                        )}
                         {index > 0 && (
                           <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.75} sx={{ mt: 1.25 }} role="group" aria-label={`Role of ${player.name}`}>
                             {ROLES.map((role) => {
@@ -290,6 +361,17 @@ const TeamFormDialog: React.FC<{
                           </Stack>
                         )}
                         <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 1 }}>
+                          {tournament && (
+                            <Button
+                              type="button"
+                              aria-pressed={Boolean(player.isIcon)}
+                              startIcon={player.isIcon ? <StarRounded /> : <StarBorderRounded />}
+                              onClick={() => setPlayers((players) => players.map((p, i) => (i === index ? { ...p, isIcon: !p.isIcon } : p)))}
+                              sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: "#7a5a00" }}
+                            >
+                              {player.isIcon ? "Remove icon badge" : "Make icon player"}
+                            </Button>
+                          )}
                           {index > 0 && (
                             <Button
                               type="button"
@@ -303,7 +385,7 @@ const TeamFormDialog: React.FC<{
                               Make captain
                             </Button>
                           )}
-                          <Button
+                          {!hasPlayed(player) && <Button
                             type="button"
                             startIcon={<DeleteOutlineRounded />}
                             onClick={() => {
@@ -313,7 +395,7 @@ const TeamFormDialog: React.FC<{
                             sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: "#9b2c22" }}
                           >
                             Remove
-                          </Button>
+                          </Button>}
                         </Stack>
                       </Box>
                     )}
@@ -327,6 +409,7 @@ const TeamFormDialog: React.FC<{
               Tap a player to change the name, set a role or make them captain. Roles are optional.
             </Typography>
           )}
+          </>)}
         </DialogContent>
         <DialogActions sx={{ flexDirection: "column", alignItems: "stretch" }}>
           {error && <Alert severity="error" sx={{ fontWeight: 700 }}>{error}</Alert>}

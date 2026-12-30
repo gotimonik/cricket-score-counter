@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
 import { API_ROOT_URL } from "../services/AuthService";
+import { resolveApiMediaUrl } from "./mediaUrl";
+import { readSponsors, type Sponsor } from "./sponsors";
 
 const POLL_MS = 10_000;
 
 type Channel = { valid?: boolean; code?: string; key?: string };
+/** Of a tournament's big screen: what shows before the first match. */
+export type ScreenInfo = { name: string; logoUrl: string; sponsors: Sponsor[] };
 
 /**
  * The match behind a link for every match (/overlay/my, /panel/my): the one
- * its owner is scoring now. Between matches the last one stays.
+ * its owner is scoring now. Between matches the last one stays. `of`
+ * "tournament": the match of a tournament that is on (/screen, /panel/tournament).
  */
-export const useOverlayChannel = (token: string): { valid: boolean; match: { code: string; key: string } | null } => {
+export const useOverlayChannel = (
+  token: string,
+  of: "account" | "tournament" = "account",
+): { valid: boolean; match: { code: string; key: string } | null; info: ScreenInfo | null } => {
+  const [info, setInfo] = useState<ScreenInfo | null>(null);
   const [match, setMatch] = useState<{ code: string; key: string } | null>(null);
   const [valid, setValid] = useState(Boolean(token));
   useEffect(() => {
@@ -18,11 +27,13 @@ export const useOverlayChannel = (token: string): { valid: boolean; match: { cod
     let timer: number | undefined;
     const load = async () => {
       try {
-        const res = await fetch(`${API_ROOT_URL}/api/v1/live/overlay-channel/${encodeURIComponent(token)}`);
+        const res = await fetch(`${API_ROOT_URL}/api/v1/live/${of === "tournament" ? "tournament-screen" : "overlay-channel"}/${encodeURIComponent(token)}`);
         if (res.ok) {
-          const { valid: ok, code, key } = (await res.json()) as Channel;
+          const body = (await res.json()) as Channel & { name?: string; logoUrl?: string; sponsors?: unknown };
+          const { valid: ok, code, key } = body;
           if (cancelled) return;
           setValid(ok !== false);
+          if (body.name) setInfo({ name: body.name, logoUrl: resolveApiMediaUrl(body.logoUrl ?? ""), sponsors: readSponsors(body.sponsors) });
           if (code && key) setMatch((now) => (now?.code === code && now.key === key ? now : { code, key }));
         }
       } catch {
@@ -35,6 +46,6 @@ export const useOverlayChannel = (token: string): { valid: boolean; match: { cod
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [token]);
-  return { valid, match };
+  }, [token, of]);
+  return { valid, match, info };
 };

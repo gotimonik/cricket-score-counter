@@ -103,6 +103,7 @@ import type {
 import StreamControlsDialog from "./StreamControlsDialog";
 import { playingNames } from "../utils/playingTeam";
 import type { OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
+import { readSponsors, type Sponsor } from "../utils/sponsors";
 
 const newGameCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 
@@ -1180,8 +1181,8 @@ const CricketScorer: React.FC = () => {
     return () => webSocketService.stopListening(SocketIOServerEvents.SCORER_MOVED, onMoved);
   }, [gameId, webSocketService]);
 
-  // How many sponsors the tournament has, asked for when "Show on stream" opens.
-  const [sponsorCount, setSponsorCount] = useState<number | undefined>(undefined);
+  // The tournament's sponsors, asked for when "Show on stream" opens.
+  const [streamSponsors, setStreamSponsors] = useState<Sponsor[] | undefined>(undefined);
   const sponsorCode = streamControlsOpen && /^T[A-Z0-9]{6}$/.test(gameId) ? gameId : "";
   useEffect(() => {
     if (!sponsorCode) return undefined;
@@ -1189,7 +1190,7 @@ const CricketScorer: React.FC = () => {
     fetch(`${API_ROOT_URL}/api/v1/live/${sponsorCode}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
-        if (!cancelled && Array.isArray(body?.match?.sponsors)) setSponsorCount(body.match.sponsors.length);
+        if (!cancelled && Array.isArray(body?.match?.sponsors)) setStreamSponsors(readSponsors(body.match.sponsors));
       })
       .catch(() => undefined);
     return () => {
@@ -2622,6 +2623,11 @@ const CricketScorer: React.FC = () => {
       } catch (error) {
         if (error instanceof ApiError && error.code === "scoring_moved") {
           setMovedReason((prev) => prev ?? "busy");
+          return;
+        }
+        if (error instanceof ApiError && error.code === "match_reset") {
+          sessionStorage.removeItem(TOURNAMENT_SCORER_SETUP_KEY);
+          setMovedReason("reset");
           return;
         }
         if (!options.silent) {
@@ -4200,6 +4206,7 @@ const CricketScorer: React.FC = () => {
           reason={movedReason}
           onTakeOver={takeScoringHere}
           onWatch={() => navigate(`/join-game/${gameId}`)}
+          onLeave={() => navigate(tournamentContext?.tournamentId && tournamentContext.role !== "guest" ? `/tournaments/${tournamentContext.tournamentId}` : "/")}
         />
         <StreamControlsDialog
           open={streamControlsOpen}
@@ -4223,7 +4230,7 @@ const CricketScorer: React.FC = () => {
             ...(activePlayers.bowler ? [{ team: bowlingTeam, name: activePlayers.bowler }] : []),
           ]}
           isTournament={/^T[A-Z0-9]{6}$/.test(gameId)}
-          sponsorCount={sponsorCount}
+          sponsors={streamSponsors}
           chasing={test ? inningsNo > 1 : targetScore > 0}
           hasShots={shotTracking}
           withPlayers={hasRosteredMode}

@@ -19,6 +19,8 @@ export const PHONE = "@media (max-width:599.95px)";
 /** A button on phones. Also for themes with buttons of their own (auction/kit.tsx). */
 export const phoneButton = ({ size, variant }: { size?: string; variant?: string }) => ({
   fontSize: size === "large" ? "0.875rem" : "0.8125rem",
+  // Easy to hit, however small the text and padding get (utils/phoneText.ts).
+  minHeight: size === "small" ? "max(30px, 0px)" : "max(34px, 0px)",
   padding: size === "large" ? "7px 16px" : size === "small" ? "3px 8px" : variant === "outlined" ? "4px 12px" : "5px 12px",
   "& .MuiButton-startIcon > *:nth-of-type(1), & .MuiButton-endIcon > *:nth-of-type(1)": { fontSize: 18 },
 });
@@ -156,25 +158,26 @@ export const theme = createTheme({
       },
       styleOverrides: {
         root: {
-          width: 50,
-          height: 30,
+          // Its parts fit each other: all of them follow the screen together.
+          width: "calc(50px * var(--app-size-fit, 1))",
+          height: "calc(30px * var(--app-size-fit, 1))",
           padding: 0,
           margin: 4,
           overflow: "visible",
           flexShrink: 0,
         },
         switchBase: {
-          padding: 3,
+          padding: "calc(3px * var(--app-size-fit, 1))",
           color: "#fff",
           transition: "transform 200ms ease",
           // The invisible tap area is exactly the switch. MUI's own is three
           // times the thumb: turned on, it stuck out and gave a switch at the
           // right edge of a window a sideways scroll bar.
-          "& .MuiSwitch-input": { left: 0, width: 50 },
+          "& .MuiSwitch-input": { left: 0, width: "calc(50px * var(--app-size-fit, 1))" },
           "&.Mui-checked": {
-            transform: "translateX(20px)",
+            transform: "translateX(calc(20px * var(--app-size-fit, 1)))",
             color: "#fff",
-            "& .MuiSwitch-input": { left: -20 },
+            "& .MuiSwitch-input": { left: "calc(-20px * var(--app-size-fit, 1))" },
             "& + .MuiSwitch-track": {
               background:
                 "linear-gradient(90deg, var(--app-accent-start, #43cea2) 0%, var(--app-accent-end, #185a9d) 100%)",
@@ -202,8 +205,8 @@ export const theme = createTheme({
           },
         },
         thumb: {
-          width: 24,
-          height: 24,
+          width: "calc(24px * var(--app-size-fit, 1))",
+          height: "calc(24px * var(--app-size-fit, 1))",
           boxShadow: "0 2px 5px rgba(8, 26, 56, 0.25)",
         },
         track: {
@@ -342,7 +345,7 @@ export const theme = createTheme({
           color: "#4a5a54",
           padding: "5px 14px",
           lineHeight: 1.3,
-          [PHONE]: { padding: "4px 11px", fontSize: "0.8125rem" },
+          [PHONE]: { padding: "4px 11px", fontSize: "0.8125rem", minHeight: "max(32px, 0px)" },
           transition: "background 160ms ease, color 160ms ease, box-shadow 160ms ease",
           "&:hover": { background: "rgba(15,46,37,0.07)" },
           "&.Mui-selected, &.Mui-selected:hover": {

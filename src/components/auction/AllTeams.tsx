@@ -5,6 +5,7 @@ import { letters } from "../../utils/auctionLook";
 import { amountText, shortAmount } from "../../utils/auctionMoney";
 import { A, Empty, figures, Note, Paddle, Panel, poster } from "./kit";
 import { PurseBar, squadOf, TeamsList } from "./Squads";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 
@@ -13,7 +14,7 @@ const Bought: React.FC<{ squad: AuctionPlayer[]; unit: string }> = ({ squad, uni
   <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.35, fontSize: 15, lineHeight: 1.35 }}>
     {squad.map((p) => (
       <Box component="li" key={p.id} sx={{ overflowWrap: "anywhere" }}>
-        {p.name} <Box component="b" sx={{ ...figures, fontSize: 14.5, color: A.sold, whiteSpace: "nowrap" }}>{p.retained ? (p.price ? `${shortAmount(p.price, unit)} kept` : "kept") : shortAmount(p.price, unit)}</Box>
+        {p.name}{p.isIcon && <IconPlayerBadge />} <Box component="b" sx={{ ...figures, fontSize: 14.5, color: A.sold, whiteSpace: "nowrap" }}>{p.retained ? (p.price ? `${shortAmount(p.price, unit)} kept` : "kept") : shortAmount(p.price, unit)}</Box>
       </Box>
     ))}
   </Box>
@@ -170,7 +171,7 @@ export const TeamsBoard: React.FC<{ state: AuctionState }> = ({ state }) => {
               <Box sx={{ columnCount: t.count > (oneRow ? 20 : 5) ? 2 : 1, columnGap: u(1.4), fontSize: "calc(var(--u) * var(--f, 1.2))", lineHeight: 1.28 }}>
                 {squadOf(state, t.id).map((p) => (
                   <Box key={p.id} sx={{ display: "flex", gap: "0.6em", breakInside: "avoid", py: "0.12em" }}>
-                    <Box data-name sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{p.name}</Box>
+                    <Box data-name sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{p.name}{p.isIcon && <IconPlayerBadge />}</Box>
                     <Box sx={{ flex: "none", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{p.retained && !p.price ? "kept" : shortAmount(p.price, unit)}</Box>
                   </Box>
                 ))}

@@ -104,3 +104,24 @@ test("dealing teams out and splitting the table", () => {
   const rows = "cabd".split("").map((teamId) => ({ teamId }));
   expect(tablesByGroup(rows, makeGroups("ab", "c")).map((t) => `${t.name}: ${t.rows.map((r) => r.teamId).join("")}`)).toEqual(["Group A: ab", "Group B: c", "Not in a group: d"]);
 });
+
+test("one semi-final: the 1st waits in the final for the winner of 2nd v 3rd", () => {
+  const teams = makeTeams(6);
+  const schedule = { knockoutTeams: 3 };
+  const standings = "bcadef".split("");
+  expect(pairs(buildPlayoffPlan(teams, standings, [], schedule))).toEqual(["SF1 2nd v 3rd", "F 1st v Winner SF1"]);
+  const league = playLeague(teams, schedule);
+  const before = buildPlayoffPlan(teams, standings, league, schedule);
+  expect(pairs(before)).toEqual(["SF1 c v a", "F b v Winner SF1"]);
+  // The final can't start before the semi-final is over.
+  expect(before.map((p) => [p.ready, p.open])).toEqual([[true, true], [false, false]]);
+  const after = buildPlayoffPlan(teams, standings, [...league, won("SF1", "c", "a", "a")], schedule);
+  expect([after[1].team1?.id, after[1].team2?.id, after[1].ready]).toEqual(["b", "a", true]);
+  // A semi-final without a winner: the organizer chooses.
+  const tied = buildPlayoffPlan(teams, standings, [...league, won("SF1", "c", "a", "")], schedule);
+  expect([tied[1].team1?.id, tied[1].ready, tied[1].open]).toEqual(["b", false, true]);
+  // From two groups: both winners and the best runner-up, best first.
+  const grouped = { knockoutTeams: 3, groups: makeGroups("abc", "def") };
+  expect(pairs(buildPlayoffPlan(teams, "daebcf".split(""), playLeague(teams, grouped), grouped))).toEqual(["SF1 a v e", "F d v Winner SF1"]);
+  expect([knockoutSize(2, 3), knockoutSize(3, 3), knockoutSize(3, 4)]).toEqual([2, 3, 2]);
+});

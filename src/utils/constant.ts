@@ -23,7 +23,19 @@ const normalizeSiteUrl = (input: string): string => {
   }
 };
 
-export const APP_URL = normalizeSiteUrl(RAW_SITE_URL);
+const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1";
+/**
+ * Working on this computer (npm start): links open the app that is running
+ * here, whatever port the settings name. A real site address stays as it is.
+ */
+export const siteUrlFor = (configured: string, page: { hostname: string; origin: string } | undefined, development: boolean): string =>
+  development && page && isLocal(page.hostname) && isLocal(new URL(configured).hostname) ? page.origin : configured;
+
+export const APP_URL = siteUrlFor(
+  normalizeSiteUrl(RAW_SITE_URL),
+  typeof window === "undefined" ? undefined : window.location,
+  process.env.NODE_ENV === "development",
+);
 export const ANDROID_APP_URL = (
   process.env.REACT_APP_ANDROID_APP_URL ||
   "https://play.google.com/store/apps/details?id=com.cricketscorecounter.mobile"

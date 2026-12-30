@@ -16,6 +16,7 @@ import { TeamsBoard } from "./AllTeams";
 import { darkBoardBackground } from "../ui/Pavilion";
 import { careerParts, categoryOf, Clock, detailsOf, leaderOf, playerOnStage, Stamp, teamById, useCareer } from "./Stage";
 import { announce, callText } from "./voice";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 /*
  * The big screen for the hall (/screen) and the see-through layer for a video
@@ -96,7 +97,7 @@ export const BigScreen: React.FC<{ state: AuctionState; offset: number }> = ({ s
           <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
             <Box sx={{ display: "flex", gap: u(2) }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Box sx={{ fontSize: u(1.6), fontWeight: 600, color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}</Box>
+                <Box sx={{ fontSize: u(1.6), fontWeight: 600, color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}{player.isIcon && <IconPlayerBadge />}</Box>
                 <Box sx={{ ...poster, fontSize: u(player.name.length > 24 ? 4.4 : player.name.length > 16 ? 5.6 : 6.8), mt: u(0.4), overflowWrap: "anywhere" }}>{player.name}</Box>
                 <Box sx={{ mt: u(0.9), fontSize: u(1.75), lineHeight: 1.3 }}>{detailsOf(player)}</Box>
                 {player.about && <Box sx={{ mt: u(0.4), fontSize: u(1.75), lineHeight: 1.3, color: "#f1d68a" }}>{player.about}</Box>}
@@ -143,7 +144,7 @@ const Overlay: React.FC<{ state: AuctionState; offset: number }> = ({ state, off
       <Box sx={{ display: "flex", alignItems: "stretch", borderRadius: u(1.1), overflow: "hidden", background: A.board, minHeight: u(11), boxShadow: "0 10px 40px rgba(0,0,0,.4)" }}>
         <PlayerPhoto key={player.id} player={player} sx={{ width: u(11) }} />
         <Box sx={{ flex: 1, minWidth: 0, p: `${u(1.2)} ${u(1.8)}`, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <Box sx={{ fontSize: u(1.25), color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}</Box>
+          <Box sx={{ fontSize: u(1.25), color: "rgba(255,255,255,.85)" }}>{[`Player ${player.lot}`, categoryOf(state, player)].filter(Boolean).join(", ")}{player.isIcon && <IconPlayerBadge />}</Box>
           <Box sx={{ ...poster, fontSize: u(player.name.length > 20 ? 2.9 : 3.9), overflowWrap: "anywhere" }}>{player.name}</Box>
           <Box sx={{ mt: u(0.4), fontSize: u(1.3), lineHeight: 1.3 }}>{detailsOf(player)}</Box>
         </Box>

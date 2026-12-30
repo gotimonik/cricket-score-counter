@@ -12,11 +12,11 @@ export const auctionPdf = async (state: AuctionState): Promise<Blob> => {
   doc.text([auction.city, auction.startsAt ? new Date(auction.startsAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "", `${teams.length} teams`, `${sold.length} players in squads`].filter(Boolean).join(", "));
   doc.space(16);
   for (const team of teams) {
-    const squad = sold.filter((p) => p.teamId === team.id).sort((a, b) => Number(b.retained) - Number(a.retained) || b.price - a.price);
+    const squad = sold.filter((p) => p.teamId === team.id).sort((a, b) => Number(Boolean(b.isIcon)) - Number(Boolean(a.isIcon)) || Number(b.retained) - Number(a.retained) || b.price - a.price);
     doc.heading(team.name, `${amountText(team.left, auction.unit)} left`);
     if (squad.length) {
       doc.table(team.owner ? `Player (owner: ${team.owner})` : "Player", [{ label: `Price (${auction.unit})`, width: 130, bold: true }], [
-        ...squad.map((p) => ({ name: p.name, detail: [p.role, p.retained ? "kept" : ""].filter(Boolean).join(", "), cells: [figure(p.price)] })),
+        ...squad.map((p) => ({ name: p.name, detail: [p.isIcon ? "Icon player" : "", p.role, p.retained ? "kept" : ""].filter(Boolean).join(", "), cells: [figure(p.price)] })),
         { name: `${squad.length} ${squad.length === 1 ? "player" : "players"}`, cells: [figure(team.spent)], strong: true, marked: true },
       ]);
     } else {

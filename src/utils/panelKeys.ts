@@ -10,6 +10,10 @@ export type PanelAction = {
   /** Filled in from the live score. */
   who?: "striker" | "nonStriker" | "bowler" | "batters" | "team1" | "team2";
   message?: string;
+  /** The sponsor of the drinks break plays first. */
+  cue?: "drinks";
+  /** Only with the big screen (utils/bigScreenAccess.ts). */
+  bigScreen?: boolean;
 };
 
 export const PANEL_ACTIONS: PanelAction[] = [
@@ -17,6 +21,7 @@ export const PANEL_ACTIONS: PanelAction[] = [
   { id: "replay", label: "Replay", key: "R", kind: "replay", group: "main" },
   { id: "summary", label: "Match summary", key: "M", kind: "summary", group: "main" },
   { id: "equation", label: "Runs needed", key: "E", kind: "equation", group: "main" },
+  { id: "crease", label: "At the crease", key: "I", kind: "crease", group: "players", bigScreen: true },
   { id: "striker", label: "Striker", key: "S", kind: "player", who: "striker", group: "players" },
   { id: "nonStriker", label: "Non-striker", key: "N", kind: "player", who: "nonStriker", group: "players" },
   { id: "bowler", label: "Bowler", key: "B", kind: "player", who: "bowler", group: "players" },
@@ -37,7 +42,7 @@ export const PANEL_ACTIONS: PanelAction[] = [
   { id: "topRuns", label: "Most runs", key: "7", kind: "topRuns", group: "tournament" },
   { id: "topWickets", label: "Most wickets", key: "8", kind: "topWickets", group: "tournament" },
   { id: "sponsors", label: "Sponsors", key: "9", kind: "sponsors", group: "tournament" },
-  { id: "drinks", label: "Drinks break", key: "D", kind: "message", message: "Drinks break", group: "main" },
+  { id: "drinks", label: "Drinks break", key: "D", kind: "message", message: "Drinks break", cue: "drinks", group: "main" },
 ];
 
 type KeyPress = Pick<KeyboardEvent, "code" | "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;

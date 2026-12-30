@@ -35,7 +35,7 @@ const stages = (t: TournamentRecord, teamsCount: number) => ({
 });
 const formatNote = (groups: number, knockout: KnockoutSize) => {
   const first = groups ? `${groups} groups` : "Every team plays every other team";
-  return knockout ? `${first}, then ${knockout === 2 ? "a" : "the"} ${knockoutRoundName(knockout)}` : first;
+  return knockout ? `${first}, then ${knockout <= 3 ? "a" : "the"} ${knockoutRoundName(knockout)}` : first;
 };
 
 interface Props {

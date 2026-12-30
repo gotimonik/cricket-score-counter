@@ -94,9 +94,9 @@ const savePdfOrImage = (blob: Blob, name: string) => savePdf(blob, name, APP_URL
 
 export const auctionCsv = (state: AuctionState) =>
   toCsv([
-    ["Team", "Player", "Role", "Category", "City", `Price (${state.auction.unit})`, "Kept", "Result"],
-    ...state.teams.flatMap((t) => squadOf(state, t.id).map((p) => [t.name, p.name, p.role, categoryOf(state, p), p.city, p.price, p.retained ? "Yes" : "", "Sold"])),
-    ...state.players.filter((p) => p.status !== "sold").map((p) => ["", p.name, p.role, categoryOf(state, p), p.city, "", "", p.status === "unsold" ? "Unsold" : "Not called"]),
+    ["Team", "Player", "Role", "Category", "City", `Price (${state.auction.unit})`, "Kept", "Icon player", "Result"],
+    ...state.teams.flatMap((t) => squadOf(state, t.id).map((p) => [t.name, p.name, p.role, categoryOf(state, p), p.city, p.price, p.retained ? "Yes" : "", p.isIcon ? "Yes" : "", "Sold"])),
+    ...state.players.filter((p) => p.status !== "sold").map((p) => ["", p.name, p.role, categoryOf(state, p), p.city, "", "", p.isIcon ? "Yes" : "", p.status === "unsold" ? "Unsold" : "Not called"]),
   ]);
 
 /** The highlights, the most wanted players and how each team spent. */

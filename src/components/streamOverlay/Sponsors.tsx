@@ -1,5 +1,5 @@
 import React from "react";
-import type { Sponsor } from "../../utils/sponsors";
+import { sponsorTitle, type Sponsor } from "../../utils/sponsors";
 import SponsorLogo from "../tournament/SponsorLogo";
 import CardHeader from "./CardHeader";
 import Fit from "./Fit";
@@ -24,7 +24,7 @@ export const SponsorTile: React.FC<{ sponsor: Sponsor; panel: string }> = ({ spo
 /** One logo in a row of the bar itself: upright frames, and next to a video (nothing may cover it). */
 export const SponsorRow: React.FC<{ sponsor: Sponsor; line: string; background: string }> = ({ sponsor, line, background }) => (
   <div data-testid="overlay-sponsor" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, height: 58, background, borderTop: `1px solid ${line}` }}>
-    <span style={{ ...caps, fontSize: 13, color: HI_INK }}>Sponsor</span>
+    <span style={{ ...caps, fontSize: 13, color: HI_INK }}>{sponsorTitle(sponsor) || "Sponsor"}</span>
     <div key={sponsor.id} style={{ animation: CARD_IN }}>
       <SponsorLogo sponsor={sponsor} height={48} width={190} pad={4} name={nameIn(sponsor, 20)} style={{ borderRadius: 5 }} />
     </div>
@@ -56,6 +56,7 @@ export const SponsorsStreamCard: React.FC<{ sponsors: Sponsor[]; stacked: boolea
   const columns = stacked ? 3 : others.length > 8 ? 6 : 4;
   const cell = (s: Sponsor, height: number, width: number | string, size: number) => (
     <div key={s.id} style={{ width, minWidth: 0 }}>
+      {sponsorTitle(s) && <Fit as="div" style={{ ...caps, marginBottom: 5, textAlign: "center", fontSize: Math.max(size * 0.5, 13), color: HI_INK }}>{sponsorTitle(s)}</Fit>}
       <SponsorLogo sponsor={s} height={height} pad={10} name={nameIn(s, size)} />
       {s.logoUrl && <Fit as="div" style={{ marginTop: 6, textAlign: "center", fontSize: size * 0.72, fontWeight: 800, color: ink }}>{s.name}</Fit>}
     </div>

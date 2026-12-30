@@ -1,4 +1,5 @@
 import React from "react";
+import { Beams, SCENE_KEYFRAMES, Specks } from "./BigMoment";
 
 /**
  * Full-screen stage behind the score bar in TV view (/tv/:code): a floodlit
@@ -30,6 +31,8 @@ type Props = {
   onClose?: () => void;
   /** The buttons go away while nobody moves the mouse. */
   fadeButtons?: boolean;
+  /** Something fills the screen in front: nothing has to move behind it. */
+  covered?: boolean;
   /** Sound of the sponsors' videos and jingles. */
   sponsorSound?: { on: boolean; toggle: () => void };
   onRotate: () => void;
@@ -86,7 +89,7 @@ const useIdle = (on: boolean): boolean => {
   return on && idle;
 };
 
-const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, lang, listen, quiet, compact, hasVideo, fadeButtons = false, sponsorSound }) => {
+const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, canFullscreen, onClose, onRotate, onFullscreen, lang, listen, quiet, compact, hasVideo, fadeButtons = false, covered = false, sponsorSound }) => {
   const idle = useIdle(fadeButtons);
   return (
   <div
@@ -115,6 +118,14 @@ const TvBackdrop: React.FC<Props> = ({ title, subtitle, state, rotated, insets, 
         boxShadow: "0 0 60px rgba(217,180,90,0.18)",
       }}
     />}
+    {/* The big screen at the ground stays alive between the balls. */}
+    {fadeButtons && !hasVideo && !covered && (
+      <div className="cscFx">
+        <style>{SCENE_KEYFRAMES}</style>
+        <Beams strength={0.12} />
+        <Specks size={14} count={12} />
+      </div>
+    )}
     {/* gold rule */}
     <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 3, background: "linear-gradient(90deg, transparent, #D9B45A, transparent)" }} />
 

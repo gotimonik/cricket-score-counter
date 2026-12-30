@@ -3,7 +3,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import StreamOverlay from "../StreamOverlay";
 import StreamPanel from "../StreamPanel";
-import { SPONSOR_MAX_MS, SPONSOR_MIN_MS } from "../streamOverlay/SponsorBreak";
+import { SPONSOR_MAX_MS, SPONSOR_MIN_MS, SPONSOR_OUT_MS, WORD_MS } from "../streamOverlay/SponsorBreak";
 import { encodeScoreStateForWire } from "../../utils/scoreStateWire";
 import type { BallEvent, ScoreState } from "../../types/cricket";
 
@@ -47,6 +47,7 @@ const state = (balls: BallEvent[]): ScoreState =>
 const push = (balls: BallEvent[]) => act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire(state(balls)))));
 const scene = (data: object) => act(() => mockListeners.OVERLAY_SCENE(JSON.stringify({ gameId: "TABC234", id: Math.random().toString(36), remainingMs: 20000, ...data })));
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+const leave = () => act(() => { jest.advanceTimersByTime(SPONSOR_OUT_MS + 50); });
 const plays = () => screen.queryByTestId("sponsor-break");
 
 let play: jest.SpyInstance;
@@ -84,7 +85,7 @@ test("a six plays its sponsor, and sponsors of the same thing take turns", async
   expect(plays()).toHaveTextContent("SIX");
   // The sound starts with the word.
   expect(play).toHaveBeenCalledTimes(1);
-  act(() => { jest.advanceTimersByTime(1600); });
+  act(() => { jest.advanceTimersByTime(WORD_MS + 50); });
   expect(plays()).toHaveTextContent("Beta Cafe");
   expect(screen.getByRole("img", { name: "Beta Cafe" })).toHaveAttribute("src", "https://x.example/b.jpg");
   // The score stays on screen.
@@ -93,21 +94,45 @@ test("a six plays its sponsor, and sponsors of the same thing take turns", async
   act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS); });
   expect(plays()).toBeInTheDocument();
   act(() => { jest.advanceTimersByTime(SPONSOR_MAX_MS); });
+  leave();
   expect(plays()).not.toBeInTheDocument();
   push([ball("run", 1), ball("run", 6), ball("run", 6)]);
-  act(() => { jest.advanceTimersByTime(1600); });
+  act(() => { jest.advanceTimersByTime(WORD_MS + 50); });
   expect(plays()).toHaveTextContent("Gamma Tyres");
   act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS); });
+  leave();
   expect(plays()).not.toBeInTheDocument();
 });
 
-test("a four without a sponsor keeps its own animation, and other balls play nothing", async () => {
+test("at the ground a four without a sponsor fills the screen and ends by itself; other balls play nothing", async () => {
   await bigScreen();
+  push([ball("run", 1), ball("run", 4)]);
+  expect(plays()).toHaveAttribute("data-cue", "four");
+  expect(plays()).toHaveTextContent("FOUR");
+  act(() => { jest.advanceTimersByTime(WORD_MS + 50); });
+  leave();
+  expect(plays()).not.toBeInTheDocument();
+  push([ball("run", 1), ball("run", 4), ball("run", 2)]);
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("in TV view a four without a sponsor keeps its ribbon", async () => {
+  render(<StreamOverlay tv match={{ code: "TABC234", key: "k" }} />);
+  await settle();
+  push([ball("run", 1)]);
   push([ball("run", 1), ball("run", 4)]);
   expect(plays()).not.toBeInTheDocument();
   expect(screen.getByText("FOUR!")).toBeInTheDocument();
-  push([ball("run", 1), ball("run", 4), ball("run", 2)]);
-  expect(plays()).not.toBeInTheDocument();
+});
+
+test("a fifty fills the big screen", async () => {
+  await bigScreen();
+  const sixes = Array.from({ length: 8 }, () => ball("run", 6));
+  push([ball("run", 1), ...sixes]);
+  act(() => { jest.advanceTimersByTime(SPONSOR_MAX_MS); });
+  leave();
+  push([ball("run", 1), ...sixes, ball("run", 2)]);
+  expect(screen.getByTestId("big-moment")).toHaveTextContent("FIFTY");
 });
 
 test("the controller plays any sponsor and stops it; the drinks break plays its own first", async () => {
@@ -123,6 +148,7 @@ test("the controller plays any sponsor and stops it; the drinks break plays its 
   scene({ kind: "message", id: "m1", message: { title: "Drinks break", detail: "", cue: "drinks" } });
   expect(plays()).toHaveAttribute("data-cue", "drinks");
   act(() => { jest.advanceTimersByTime(SPONSOR_MIN_MS + 100); });
+  leave();
   expect(plays()).not.toBeInTheDocument();
   expect(screen.getByTestId("tv-card")).toHaveTextContent("Delta Juice");
   // The same card again, after a reconnect.

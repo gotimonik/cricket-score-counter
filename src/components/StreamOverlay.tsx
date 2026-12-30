@@ -24,6 +24,7 @@ import { hasWinner, isRevisedTarget, methodSuffix } from "../utils/rain";
 import { hasSponsorSound, readSponsors, SPONSOR_CUES, sponsorsOf, type Sponsor, type SponsorCue } from "../utils/sponsors";
 import { showsSponsorPlays } from "../utils/bigScreenAccess";
 import { unlockSponsorSound } from "../utils/sponsorSound";
+import BigMoment, { SCENE_KEYFRAMES } from "./streamOverlay/BigMoment";
 import SponsorBreak from "./streamOverlay/SponsorBreak";
 import { SponsorFooter, SponsorRow, SponsorsStreamCard, SponsorTile } from "./streamOverlay/Sponsors";
 import { upcomingMatches, type LiveFixturesResponse, type UpcomingMatch } from "../utils/tournamentFixtures";
@@ -186,6 +187,9 @@ interface StreamOverlayProps {
   /** The preview in "Show on stream": the real match, but score and cards come only from the page around it, never from the live server. */
   trial?: boolean;
 }
+
+/** Fills the big screen at the ground; a maiden over or "on a hat-trick" stays a ribbon. */
+const isBigMilestone = (title: string) => !/maiden|^on a/i.test(title);
 
 const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, match, demo, trial = false }) => {
   const params = useParams();
@@ -385,14 +389,17 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   sponsorsRef.current = sponsors;
   // The sponsor playing now: on a four, six, wicket or drinks break by itself,
   // or started by the scorer. Several for the same thing take turns.
-  const [sponsorPlay, setSponsorPlay] = useState<{ id: number; sponsor: Sponsor; cue?: SponsorCue; detail?: string } | null>(null);
+  const [sponsorPlay, setSponsorPlay] = useState<{ id: number; sponsor?: Sponsor; cue?: SponsorCue; detail?: string } | null>(null);
   const [sponsorSound, setSponsorSound] = useState(bigScreen || !tv);
   const sponsorTurnRef = useRef<Partial<Record<SponsorCue, number>>>({});
   const seenBreakRef = useRef("");
   const loadMatchRef = useRef<() => Promise<void>>(async () => undefined);
   const playSponsor = (sponsor: Sponsor | undefined, cue?: SponsorCue, detail?: string) => {
-    if (sponsor) setSponsorPlay({ id: ++momentIdRef.current, sponsor, cue, detail });
+    // At the ground a four, six, wicket or break fills the screen also without a sponsor.
+    if (sponsor || (cue && fillsAloneRef.current)) setSponsorPlay({ id: ++momentIdRef.current, sponsor, cue, detail });
   };
+  const fillsAloneRef = useRef(false);
+  fillsAloneRef.current = bigScreen && !validYoutubeVideoId;
   const nextSponsorOf = (cue: SponsorCue): Sponsor | undefined => {
     const all = sponsorsOf(sponsorsRef.current, cue);
     const turn = sponsorTurnRef.current[cue] ?? 0;
@@ -504,7 +511,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         prevForMomentsRef.current = next;
         if (sponsorsPlayRef.current) {
           // Its sponsor plays instead of the ribbon. The last one when several balls arrive together.
-          const hit = [...found].reverse().find((m) => (SPONSOR_CUES as readonly string[]).includes(m.kind) && sponsorsOf(sponsorsRef.current, m.kind as SponsorCue).length);
+          const hit = [...found].reverse().find((m) => (SPONSOR_CUES as readonly string[]).includes(m.kind) && (fillsAloneRef.current || sponsorsOf(sponsorsRef.current, m.kind as SponsorCue).length));
           if (hit && (hit.kind === "four" || hit.kind === "six" || hit.kind === "wicket")) {
             const words = hit.kind === "wicket" ? [hit.batter, hit.how] : [hit.batter, hit.batterLine];
             playSponsor(nextSponsorOf(hit.kind), hit.kind, words.filter(Boolean).join(" "));
@@ -792,7 +799,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const [commentaryLang, setCommentaryLang] = useCommentaryLang();
   // It waits while a sponsor's sound plays, then goes on with the ball.
   const heardStateRef = useRef(state);
-  const sponsorHeard = Boolean(sponsorPlay) && sponsorSound && hasSponsorSound(sponsorPlay ? [sponsorPlay.sponsor] : []);
+  const sponsorHeard = Boolean(sponsorPlay) && sponsorSound && hasSponsorSound(sponsorPlay?.sponsor ? [sponsorPlay.sponsor] : []);
   if (!sponsorHeard) heardStateRef.current = state;
   const commentator = useCommentator(tv ? heardStateRef.current : null, "", commentaryLang);
   const tvItems = tv && state && !state.winningTeam ? liveItems(state, commentaryLang) : [];
@@ -873,6 +880,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const band = dark ? "rgba(0,0,0,0.32)" : "rgba(12,42,31,0.07)";
 
   const margin = Math.round(Math.min(viewport.w, viewport.h) * 0.025);
+  /** What fills the screen stops above the score bar. */
+  const fillHeight = Math.max(viewport.h - Math.max(margin, 14) - insets.bottom - barOnlyH * scale - 10, 120);
   // Free placement (?x / ?y): centre the bar on that point, but never let it
   // leave the frame.
   const clampAxis = (centre: number, size: number, total: number) =>
@@ -886,7 +895,11 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   );
   // Moments sit on the side of the bar that faces the middle of the frame.
   const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top || cameraTop > 0 || Boolean(videoLayout && stacked);
-  const showingMoment = Boolean(currentMoment) && !showingCard && !showingSponsor && Boolean(shownState) && keyValid !== false;
+  const anyMoment = Boolean(currentMoment) && !showingCard && !showingSponsor && Boolean(shownState) && keyValid !== false;
+  // At the ground a fifty, hundred or hat-trick fills the screen in place of its ribbon.
+  const bigMilestone =
+    bigScreen && anyMoment && !validYoutubeVideoId && currentMoment?.moment.kind === "milestone" && isBigMilestone(currentMoment.moment.title) ? { id: currentMoment.id, ...currentMoment.moment } : null;
+  const showingMoment = anyMoment && !bigMilestone;
   // Placement of the bar itself (cards: the whole card). In the lower half
   // the overlay is anchored by its bottom edge, so a moment shown above the
   // bar grows upwards on its own, in the same frame, with no measuring; in
@@ -967,6 +980,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           canFullscreen={canFullscreen}
           onClose={bigScreen ? undefined : closeTv}
           fadeButtons={bigScreen}
+          covered={sponsorFills || Boolean(bigMilestone)}
           sponsorSound={
             !bigScreen && !graphicsInVideo && hasSponsorSound(sponsors)
               ? {
@@ -1009,13 +1023,19 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         )}
         {!graphicsInVideo && barFrame(children)}
         {!graphicsInVideo && tvCardContent && tvCardPanel(tvCardContent)}
+        {bigMilestone && (
+          <div key={`big-${bigMilestone.id}`} style={{ position: "fixed", left: 0, top: 0, width: viewport.w, height: fillHeight, pointerEvents: "none", fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
+            <style>{SCENE_KEYFRAMES}</style>
+            <BigMoment cue="milestone" word={bigMilestone.title.toUpperCase()} detail={[bigMilestone.name, bigMilestone.detail].filter(Boolean).join(" ")} width={viewport.w} height={fillHeight} />
+          </div>
+        )}
         {sponsorFills && sponsorPlay && (
           <div style={{ position: "fixed", left: 0, top: 0, pointerEvents: "none", fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
             <SponsorBreak
               key={sponsorPlay.id}
               {...sponsorPlay}
               width={viewport.w}
-              height={Math.max(viewport.h - Math.max(margin, 14) - insets.bottom - barOnlyH * scale - 10, 120)}
+              height={fillHeight}
               moving
               sound={sponsorSound}
               onDone={() => setSponsorPlay(null)}
@@ -1719,7 +1739,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const sponsorInBar = stacked || Boolean(videoLayout);
   const sponsorRow = showSponsors && sponsorInBar ? <SponsorRow sponsor={sponsorNow} line={line} background={band} /> : null;
   const sponsorTile =
-    showSponsors && !showingSponsor && !sponsorInBar && scene !== "sponsors" && !(showingCard && (tv || endsWithSponsors)) ? (
+    showSponsors && !showingSponsor && !bigMilestone && !sponsorInBar && scene !== "sponsors" && !(showingCard && (tv || endsWithSponsors)) ? (
       // Out of the flow, so the bar and the cards stay where they are.
       <div style={{ position: "absolute", left: 16, ...(barOnTop ? { top: "calc(100% + 10px)" } : { bottom: "calc(100% - 15px)" }) }}>
         <SponsorTile sponsor={sponsorNow} panel={panel} />

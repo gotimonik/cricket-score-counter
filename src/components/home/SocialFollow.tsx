@@ -62,7 +62,7 @@ const SocialFollow: React.FC = () => {
               onClick={socialOpened}
               startIcon={<Icon aria-hidden />}
               sx={{
-                minHeight: 44,
+                minHeight: { xs: 38, sm: 44 },
                 px: 2,
                 borderRadius: 99,
                 textTransform: "none",
@@ -86,7 +86,7 @@ const SocialFollow: React.FC = () => {
             socialLater();
             setShow(false);
           }}
-          sx={{ minHeight: 44, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 700, fontSize: 15, color: "#fff", "&:hover": { color: "#fff", background: "rgba(255,255,255,0.1)" } }}
+          sx={{ minHeight: { xs: 38, sm: 44 }, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 700, fontSize: 15, color: "#fff", "&:hover": { color: "#fff", background: "rgba(255,255,255,0.1)" } }}
         >
           {t("Not now")}
         </Button>

@@ -84,7 +84,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ open, onClose, shareUrl
             )}
           />
         </Box>
-        <label htmlFor="share-link" style={{fontWeight:600, fontSize: "calc(16px * var(--app-font-scale, 1))", marginBottom:4, position:'absolute', left:'-9999px'}}>{t("Share Game Link")}</label>
+        <label htmlFor="share-link" style={{fontWeight:600, fontSize: "calc(16px * var(--app-font-scale, 1) * var(--app-text-fit, 1))", marginBottom:4, position:'absolute', left:'-9999px'}}>{t("Share Game Link")}</label>
         <TextField
           id="share-link"
           aria-label={t("Share Game Link")}

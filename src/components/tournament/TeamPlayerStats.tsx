@@ -2,6 +2,8 @@ import React from "react";
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from "@mui/material";
 import { ExpandMoreRounded } from "@mui/icons-material";
 import { INK, SOFT, softCardSx } from "./softCard";
+import TeamName from "./TeamName";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 export interface PlayerStatsRow {
   id: string;
@@ -12,6 +14,7 @@ export interface PlayerStatsRow {
   fours: number;
   sixes: number;
   wickets: number;
+  isIcon?: boolean;
 }
 
 const COLUMNS: Array<[string, string, (row: PlayerStatsRow) => number]> = [
@@ -34,9 +37,9 @@ const TeamPlayerStats: React.FC<{ teamName: string; players: PlayerStatsRow[]; d
   >
     <AccordionSummary
       expandIcon={<ExpandMoreRounded sx={{ color: SOFT }} />}
-      sx={{ minHeight: 60, px: { xs: 2, sm: 2.5 }, "& .MuiAccordionSummary-content": { alignItems: "baseline", flexWrap: "wrap", columnGap: 1.25, minWidth: 0 } }}
+      sx={{ minHeight: 60, px: { xs: 2, sm: 2.5 }, "& .MuiAccordionSummary-content": { alignItems: "center", flexWrap: "wrap", columnGap: 1.25, minWidth: 0 } }}
     >
-      <Typography sx={{ minWidth: 0, fontSize: 16.5, fontWeight: 800, color: INK, overflowWrap: "anywhere" }}>{teamName}</Typography>
+      <Typography sx={{ minWidth: 0, fontSize: 16.5, fontWeight: 800, color: INK, overflowWrap: "anywhere" }}><TeamName name={teamName} size={30} /></Typography>
       <Typography sx={{ fontSize: 13.5, color: SOFT }}>
         {players.length} {players.length === 1 ? "player" : "players"}
       </Typography>
@@ -60,6 +63,7 @@ const TeamPlayerStats: React.FC<{ teamName: string; players: PlayerStatsRow[]; d
             <Box component="tr" key={row.id} sx={{ borderTop: "1px solid #edf2ef" }}>
               <Box component="th" scope="row" sx={{ ...cellSx, textAlign: "left", fontSize: 15, lineHeight: 1.35, fontWeight: 600, color: INK, overflowWrap: "anywhere" }}>
                 {row.name}
+                {row.isIcon && <IconPlayerBadge />}
                 {row.username && <Box component="span" sx={{ display: "block", fontSize: 13, fontWeight: 400, color: SOFT }}>@{row.username}</Box>}
               </Box>
               {COLUMNS.map(([label, , value]) => (

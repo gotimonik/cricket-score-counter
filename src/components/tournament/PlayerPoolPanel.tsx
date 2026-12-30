@@ -32,6 +32,7 @@ import PlayerPicker, { type PickedPlayer } from "../player/PlayerPicker";
 import MyPlayersDialog, { refreshMyPlayers } from "../player/MyPlayersDialog";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx, softChipSx } from "./softCard";
 import { boardButtonSx, ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
+import TeamName from "./TeamName";
 
 /**
  * "Start with players": the organizer adds everyone who's playing, then
@@ -324,7 +325,7 @@ const PlayerPoolPanel: React.FC<Props> = ({ tournament, teams, onTournamentSaved
               >
                 <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
                   <Typography sx={{ fontSize: 16, fontWeight: 800, color: INK, minWidth: 0, overflowWrap: "anywhere" }}>
-                    {team.name}
+                    <TeamName id={team.id} name={team.name} size={30} />
                     <Box component="span" sx={{ color: SOFT, fontWeight: 500, fontSize: 13.5 }}>
                       {" "}· {(team.players ?? []).length} players
                     </Box>

@@ -67,7 +67,7 @@ const NotFound: React.FC = () => {
           </Typography>
           <Box sx={{ mt: 3, mb: 2, background: '#fff', borderRadius: 2, boxShadow: '0 1px 4px 0 color-mix(in srgb, var(--app-accent-end, #185a9d) 13%, transparent 87%)', p: 2 }}>
             <strong>{t("About Cricket Score Counter:")}</strong>
-            <ul style={{ margin: '8px 0 0 16px', padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1))", textAlign: 'left' }}>
+            <ul style={{ margin: '8px 0 0 16px', padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1) * var(--app-text-fit, 1))", textAlign: 'left' }}>
               <li>{t("Track live cricket scores for any match, anywhere.")}</li>
               <li>{t("Set up your own match, invite friends, and keep score ball-by-ball.")}</li>
               <li>{t("Perfect for street, club, or school games.")}</li>

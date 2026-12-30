@@ -27,6 +27,9 @@ export type OverlayOptions = {
   /** The toss as it happens, before the match. Off on streams unless asked for: the video runs
    *  behind, so the card would tell before viewers see it land. Always on in TV view. */
   toss: boolean;
+  /** Sponsors play their video and sound. Off on streams unless asked for (YouTube doesn't allow
+   *  sponsors' video ads inside a video): they show as a still card. Always on in TV view. */
+  ads: boolean;
   layout: "wide" | "stacked" | "auto";
 };
 
@@ -38,9 +41,13 @@ export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership"
   // The last ball again: a ribbon here, the video itself on the phone that films (LiveStreamActivity)
   | "replay"
   // Match analysis
-  | "fow" | "overs" | "manhattan" | "worm" | "runrate" | "wagon" | "teams" | "equation" | "mvp"
+  | "fow" | "overs" | "manhattan" | "worm" | "runrate" | "wagon" | "teams" | "equation" | "mvp" | "crease"
   // Tournament, and a free message
-  | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "sponsors" | "message";
+  | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "sponsors" | "message"
+  // One sponsor's photo, video and sound, once
+  | "sponsor"
+  // Not a card: the commentary turned on or off for the tournament (`off`)
+  | "commentary";
 
 /** "player" card: whose profile and stats to show. */
 export type OverlayPlayerPick = { name: string; team: string };
@@ -61,10 +68,19 @@ export type OverlayScenePayload = {
   /** "compare": the two players. */
   players?: OverlayPlayerPick[];
   message?: OverlayMessage;
+  /** "sponsor": the id of the one that plays. */
+  sponsor?: string;
+  /** "commentary" */
+  off?: boolean;
 };
 
 /** "message" card, e.g. "Drinks break". */
-export type OverlayMessage = { title: string; detail: string };
+export type OverlayMessage = {
+  title: string;
+  detail: string;
+  /** The sponsor of the drinks break plays first. */
+  cue?: "drinks";
+};
 
 type OverlayLeader = { name: string; team: string; value: number; detail: string };
 /** GET /api/v1/live/:code/tournament-stats */
@@ -80,7 +96,7 @@ export type OverlayTournamentStats = {
 };
 
 /** What a card needs besides its kind (OVERLAY_SCENE_SET). */
-export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message">;
+export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message" | "sponsor">;
 
 /**
  * ?bg= for the overlay page. Transparent by default (drawn over the video);

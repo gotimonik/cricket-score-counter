@@ -35,11 +35,11 @@ const ScoringPaceNotice: React.FC<{
           action={
             <>
               {onUndo && (
-                <Button type="button" onClick={onUndo} data-ga-click="fast_scoring_undo" sx={{ minHeight: 40, fontWeight: 900, textTransform: "none", color: "#4a2e00" }}>
+                <Button type="button" onClick={onUndo} data-ga-click="fast_scoring_undo" sx={{ minHeight: { xs: 36, sm: 40 }, fontWeight: 900, textTransform: "none", color: "#4a2e00" }}>
                   {t("Undo")}
                 </Button>
               )}
-              <Button type="button" onClick={onClose} sx={{ minHeight: 40, minWidth: 0, fontWeight: 800, textTransform: "none", color: "#4a2e00" }}>
+              <Button type="button" onClick={onClose} sx={{ minHeight: { xs: 36, sm: 40 }, minWidth: 0, fontWeight: 800, textTransform: "none", color: "#4a2e00" }}>
                 {t("OK")}
               </Button>
             </>
@@ -57,10 +57,10 @@ const ScoringPaceNotice: React.FC<{
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, flexWrap: "wrap" }}>
-          <Button type="button" onClick={onMistake} data-ga-click="fast_scoring_mistake" sx={{ minHeight: 44, fontWeight: 800, textTransform: "none", color: "#0F2E25" }}>
+          <Button type="button" onClick={onMistake} data-ga-click="fast_scoring_mistake" sx={{ minHeight: { xs: 38, sm: 44 }, fontWeight: 800, textTransform: "none", color: "#0F2E25" }}>
             {t("It was a mistake")}
           </Button>
-          <Button type="button" variant="contained" onClick={onCatchingUp} data-ga-click="fast_scoring_catching_up" sx={{ minHeight: 44, fontWeight: 900, textTransform: "none" }}>
+          <Button type="button" variant="contained" onClick={onCatchingUp} data-ga-click="fast_scoring_catching_up" sx={{ minHeight: { xs: 38, sm: 44 }, fontWeight: 900, textTransform: "none" }}>
             {t("I'm catching up")}
           </Button>
         </DialogActions>

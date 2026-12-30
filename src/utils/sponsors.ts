@@ -1,4 +1,22 @@
+import { Capacitor } from "@capacitor/core";
 import { resolveApiMediaUrl } from "./mediaUrl";
+
+/** What a sponsor is called. The last four also play by themselves on the big screen. Same list in the backend. */
+export const SPONSOR_ROLES = [
+  { id: "title", label: "Title sponsor" },
+  { id: "coTitle", label: "Co-title sponsor" },
+  { id: "poweredBy", label: "Powered by" },
+  { id: "associate", label: "Associate sponsor" },
+  { id: "ball", label: "Ball sponsor" },
+  { id: "four", label: "Four sponsor" },
+  { id: "six", label: "Six sponsor" },
+  { id: "wicket", label: "Wicket sponsor" },
+  { id: "drinks", label: "Drinks break sponsor" },
+] as const;
+export type SponsorRole = (typeof SPONSOR_ROLES)[number]["id"];
+/** What makes a sponsor play by itself. */
+export const SPONSOR_CUES = ["four", "six", "wicket", "drinks"] as const;
+export type SponsorCue = (typeof SPONSOR_CUES)[number];
 
 /** A tournament sponsor. The first in the list is the main sponsor. */
 export interface Sponsor {
@@ -10,12 +28,23 @@ export interface Sponsor {
   link: string;
   /** A light logo: shown on a dark tile instead of a white one. */
   dark: boolean;
+  /** These are missing on older servers and in auctions. */
+  roles?: SponsorRole[];
+  /** The organizer's own words, e.g. "Trophy sponsor". */
+  roleText?: string;
+  /** Shown big when the sponsor plays: the video, else the photo, else the logo. */
+  photoUrl?: string;
+  videoUrl?: string;
+  /** Plays instead of the video's own sound. */
+  audioUrl?: string;
 }
 export const MAX_SPONSORS = 12;
 
 /** Sponsors from the server (missing on older servers), with logo links that load from anywhere. */
-export const readSponsors = (value: unknown): Sponsor[] =>
-  (Array.isArray(value) ? value : [])
+export const readSponsors = (value: unknown): Sponsor[] => {
+  // Not in the phone apps yet (utils/bigScreenAccess.ts): there a sponsor is a logo, as before.
+  const plays = !Capacitor.isNativePlatform();
+  return (Array.isArray(value) ? value : [])
     .filter((s): s is Partial<Sponsor> & { name: string } => Boolean(s) && typeof s.name === "string" && Boolean(s.name.trim()))
     .map((s) => ({
       id: String(s.id ?? s.name),
@@ -23,7 +52,41 @@ export const readSponsors = (value: unknown): Sponsor[] =>
       logoUrl: resolveApiMediaUrl(typeof s.logoUrl === "string" ? s.logoUrl : ""),
       link: typeof s.link === "string" && /^https?:\/\//i.test(s.link) ? s.link : "",
       dark: s.dark === true,
+      ...(plays
+        ? {
+            ...(Array.isArray(s.roles) ? { roles: SPONSOR_ROLES.map((r) => r.id).filter((id) => s.roles!.includes(id)) } : {}),
+            ...(typeof s.roleText === "string" ? { roleText: s.roleText } : {}),
+            ...(typeof s.photoUrl === "string" ? { photoUrl: resolveApiMediaUrl(s.photoUrl) } : {}),
+            ...(typeof s.videoUrl === "string" ? { videoUrl: resolveApiMediaUrl(s.videoUrl) } : {}),
+            ...(typeof s.audioUrl === "string" ? { audioUrl: resolveApiMediaUrl(s.audioUrl) } : {}),
+          }
+        : {}),
     }));
+};
+
+/** The organizer's own kinds are kept as one text: "Trophy sponsor · Food partner". */
+const OWN_BETWEEN = " · ";
+export const MAX_OWN_KINDS = 3;
+export const MAX_OWN_KIND = 40;
+export const ownKinds = (s: Pick<Sponsor, "roleText">): string[] => (s.roleText ?? "").split("·").map((k) => k.trim()).filter(Boolean);
+/** With one more: not twice, not one of the ready-made kinds' names, and not more than fit. */
+export const addOwnKind = (roleText: string | undefined, typed: string): string => {
+  const kinds = ownKinds({ roleText });
+  const kind = typed.replace(/·/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_OWN_KIND).trim();
+  const known = [...kinds, ...SPONSOR_ROLES.map((r) => r.label)].some((k) => k.toLowerCase() === kind.toLowerCase());
+  return (kind && !known && kinds.length < MAX_OWN_KINDS ? [...kinds, kind] : kinds).join(OWN_BETWEEN);
+};
+export const removeOwnKind = (roleText: string | undefined, kind: string): string => ownKinds({ roleText }).filter((k) => k !== kind).join(OWN_BETWEEN);
+
+/** "Title sponsor · Six sponsor", the organizer's own words first; "" without a role. */
+export const sponsorTitles = (s: Sponsor): string[] => [
+  ...ownKinds(s),
+  ...SPONSOR_ROLES.filter((r) => s.roles?.includes(r.id)).map((r) => r.label),
+];
+/** The one title that fits next to a logo. */
+export const sponsorTitle = (s: Sponsor): string => sponsorTitles(s)[0] ?? "";
+export const sponsorsOf = (list: Sponsor[], cue: SponsorCue): Sponsor[] => list.filter((s) => s.roles?.includes(cue));
+export const hasSponsorSound = (list: Sponsor[]): boolean => list.some((s) => s.audioUrl || s.videoUrl);
 
 /** Mostly white or very light, where it isn't see-through: it would vanish on a white tile. */
 export const isLightPicture = (pixels: ArrayLike<number>): boolean => {

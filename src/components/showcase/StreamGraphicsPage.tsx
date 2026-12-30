@@ -60,8 +60,8 @@ const StreamGraphicsPage: React.FC = () => (
           text="You score on your phone. The score, the animations and the cards appear on your YouTube or Facebook video by themselves. Try all of them here, on the real thing."
           actions={
             <>
-              <Button variant="contained" color="secondary" size="large" href="#try" sx={{ minHeight: 54, fontSize: 17 }}>Try the graphics</Button>
-              <Button size="large" href="#setup" sx={{ minHeight: 54, fontSize: 17, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>How to set it up</Button>
+              <Button variant="contained" color="secondary" size="large" href="#try" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 } }}>Try the graphics</Button>
+              <Button size="large" href="#setup" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>How to set it up</Button>
             </>
           }
           aside={<Figures items={[[String(OVERLAY_DESIGNS.length), "ready-made score bars"], [String(DEMO_MOMENTS.length), "animations"], [String(cards), "cards and graphs"], ["Free", "for every match"]]} />}
@@ -83,7 +83,7 @@ const StreamGraphicsPage: React.FC = () => (
           <Points items={EXTRAS} />
         </Section>
 
-        <Section title="A control panel for whoever runs the stream" text={`${PANEL_ACTIONS.length} buttons put cards on the video from the computer, so the scorer can keep scoring. Each button has a key, and you can change the keys. Open it from Share, next to the overlay link.`}>
+        <Section title="A control panel for whoever runs the stream" text={`${PANEL_ACTIONS.filter((a) => !a.bigScreen).length} buttons put cards on the video from the computer, so the scorer can keep scoring. Each button has a key, and you can change the keys. Open it from Share, next to the overlay link.`}>
           <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", columnGap: 3, gridTemplateColumns: { xs: "repeat(auto-fill, minmax(150px, 1fr))", sm: "repeat(auto-fill, minmax(190px, 1fr))" } }}>
             {PANEL_ACTIONS.map((a) => (
               <Box component="li" key={a.id} sx={{ display: "flex", alignItems: "center", gap: 1.25, py: 0.75, borderTop: `1px solid ${A.line}`, fontSize: 15.5, color: A.ink }}>

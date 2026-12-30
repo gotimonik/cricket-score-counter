@@ -28,6 +28,7 @@ import useUrlTab from "../../hooks/useUrlTab";
 import { statCardBackground, statTileBackground } from "../../utils/cardSurface";
 import { premiumTableSx } from "../ui/premiumTable";
 import SlideTabs from "../ui/SlideTabs";
+import TeamName from "../tournament/TeamName";
 
 type View = "points" | "mvp" | "batting" | "bowling" | "boundaries" | "records";
 const STAT_VIEWS: readonly View[] = ["points", "mvp", "batting", "bowling", "boundaries", "records"];
@@ -74,7 +75,7 @@ interface Leader {
 const PlayerCell: React.FC<{ row: { name: string; teamName: string } }> = ({ row }) => (
   <>
     <Typography sx={{ fontWeight: 800, color: "#0F2E25", fontSize: { xs: 13, sm: 14 }, lineHeight: 1.25 }}>{row.name}</Typography>
-    <Typography sx={{ color: "#6b7a74", fontSize: { xs: 11, sm: 12 }, fontWeight: 600, lineHeight: 1.25 }}>{row.teamName}</Typography>
+    <Typography sx={{ color: "#6b7a74", fontSize: { xs: 11, sm: 12 }, fontWeight: 600, lineHeight: 1.25 }}><TeamName name={row.teamName} size={16} /></Typography>
   </>
 );
 
@@ -298,7 +299,7 @@ const TournamentPlayerStatsPanel: React.FC<{
               {l.row?.name ?? "—"}
             </Typography>
             <Typography sx={{ fontSize: 11.5, color: "#6b7a74", fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word" }}>
-              {l.row ? `${l.row.teamName}${l.hint ? ` · ${l.hint}` : ""}` : l.hint}
+              {l.row ? <><TeamName name={l.row.teamName} size={16} />{l.hint ? ` · ${l.hint}` : ""}</> : l.hint}
             </Typography>
           </Box>
         ))}

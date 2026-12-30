@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
 import { statCardBackground } from "../../utils/cardSurface";
-import type { Sponsor } from "../../utils/sponsors";
+import { sponsorTitle, type Sponsor } from "../../utils/sponsors";
 import SponsorLogo from "./SponsorLogo";
 
 const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = ({ sponsor, main = false, compact = false }) => {
@@ -12,6 +12,11 @@ const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = 
       {sponsor.logoUrl && !compact && (
         <Typography component="span" sx={{ display: "block", mt: 0.5, textAlign: "center", fontWeight: 800, fontSize: 12.5, lineHeight: 1.2, color: "#26343f", overflowWrap: "anywhere" }}>
           {sponsor.name}
+        </Typography>
+      )}
+      {!compact && sponsorTitle(sponsor) && (
+        <Typography component="span" sx={{ display: "block", mt: 0.25, textAlign: "center", fontWeight: 700, fontSize: 12, lineHeight: 1.2, color: "#7a5300", overflowWrap: "anywhere" }}>
+          {sponsorTitle(sponsor)}
         </Typography>
       )}
     </>

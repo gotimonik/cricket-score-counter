@@ -251,7 +251,8 @@ const SlideTabs = React.forwardRef<HTMLDivElement, SlideTabsProps>(function Slid
             "& .MuiTab-root": {
               position: "relative",
               zIndex: 1,
-              minHeight: m.height,
+              // Never too low to tap on a phone (utils/phoneText.ts makes sizes smaller there).
+              minHeight: `max(${Math.min(m.height, 32)}px, calc(${m.height}px * var(--app-size-fit, 1)))`,
               minWidth: 0,
               flex: fill ? "1 0 auto" : "0 0 auto",
               py: 0,

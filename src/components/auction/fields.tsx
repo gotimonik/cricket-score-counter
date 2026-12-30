@@ -43,7 +43,7 @@ export const Choice = <T extends string | number>({ label, options, value, onPic
     <Typography sx={{ fontWeight: 700, fontSize: 14.5, mb: 0.75 }}>{label}</Typography>
     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
       {options.map(([v, text]) => (
-        <Button key={v} aria-pressed={v === value} onClick={() => onPick(v)} sx={{ minHeight: 44, px: 1.75, color: v === value ? "#fff" : A.ink, background: v === value ? A.board : "#fff", border: `1.5px solid ${v === value ? A.board : "#c3d2cb"}`, "&:hover": { background: v === value ? A.boardLight : "#f3f7f5" } }}>{text}</Button>
+        <Button key={v} aria-pressed={v === value} onClick={() => onPick(v)} sx={{ minHeight: { xs: 38, sm: 44 }, px: 1.75, color: v === value ? "#fff" : A.ink, background: v === value ? A.board : "#fff", border: `1.5px solid ${v === value ? A.board : "#c3d2cb"}`, "&:hover": { background: v === value ? A.boardLight : "#f3f7f5" } }}>{text}</Button>
       ))}
     </Box>
   </Box>

@@ -33,6 +33,7 @@ import {
   StadiumRounded,
   TableChartRounded,
 } from "@mui/icons-material";
+import PreviewableImage from "./ui/ImagePreview";
 import SponsorStrip from "./tournament/SponsorStrip";
 import TournamentHero from "./tournament/TournamentHero";
 import { readSponsors } from "../utils/sponsors";
@@ -71,6 +72,10 @@ import { goldButtonSx as primaryButtonSx } from "./ui/Pavilion";
 import { formatDate, ink, muted, sectionSx } from "./profile/ProfileUi";
 import { scoreDetailSx, scoreNameSx, scoreTableSx } from "./scorecard/scoreTableSx";
 import SlideTabs from "./ui/SlideTabs";
+import TeamDetailsDialog, { type TeamDetails } from "./tournament/TeamDetailsDialog";
+import TeamName, { TournamentTeamsProvider } from "./tournament/TeamName";
+import { teamMatches } from "./tournament/teamMatches";
+import IconPlayerBadge from "./player/IconPlayerBadge";
 
 type TabKey = "table" | "matches" | "stats" | "squads" | "info";
 const TABS: readonly TabKey[] = ["table", "matches", "stats", "squads", "info"];
@@ -319,6 +324,8 @@ const ScorecardDialog: React.FC<{
 const PublicTournamentPage: React.FC = () => {
   const { tournamentId = "" } = useParams();
   const [insightsTeam, setInsightsTeam] = React.useState<{ id: string; name: string } | null>(null);
+  /** The team whose players and matches are open. */
+  const [openedTeamId, setOpenedTeamId] = React.useState("");
   const navigate = useNavigate();
   const [data, setData] = React.useState<PublicTournamentResponse | null>(() => peekPage<PublicTournamentResponse>(`tournament|${tournamentId}`));
   const [error, setError] = React.useState("");
@@ -350,6 +357,7 @@ const PublicTournamentPage: React.FC = () => {
   }, [tournamentId]);
 
   const t = data?.tournament;
+  const namedTeams = React.useMemo(() => (data?.teams ?? []).map((team) => ({ id: team.id, name: team.name, logoUrl: resolveApiMediaUrl(team.logoUrl) || undefined })), [data]);
   const completed = (data?.matches ?? []).filter((m) => m.status === "completed");
   const live = (data?.matches ?? []).filter((m) => m.status === "in_progress");
 
@@ -414,8 +422,33 @@ const PublicTournamentPage: React.FC = () => {
     if (t) setShareOpen(true);
   };
 
+  const openedTeam = data?.teams.find((team) => team.id === openedTeamId);
+  const openedRow = data?.pointsTable.find((row) => row.teamId === openedTeamId);
+  const openedTable = tablesByGroup(data?.pointsTable ?? [], groups).find((table) => table.rows.some((row) => row.teamId === openedTeamId));
+  const openedDetails: TeamDetails | null =
+    t && data && openedTeam && openedRow
+      ? {
+          id: openedTeam.id,
+          name: openedTeam.name,
+          logoUrl: resolveApiMediaUrl(openedTeam.logoUrl) || undefined,
+          captainName: openedTeam.captainName,
+          stats: [
+            [openedTable?.name ? `In ${openedTable.name}` : "Place", openedTable ? openedTable.rows.findIndex((row) => row.teamId === openedTeamId) + 1 : "–"],
+            ["Points", openedRow.points],
+            [rateColumn(isTestTournament(t)).label, `${openedRow.netRunRate > 0 ? "+" : ""}${Number(openedRow.netRunRate).toFixed(3)}`],
+            ["Played", openedRow.played],
+            ["Won", openedRow.won],
+            ["Lost", openedRow.lost],
+            [isTestTournament(t) ? "Drawn / tied" : "Tied / no result", openedRow.tied + openedRow.noResult],
+            ["Runs", openedRow.runsFor ?? "–"],
+          ],
+          players: openedTeam.players.map((p, i) => ({ key: `${p.name}-${i}`, name: p.name, role: p.role, isIcon: p.isIcon, avatarUrl: p.player?.avatarUrl, profileId: p.player?.id })),
+          matches: teamMatches(openedTeam.id, data.matches, upcomingFixtures),
+        }
+      : null;
+
   return (
-    <>
+    <TournamentTeamsProvider teams={namedTeams}>
       <MetaHelmet
         pageTitle={t ? `${t.name} – Points table, results & stats` : "Tournament"}
         description={t ? `${t.name} in ${t.location}: live points table, match results, scorecards, top run-scorers and wicket-takers.` : "Cricket tournament"}
@@ -514,7 +547,7 @@ const PublicTournamentPage: React.FC = () => {
                         </Box>
                         <Box sx={{ minWidth: 0 }}>
                           <Typography sx={{ color: "#7a5300", fontWeight: 800, fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.5 }}>Champions</Typography>
-                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }}>{champion.name}</Typography>
+                          <Typography sx={{ color: ink, fontWeight: 900, fontSize: { xs: 17, sm: 19 } }}><TeamName id={champion.id} name={champion.name} size={30} /></Typography>
                         </Box>
                       </Stack>
                     )}
@@ -590,12 +623,15 @@ const PublicTournamentPage: React.FC = () => {
                             <td style={{ verticalAlign: "middle", ...(i < shown(table.rows.length, tableIndex) ? { boxShadow: "inset 4px 0 0 #2f8a68" } : {}) }}>
                               <Stack direction="row" spacing={{ xs: 0.75, sm: 1 }} alignItems="center" sx={{ minWidth: 0 }}>
                                 <Typography sx={{ fontWeight: 900, color: muted, width: 16, flex: "none", fontSize: 13, textAlign: "center" }}>{i + 1}</Typography>
-                                <Avatar src={resolveApiMediaUrl(row.logoUrl) || undefined} sx={{ width: 24, height: 24, fontSize: 11, fontWeight: 900, flex: "none" }}>
-                                  {row.name[0]}
-                                </Avatar>
-                                <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 13, sm: 14 }, lineHeight: 1.2, minWidth: 0, wordBreak: "break-word" }}>
-                                  {row.name}
-                                </Typography>
+                                <Box
+                                  component="button"
+                                  type="button"
+                                  data-ga-click="points_table_team"
+                                  onClick={() => setOpenedTeamId(row.teamId)}
+                                  sx={{ minWidth: 0, minHeight: 36, p: 0, border: 0, background: "none", fontFamily: "inherit", fontWeight: 800, color: ink, fontSize: { xs: 13, sm: 14 }, lineHeight: 1.2, textAlign: "left", cursor: "pointer", borderRadius: 1, textDecoration: "underline", textDecorationColor: "rgba(15,46,37,0.25)", textUnderlineOffset: "4px", "&:hover": { textDecorationColor: ink }, "&:focus-visible": { outline: "3px solid #D9B45A" } }}
+                                >
+                                  <TeamName id={row.teamId} name={row.name} />
+                                </Box>
                               </Stack>
                             </td>
                             <td style={{ verticalAlign: "middle" }}>{row.played}</td>
@@ -686,9 +722,9 @@ const PublicTournamentPage: React.FC = () => {
                           </Box>
                           <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                              {f.team1.name}{" "}
+                              <TeamName id={f.team1.id} name={f.team1.name} />{" "}
                               <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
-                              {f.team2.name}
+                              <TeamName id={f.team2.id} name={f.team2.name} />
                             </Typography>
                             <Typography sx={{ color: muted, fontWeight: 700, fontSize: 12 }}>
                               Match {f.number}{f.group ? ` · ${f.group}` : ""}{f.round ? ` · Round ${f.round}` : ""}
@@ -723,9 +759,9 @@ const PublicTournamentPage: React.FC = () => {
                             </Box>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                               <Typography sx={{ fontWeight: 800, color: ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                                {p.team1?.name ?? p.seed1}{" "}
+                                {p.team1 ? <TeamName id={p.team1.id} name={p.team1.name} /> : p.seed1}{" "}
                                 <Box component="span" sx={{ color: muted, fontWeight: 600 }}>vs</Box>{" "}
-                                {p.team2?.name ?? p.seed2}
+                                {p.team2 ? <TeamName id={p.team2.id} name={p.team2.name} /> : p.seed2}
                               </Typography>
                               <Typography sx={{ color: isFinal ? "#7a5300" : muted, fontWeight: 800, fontSize: 12 }}>
                                 {p.label}
@@ -733,7 +769,7 @@ const PublicTournamentPage: React.FC = () => {
                                   const overs = oversForSlot(t, p.slot);
                                   return overs !== t.oversPerMatch ? ` · ${overs} overs` : "";
                                 })()}
-                                {!p.ready ? " · teams decided after " + (p.seed1.startsWith("Winner ") ? (p.slot === "F" ? "the semi-finals" : "the quarter-finals") : "the points table is final") : ""}
+                                {!p.ready ? " · teams decided after " + (p.seed2.startsWith("Winner ") ? (p.slot !== "F" ? "the quarter-finals" : p.seed1.startsWith("Winner ") ? "the semi-finals" : "the semi-final") : "the points table is final") : ""}
                               </Typography>
                             </Box>
                             {upNext && (
@@ -798,9 +834,9 @@ const PublicTournamentPage: React.FC = () => {
                             const won = winnerName === name;
                             const lost = Boolean(winnerName) && !won;
                             return (
-                              <Stack key={name} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1.5} sx={{ py: 0.2 }}>
+                              <Stack key={name} direction="row" justifyContent="space-between" alignItems="center" spacing={1.5} sx={{ py: 0.35 }}>
                                 <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                                  {name}
+                                  <TeamName name={name} />
                                 </Typography>
                                 <Typography sx={{ fontWeight: won ? 900 : 700, color: lost ? "#7b8794" : ink, fontSize: { xs: 14, sm: 14.5 }, whiteSpace: "nowrap", flex: "none", fontVariantNumeric: "tabular-nums" }}>
                                   {own.length > 1 || inn?.teamInnings ? (
@@ -847,9 +883,11 @@ const PublicTournamentPage: React.FC = () => {
                   {data.teams.map((team) => (
                     <Paper key={team.id} elevation={0} sx={sectionSx}>
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                        <Avatar src={resolveApiMediaUrl(team.logoUrl) || undefined} sx={{ width: 34, height: 34, fontWeight: 900 }}>
-                          {team.name[0]}
-                        </Avatar>
+                        <PreviewableImage src={resolveApiMediaUrl(team.logoUrl) || undefined} name={team.name} radius="12px">
+                          <Avatar variant="rounded" src={resolveApiMediaUrl(team.logoUrl) || undefined} sx={{ width: 48, height: 48, borderRadius: "12px", fontWeight: 900, ...(team.logoUrl ? { background: "#fff", boxShadow: "0 0 0 1px rgba(15,46,37,0.12)", "& img": { objectFit: "contain", p: "4px", boxSizing: "border-box" } } : {}) }}>
+                            {team.name[0]}
+                          </Avatar>
+                        </PreviewableImage>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography sx={{ fontWeight: 900, color: ink }}>{team.name}</Typography>
                           {team.captainName && <Typography sx={{ color: muted, fontSize: 12.5, fontWeight: 600 }}>Captain: {team.captainName}</Typography>}
@@ -878,7 +916,7 @@ const PublicTournamentPage: React.FC = () => {
                               sx={{ py: 0.4, px: 0.5, borderRadius: 1.5, cursor: p.player ? "pointer" : "default", "&:hover": p.player ? { background: "#f6f9fb" } : undefined }}
                             >
                               <PlayerAvatar name={p.name} avatarUrl={p.player?.avatarUrl} size={28} />
-                              <Typography sx={{ fontWeight: 800, color: p.player ? "#185a9d" : ink, fontSize: 14, flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>{p.name}</Typography>
+                              <Typography sx={{ fontWeight: 800, color: p.player ? "#185a9d" : ink, fontSize: 14, flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>{p.name}{p.isIcon && <IconPlayerBadge />}</Typography>
                               {p.role && <Typography sx={{ color: muted, fontSize: 12, fontWeight: 700, flex: "none", textTransform: "capitalize" }}>{p.role}</Typography>}
                             </Stack>
                           ))}
@@ -928,7 +966,16 @@ const PublicTournamentPage: React.FC = () => {
         />
       )}
       <TeamInsightsDialog tournamentId={tournamentId} team={insightsTeam} onClose={() => setInsightsTeam(null)} />
-    </>
+      <TeamDetailsDialog
+        team={openedDetails}
+        onClose={() => setOpenedTeamId("")}
+        onPlayer={(id) => navigate(`/players/${id}`)}
+        onInsights={() => {
+          if (openedTeam) setInsightsTeam({ id: openedTeam.id, name: openedTeam.name });
+          setOpenedTeamId("");
+        }}
+      />
+    </TournamentTeamsProvider>
   );
 };
 

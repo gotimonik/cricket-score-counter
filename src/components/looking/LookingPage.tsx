@@ -180,7 +180,7 @@ const LookingPage: React.FC = () => {
           <FilterBar watch={[tab, kind, search].join("|")}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
               <BarSwitch label={t("Board or my posts")} ga="looking_tab" options={[{ value: "board", text: t("Board") }, { value: "mine", text: t(phone ? "My posts" : "My posts and replies") }]} value={tab} onPick={setTab} />
-              <Button startIcon={<AddRounded />} onClick={write} aria-label={t("Post what you need")} data-ga-click="looking_new" sx={{ ...goldButtonSx, flexShrink: 0, minHeight: 46, px: 2 }}>
+              <Button startIcon={<AddRounded />} onClick={write} aria-label={t("Post what you need")} data-ga-click="looking_new" sx={{ ...goldButtonSx, flexShrink: 0, minHeight: { xs: 40, sm: 46 }, px: 2 }}>
                 {t(phone ? "Post" : "Post what you need")}
               </Button>
             </Box>
@@ -214,7 +214,7 @@ const LookingPage: React.FC = () => {
             )}
             {tab === "board" && (!phone || !(searching || query)) && (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                  {phone && <Button onClick={() => setSearching(true)} aria-label={t("Search by city, area or team")} data-ga-click="looking_search" sx={{ ...barButtonSx, width: 44, minHeight: 44, px: 0 }}>
+                  {phone && <Button onClick={() => setSearching(true)} aria-label={t("Search by city, area or team")} data-ga-click="looking_search" sx={{ ...barButtonSx, width: 44, minHeight: { xs: 38, sm: 44 }, px: 0 }}>
                     <SearchRounded />
                   </Button>}
                   <BarChips<LookingKind | ""> label={t("What they are looking for")} ga="looking_filter" options={kindChoices} value={kind} onPick={setKind} />

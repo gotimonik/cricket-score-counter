@@ -64,7 +64,7 @@ const DummyMatchBar: React.FC<{
       size="small"
       aria-pressed={pace === value}
       onClick={() => setPace(value)}
-      sx={{ minHeight: 40, px: 1.5, borderRadius: 2, textTransform: "none", fontWeight: 800, color: pace === value ? "#fff" : "#7a4b00", background: pace === value ? "#7a4b00" : "#fff", border: "1px solid #7a4b00", "&:hover": { background: pace === value ? "#7a4b00" : "#fff6df" } }}
+      sx={{ minHeight: { xs: 36, sm: 40 }, px: 1.5, borderRadius: 2, textTransform: "none", fontWeight: 800, color: pace === value ? "#fff" : "#7a4b00", background: pace === value ? "#7a4b00" : "#fff", border: "1px solid #7a4b00", "&:hover": { background: pace === value ? "#7a4b00" : "#fff6df" } }}
     >
       {label}
     </Button>

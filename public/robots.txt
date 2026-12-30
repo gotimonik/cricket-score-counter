@@ -3,5 +3,6 @@ Allow: /
 Disallow: /overlay/
 Disallow: /camera/
 Disallow: /panel/
+Disallow: /screen/
 
 Sitemap: https://www.cricket-score-counter.com/sitemap.xml

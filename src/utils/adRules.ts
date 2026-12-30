@@ -13,7 +13,7 @@ export const adsAllowed = (): boolean => !isAdFree();
  * pictures (stream overlay, TV view, camera), one-button hand-over pages, and
  * admin tools (the owner's own views and taps would count as invalid).
  */
-const WITHOUT = /^\/(create-game|overlay|tv|camera|panel|score-here|scorer-invite|admin)(\/|$)/;
+const WITHOUT = /^\/(create-game|overlay|tv|camera|panel|screen|score-here|scorer-invite|admin)(\/|$)/;
 const MATCH = /^\/(join-game|match-history)\/[^/]/;
 
 /** Where an auction is run or bid in: every tap counts there, and they need the whole screen. */

@@ -13,7 +13,7 @@ import { agoText, dayText, headline, KINDS } from "./labels";
 export const darkButtonSx = {
   borderRadius: 99,
   px: 2.25,
-  minHeight: 42,
+  minHeight: { xs: 36, sm: 42 },
   fontWeight: 800,
   textTransform: "none",
   color: "#fff",
@@ -21,7 +21,7 @@ export const darkButtonSx = {
   "&:hover": { background: "#1a4638" },
   "&.Mui-disabled": { color: "#fff", background: "#7d8f88" },
 } as const;
-export const quietButtonSx = { borderRadius: 99, px: 1.75, minHeight: 40, fontWeight: 800, textTransform: "none", color: INK } as const;
+export const quietButtonSx = { borderRadius: 99, px: 1.75, minHeight: { xs: 36, sm: 40 }, fontWeight: 800, textTransform: "none", color: INK } as const;
 
 /** A phone number to tap. */
 export const PhoneLink: React.FC<{ number: string }> = ({ number }) => (

@@ -30,6 +30,10 @@ export interface CompletedMatchRecord {
   resultText: string;
   innings: MatchInningSummary[];
   snapshot: ScoreState;
+  /** Not in anyone's account yet (utils/keepMatches.ts). */
+  phoneOnly?: true;
+  /** The id the server knows this match by, when it was saved while scoring. */
+  clientMatchId?: string;
 }
 
 const COMPLETED_MATCHES_KEY = "cricket-completed-matches";
@@ -278,7 +282,8 @@ export const getCompletedMatchById = (
 
 export const saveCompletedMatch = (
   snapshot: ScoreState,
-  winningTeam: string
+  winningTeam: string,
+  more: Pick<CompletedMatchRecord, "phoneOnly" | "clientMatchId"> = {},
 ): CompletedMatchRecord => {
   const innings = buildInningsSummaries(snapshot);
   const winningSummary = getWinningSummary(snapshot, innings, winningTeam);
@@ -293,6 +298,7 @@ export const saveCompletedMatch = (
     resultText: winningSummary.resultText,
     innings,
     snapshot,
+    ...more,
   };
 
   let matches = [record, ...getCompletedMatches()].slice(0, MAX_COMPLETED_MATCHES);
@@ -307,4 +313,16 @@ export const saveCompletedMatch = (
     }
   }
   return record;
+};
+
+/** It is in someone's account now. */
+export const markMatchKept = (id: string): void => {
+  try {
+    localStorage.setItem(
+      COMPLETED_MATCHES_KEY,
+      JSON.stringify(getCompletedMatches().map(({ phoneOnly, ...match }) => (phoneOnly && match.id !== id ? { ...match, phoneOnly } : match))),
+    );
+  } catch {
+    // Asked again later: saving it twice changes nothing.
+  }
 };

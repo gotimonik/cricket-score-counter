@@ -18,7 +18,7 @@ export interface Place {
 
 const MUTED = "#55665f";
 const size = (px: number) => `calc(${px}px * var(--app-font-scale, 1))`;
-const linkSx = { minHeight: 44, px: 1, textTransform: "none", fontWeight: 800, color: BOARD.green } as const;
+const linkSx = { minHeight: { xs: 38, sm: 44 }, px: 1, textTransform: "none", fontWeight: 800, color: BOARD.green } as const;
 
 /**
  * Every place the app asks "where?": type it, choose it on a map, or paste a

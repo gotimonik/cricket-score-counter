@@ -40,5 +40,7 @@ export interface SavedPlayerTeamInput {
     username?: string;
     role?: string;
     contactNumber?: string;
+    /** Only for a team in a tournament. */
+    isIcon?: boolean;
   }>;
 }

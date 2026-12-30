@@ -91,7 +91,7 @@ const MatchFormatPicker: React.FC<{
         )}
       </Box>
       {!more && (
-        <Button type="button" onClick={() => setMore(true)} endIcon={<ExpandMoreRounded />} data-ga-click="match_format_more" sx={{ mt: 0.5, minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}>
+        <Button type="button" onClick={() => setMore(true)} endIcon={<ExpandMoreRounded />} data-ga-click="match_format_more" sx={{ mt: 0.5, minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}>
           {t("More formats")}
         </Button>
       )}
@@ -100,7 +100,7 @@ const MatchFormatPicker: React.FC<{
           <Typography id="test-days-label" sx={{ mb: 0.75, fontWeight: 800, fontSize: px(14), color: BOARD.green }}>{t("How many days is a match?")}</Typography>
           <ToggleButtonGroup exclusive size="small" value={value.testDays} aria-labelledby="test-days-label" onChange={(_event, testDays) => testDays && onChange({ ...value, testDays })}>
             {Array.from({ length: MAX_TEST_DAYS }, (_, i) => i + 1).map((n) => (
-              <ToggleButton key={n} value={n} data-ga-click={`test_days_${n}`} sx={{ width: 52, minHeight: 44, fontWeight: 800 }}>{n}</ToggleButton>
+              <ToggleButton key={n} value={n} data-ga-click={`test_days_${n}`} sx={{ width: 52, minHeight: { xs: 38, sm: 44 }, fontWeight: 800 }}>{n}</ToggleButton>
             ))}
           </ToggleButtonGroup>
           <Typography sx={{ mt: 0.75, fontSize: px(13), lineHeight: 1.45, color: "#55665f" }}>
@@ -111,8 +111,8 @@ const MatchFormatPicker: React.FC<{
       {showOwn && (
         <Box sx={{ mt: 1, display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: 1 }}>
           <ToggleButtonGroup exclusive size="small" value={value.mode} aria-label={t("Count by")} onChange={(_event, mode) => mode && onChange({ ...value, mode })}>
-            <ToggleButton value="overs" sx={{ px: 2, minHeight: 44, fontWeight: 800, textTransform: "none" }}>{t("Overs")}</ToggleButton>
-            <ToggleButton value="balls" sx={{ px: 2, minHeight: 44, fontWeight: 800, textTransform: "none" }}>{t("Balls")}</ToggleButton>
+            <ToggleButton value="overs" sx={{ px: 2, minHeight: { xs: 38, sm: 44 }, fontWeight: 800, textTransform: "none" }}>{t("Overs")}</ToggleButton>
+            <ToggleButton value="balls" sx={{ px: 2, minHeight: { xs: 38, sm: 44 }, fontWeight: 800, textTransform: "none" }}>{t("Balls")}</ToggleButton>
           </ToggleButtonGroup>
           <TextField
             type="number"

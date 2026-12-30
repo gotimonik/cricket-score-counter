@@ -228,8 +228,10 @@ export const matchStoryCard = async (p: {
   teams: Array<{ name: string; score?: string; overs?: string; batting?: boolean }>;
   status?: string;
   url: string;
+  /** The line under the link, when it doesn't open this match. */
+  cta?: string;
 }): Promise<Blob> => {
-  const { canvas, ctx } = await frame(p.live ? "LIVE SCORE" : "MATCH RESULT", p.url, p.live ? "Open the link to watch live" : "Open the link for the full scorecard");
+  const { canvas, ctx } = await frame(p.live ? "LIVE SCORE" : "MATCH RESULT", p.url, p.cta ? p.cta : p.live ? "Open the link to watch live" : "Open the link for the full scorecard");
   ctx.textAlign = "center";
   ctx.fillStyle = WHITE;
   fitText(ctx, p.heading, W / 2, 560, W - 180, 60, 900, 34);

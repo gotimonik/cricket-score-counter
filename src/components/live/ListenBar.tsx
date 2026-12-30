@@ -39,7 +39,7 @@ const ListenBar: React.FC<{ onStop: () => void }> = ({ onStop }) => {
     };
   }, [lang]);
   const buttonSx = {
-    minHeight: 44,
+    minHeight: { xs: 38, sm: 44 },
     borderRadius: 99,
     px: 2,
     textTransform: "none",

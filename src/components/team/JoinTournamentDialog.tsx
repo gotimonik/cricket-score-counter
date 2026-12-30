@@ -117,7 +117,7 @@ const JoinTournamentDialog: React.FC<{
                     </Box>
                   </Box>
                   {added ? (
-                    <Button onClick={() => onOpenTournament(tournament.id)} sx={{ flexShrink: 0, minHeight: 44, fontWeight: 800, textTransform: "none", color: BOARD.green }}>Open</Button>
+                    <Button onClick={() => onOpenTournament(tournament.id)} sx={{ flexShrink: 0, minHeight: { xs: 38, sm: 44 }, fontWeight: 800, textTransform: "none", color: BOARD.green }}>Open</Button>
                   ) : already ? (
                     <Box sx={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 0.5, color: "#126b45", fontWeight: 800, fontSize: size(13) }}>
                       <CheckCircleRounded sx={{ fontSize: 18 }} /> Already in
@@ -128,7 +128,7 @@ const JoinTournamentDialog: React.FC<{
                       disabled={Boolean(busy)}
                       aria-label={`Add ${team?.name ?? "team"} to ${tournament.name}`}
                       onClick={() => join(tournament)}
-                      sx={{ flexShrink: 0, minHeight: 44, minWidth: 72, borderRadius: 2.5, fontWeight: 900 }}
+                      sx={{ flexShrink: 0, minHeight: { xs: 38, sm: 44 }, minWidth: 72, borderRadius: 2.5, fontWeight: 900 }}
                     >
                       {busy === tournament.id ? <AppSpinner size={18} color="inherit" /> : "Add"}
                     </Button>
@@ -137,7 +137,7 @@ const JoinTournamentDialog: React.FC<{
               );
             })}
             {hasMore && (
-              <Button onClick={() => { setHasMore(false); setPage((n) => n + 1); }} sx={{ minHeight: 44, fontWeight: 800, textTransform: "none", color: BOARD.green }}>
+              <Button onClick={() => { setHasMore(false); setPage((n) => n + 1); }} sx={{ minHeight: { xs: 38, sm: 44 }, fontWeight: 800, textTransform: "none", color: BOARD.green }}>
                 Show more
               </Button>
             )}
@@ -149,7 +149,7 @@ const JoinTournamentDialog: React.FC<{
           variant={tournaments?.length === 0 ? "contained" : "text"}
           startIcon={<AddRounded />}
           onClick={() => team && onNewTournament(team)}
-          sx={{ flex: 1, minHeight: 46, borderRadius: 2.5, fontWeight: 900, textTransform: "none", color: BOARD.green }}
+          sx={{ flex: 1, minHeight: { xs: 40, sm: 46 }, borderRadius: 2.5, fontWeight: 900, textTransform: "none", color: BOARD.green }}
         >
           New tournament with this team
         </Button>

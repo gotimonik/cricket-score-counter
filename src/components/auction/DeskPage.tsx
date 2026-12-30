@@ -118,7 +118,7 @@ const DeskPage: React.FC = () => {
                   </Box>
                 ))}
               </Box>
-              <Button fullWidth variant="contained" color="secondary" disabled={busy || !ready[0].ok || !ready[1].ok} onClick={() => act("start")} sx={{ mt: 1.5, minHeight: 58, fontSize: 19 }}>Start the auction</Button>
+              <Button fullWidth variant="contained" color="secondary" disabled={busy || !ready[0].ok || !ready[1].ok} onClick={() => act("start")} sx={{ mt: 1.5, minHeight: { xs: 48, sm: 58 }, fontSize: { xs: 17, sm: 19 } }}>Start the auction</Button>
               {auction.practice && <Note sx={{ mt: 1.25 }}>This is a practice auction with invented teams and players. The teams bid by themselves, so you can try everything. It deletes itself after 3 days.</Note>}
             </Panel>
           </Box>

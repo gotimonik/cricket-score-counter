@@ -1,4 +1,5 @@
 import React from "react";
+import { canManageBigScreen } from "../../utils/bigScreenAccess";
 import {
   Box,
   Button,
@@ -53,7 +54,7 @@ const round = (n: number) => Math.round(n);
 
 export const buildOverlayUrl = (
   baseUrl: string,
-  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; toss?: boolean; bg?: string; bar?: string },
+  s: { x: number; y: number; scale: number; theme: string; players: boolean; balls: boolean; anim?: boolean; sponsors?: boolean; ads?: boolean; toss?: boolean; bg?: string; bar?: string },
 ) => {
   const url = new URL(baseUrl);
   // Keep the private overlay key; replace every other option.
@@ -69,6 +70,7 @@ export const buildOverlayUrl = (
   if (!s.balls) url.searchParams.set("balls", "0");
   if (s.anim === false) url.searchParams.set("anim", "0");
   if (s.sponsors === false) url.searchParams.set("sponsors", "0");
+  if (s.ads && s.sponsors !== false) url.searchParams.set("ads", "1");
   if (s.toss) url.searchParams.set("toss", "1");
   const bg = overlayBgParam(s.bg ?? "");
   if (bg) url.searchParams.set("bg", bg);
@@ -98,6 +100,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
   const [balls, setBalls] = React.useState(true);
   const [anim, setAnim] = React.useState(true);
   const [sponsors, setSponsors] = React.useState(true);
+  const [ads, setAds] = React.useState(false);
   const [toss, setToss] = React.useState(false);
   // CSS colour, or "transparent" (drawn over the stream's video).
   const [bg, setBg] = React.useState("transparent");
@@ -120,8 +123,8 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
   }, [previewUrl]);
 
   const settings: Partial<OverlayOptions> = React.useMemo(
-    () => ({ x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg, top: false, layout: "auto" }),
-    [x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg],
+    () => ({ x, y, scale, theme, bar, players, balls, anim, sponsors, ads, toss, bg, top: false, layout: "auto" }),
+    [x, y, scale, theme, bar, players, balls, anim, sponsors, ads, toss, bg],
   );
 
   const send = React.useCallback(() => {
@@ -160,7 +163,7 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
     setY(Math.min(100, Math.max(0, py)));
   };
 
-  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, bar, players, balls, anim, sponsors, toss, bg });
+  const finalUrl = buildOverlayUrl(overlayUrl, { x, y, scale, theme, bar, players, balls, anim, sponsors, ads, toss, bg });
 
   const copy = async () => {
     const ok = await copyText(finalUrl);
@@ -320,7 +323,17 @@ const StreamOverlayEditor: React.FC<Props> = ({ open, onClose, overlayUrl, previ
                 {t("Sponsors")}
               </ToggleButton>
             )}
+            {canManageBigScreen() && sponsors && /\/overlay\/T[A-Z0-9]{6}(\?|$)/.test(previewUrl) && (
+              <ToggleButton size="small" value="ads" selected={ads} onChange={() => setAds((v) => !v)} sx={toggleSx}>
+                {t("Sponsor video and sound")}
+              </ToggleButton>
+            )}
           </Box>
+          {ads && sponsors && (
+            <Typography sx={{ gridColumn: "1 / -1", fontWeight: 600, fontSize: 13.5, color: "#0c3558 !important" }}>
+              {t("YouTube doesn't allow sponsors' video ads inside your video. Off, sponsors show as a still picture without sound.")}
+            </Typography>
+          )}
           {toss && (
             <Typography sx={{ gridColumn: "1 / -1", fontWeight: 600, fontSize: 13.5, color: "#0c3558 !important" }}>
               {t("Your video runs a few seconds behind, so viewers may read the toss result before they see it.")}

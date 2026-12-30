@@ -21,6 +21,7 @@ import { Capacitor } from "@capacitor/core";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { WHATS_NEW_ID } from "./home/HomeWhatsNew";
+import { isNewHere } from "../utils/newHere";
 import { ANDROID_APP_URL, IOS_APP_URL } from "../utils/constant";
 
 // Bump this whenever a new announcement should be shown again to everyone,
@@ -263,7 +264,10 @@ const FirstVisitModal: React.FC = () => {
       return undefined;
     }
 
-    const announcementApplicable = !hasSeenAnnouncement();
+    // In the apps: first a match, news later, and only on the home page (it
+    // came over the scorecard of someone's first match).
+    const announcementApplicable =
+      !hasSeenAnnouncement() && !isNewHere() && (pathname === "/" || !Capacitor.isNativePlatform());
     const appPromoApplicable =
       getStoreLinksForDevice().length > 0 &&
       !Capacitor.isNativePlatform() &&

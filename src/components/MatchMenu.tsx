@@ -236,7 +236,7 @@ export default function MatchMenu({
         }}
         startIcon={<TuneRounded />}
         sx={{
-          height: 40,
+          height: { xs: 36, sm: 40 },
           minWidth: 0,
           flexShrink: 0,
           px: { xs: 1.25, sm: 1.75 },

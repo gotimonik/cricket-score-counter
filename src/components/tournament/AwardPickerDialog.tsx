@@ -16,6 +16,7 @@ import { EmojiEventsRounded } from "@mui/icons-material";
 import { ghostButtonSx, goldButtonSx } from "../ui/Pavilion";
 import { BOARD } from "../../utils/brand";
 import type { AwardCandidate, PlayerAward } from "../../types/tournament";
+import TeamName from "./TeamName";
 
 export type AwardChoice = Pick<PlayerAward, "name" | "teamId" | "playerId" | "summary">;
 
@@ -155,7 +156,7 @@ export default function AwardPickerDialog({
                           {c.name}
                         </Typography>
                         <Typography sx={{ color: "#55665f", fontWeight: 650, fontSize: 12.5 }}>
-                          {c.teamName}
+                          <TeamName name={c.teamName} size={18} />
                           {c.summary ? ` · ${c.summary}` : ""}
                         </Typography>
                       </Box>
@@ -219,7 +220,7 @@ export default function AwardPickerDialog({
           >
             {teams.map((t) => (
               <MenuItem key={t.id} value={t.id}>
-                {t.name}
+                <TeamName id={t.id} name={t.name} />
               </MenuItem>
             ))}
           </TextField>
@@ -234,14 +235,14 @@ export default function AwardPickerDialog({
           <span />
         )}
         <Stack direction="row" spacing={1}>
-          <Button onClick={onClose} disabled={saving} sx={{ ...ghostButtonSx, minHeight: 40 }}>
+          <Button onClick={onClose} disabled={saving} sx={{ ...ghostButtonSx, minHeight: { xs: 36, sm: 40 } }}>
             Cancel
           </Button>
           <Button
             variant="contained"
             onClick={save}
             disabled={saving || (!choice && !(manualName.trim() && manualTeamId))}
-            sx={{ ...goldButtonSx, minHeight: 40, px: 2.75 }}
+            sx={{ ...goldButtonSx, minHeight: { xs: 36, sm: 40 }, px: 2.75 }}
           >
             {saving ? "Saving…" : "Save"}
           </Button>

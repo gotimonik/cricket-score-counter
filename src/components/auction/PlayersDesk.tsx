@@ -17,7 +17,7 @@ interface Props { state: AuctionState; code: string; authKey: string; show: (s: 
 const PlayerDialog: React.FC<Props & { player: ManagedPlayer; onClose: () => void }> = ({ state, code, authKey, show, doing, player, onClose }) => {
   const { run, busy, say } = doing;
   const { auction } = state;
-  const [d, setD] = React.useState({ name: player.name, role: player.role, category: player.category, city: player.city, batting: player.batting, bowling: player.bowling, about: player.about, phone: player.phone, photoUrl: player.photoUrl, previousTeamId: player.previousTeamId, paid: player.paid });
+  const [d, setD] = React.useState({ name: player.name, role: player.role, category: player.category, city: player.city, batting: player.batting, bowling: player.bowling, about: player.about, phone: player.phone, photoUrl: player.photoUrl, previousTeamId: player.previousTeamId, paid: player.paid, isIcon: Boolean(player.isIcon) });
   const [base, setBase] = React.useState<number | null>(player.ownBase || null);
   const [team, setTeam] = React.useState(player.teamId);
   const [price, setPrice] = React.useState<number | null>(player.price || null);
@@ -29,6 +29,8 @@ const PlayerDialog: React.FC<Props & { player: ManagedPlayer; onClose: () => voi
     if (next) { show(next); onClose(); }
   };
   const result = async (body: Record<string, unknown>, done: string) => {
+    // The badge switched on just before "Put into the team" counts too.
+    if (d.isIcon !== Boolean(player.isIcon) && !(await run(() => AuctionService.updatePlayers(code, authKey, [player.id], { isIcon: d.isIcon })))) return;
     if (await run(() => AuctionService.host(code, authKey, "result", { playerId: player.id, ...body }), done)) onClose();
   };
   const remove = async () => {
@@ -59,6 +61,7 @@ const PlayerDialog: React.FC<Props & { player: ManagedPlayer; onClose: () => voi
         )}
         <PictureField label="Add a photo" square url={d.photoUrl} onChange={(photoUrl) => setD((x) => ({ ...x, photoUrl }))} onProblem={(t) => say(t, true)} />
         <TextField label="Name" value={d.name} onChange={set("name")} inputProps={{ maxLength: 60 }} />
+        <Toggle label="Icon player" hint="A gold badge next to the name, for everyone to see. It goes along into the tournament." checked={d.isIcon} onChange={(isIcon) => setD((x) => ({ ...x, isIcon }))} />
         <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "1fr 1fr" } }}>
           <TextField select label="Plays as" value={d.role} onChange={set("role")}><MenuItem value="">Not set</MenuItem>{AUCTION_ROLES.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}</TextField>
           {auction.categories.length > 0 && <TextField select label="Category" value={d.category} onChange={set("category")}><MenuItem value="">None</MenuItem>{auction.categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}</TextField>}

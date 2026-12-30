@@ -91,8 +91,8 @@ const PushWelcome: React.FC = () => {
         <Typography sx={{ color: "#1d2b26 !important", fontWeight: 600, fontSize: 15, lineHeight: 1.5 }}>{OFFER_TEXT}</Typography>
       </DialogContent>
       <DialogActions sx={{ px: 2.5, pb: 2.5, pt: 1.5, flexDirection: "column", gap: 1 }}>
-        <Button fullWidth disabled={busy} onClick={turnOn} data-ga-click="push_welcome_yes" sx={{ ...goldButtonSx, minHeight: 48 }}>Turn on</Button>
-        <Button fullWidth disabled={busy} onClick={later} data-ga-click="push_welcome_later" sx={{ minHeight: 44, borderRadius: 99, textTransform: "none", fontWeight: 800, color: BOARD.green }}>Not now</Button>
+        <Button fullWidth disabled={busy} onClick={turnOn} data-ga-click="push_welcome_yes" sx={{ ...goldButtonSx, minHeight: { xs: 42, sm: 48 } }}>Turn on</Button>
+        <Button fullWidth disabled={busy} onClick={later} data-ga-click="push_welcome_later" sx={{ minHeight: { xs: 38, sm: 44 }, borderRadius: 99, textTransform: "none", fontWeight: 800, color: BOARD.green }}>Not now</Button>
       </DialogActions>
     </Dialog>
   );

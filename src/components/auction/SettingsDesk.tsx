@@ -163,7 +163,7 @@ const SettingsDesk: React.FC<{ state: AuctionState; code: string; authKey: strin
       )}
 
       <Box sx={{ position: "sticky", bottom: "calc(var(--app-bottom-inset, 0px) + 10px)", zIndex: 3, display: "flex" }}>
-        <Button variant="contained" color="secondary" disabled={busy} onClick={save} sx={{ flex: 1, minHeight: 54, fontSize: 17, boxShadow: "0 6px 20px rgba(10,31,26,.3)" }}>Save settings</Button>
+        <Button variant="contained" color="secondary" disabled={busy} onClick={save} sx={{ flex: 1, minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, boxShadow: "0 6px 20px rgba(10,31,26,.3)" }}>Save settings</Button>
       </Box>
 
       {state.me.owner && (

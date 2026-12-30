@@ -54,7 +54,7 @@ const DeskStage: React.FC<{ state: AuctionState; offset: number; act: Act; busy:
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const big = { flex: 1, minHeight: 60, fontSize: 19, fontWeight: 800 } as const;
+  const big = { flex: 1, minHeight: { xs: 50, sm: 60 }, fontSize: { xs: 17, sm: 19 }, fontWeight: 800 } as const;
   return (
     <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "minmax(0,1.15fr) minmax(0,1fr)" }, alignItems: "start" }}>
       <Stage

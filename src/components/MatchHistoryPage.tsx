@@ -25,6 +25,7 @@ import AdSenseBanner from "./AdSenseBanner";
 import { revisedTargetText } from "../utils/rain";
 import { formatInningsOvers, getCompletedMatches } from "../utils/completedMatches";
 import PageTitleWithBack from "./PageTitleWithBack";
+import KeepMatches from "./KeepMatches";
 import AuthService from "../services/AuthService";
 import PlayerMatchService, {
   type PaginationMeta,
@@ -183,6 +184,7 @@ const MatchHistoryPage: React.FC = () => {
     isValidating: isValidatingMatches,
     size: matchesPageCount,
     setSize: setMatchesPageCount,
+    mutate: reloadMatches,
   } = useSWRInfinite<MatchesPage>(
     getMatchesPageKey,
     ([, page]: readonly [string, number]) =>
@@ -296,6 +298,8 @@ const MatchHistoryPage: React.FC = () => {
                 "Open any saved match to review full scorecards, innings events, and results.",
               )}
             </Typography>
+
+            <KeepMatches signedIn={isLoggedIn} onKept={() => void reloadMatches()} />
 
             {matches.length === 0 ? (
               <Box

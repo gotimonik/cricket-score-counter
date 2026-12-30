@@ -7,6 +7,11 @@ import { PANEL_ACTIONS } from "../../utils/panelKeys";
 import { encodeScoreStateForWire } from "../../utils/scoreStateWire";
 
 // eslint-disable-next-line no-var
+var mockOwner = true;
+// eslint-disable-next-line no-var
+var mockWeb = true;
+jest.mock("../../utils/bigScreenAccess", () => ({ canManageBigScreen: () => mockOwner && mockWeb, showsSponsorPlays: () => mockWeb }));
+// eslint-disable-next-line no-var
 var mockListeners: Record<string, (data: unknown) => void> = {};
 // eslint-disable-next-line no-var
 var mockSent: unknown[] = [];
@@ -30,6 +35,8 @@ const live = {
 } as unknown as ScoreState;
 let valid = true;
 beforeEach(() => {
+  mockOwner = true;
+  mockWeb = true;
   localStorage.clear();
   mockSent = [];
   valid = true;
@@ -77,4 +84,13 @@ test("the second innings card waits for the second innings", () => {
   const second = PANEL_ACTIONS.find((a) => a.id === "innings2")!;
   expect(panelExtra(second, live)).toBeNull();
   expect(panelExtra(second, { ...live, targetScore: 31 })).toEqual({ team: "Lions" });
+});
+
+test("drinks break asks for its sponsor; the crease card has a button", async () => {
+  render(<StreamPanel />);
+  await screen.findByText(/Waiting for match/);
+  fireEvent.keyDown(window, { key: "d", code: "KeyD" });
+  expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "ABC123", key: "secret", kind: "message", seconds: 20, message: { title: "Drinks break", detail: "", cue: "drinks" } }]);
+  fireEvent.click(screen.getByRole("button", { name: /^At the crease/ }));
+  expect(mockSent.pop()).toMatchObject(["OVERLAY_SCENE_SET", { kind: "crease" }]);
 });

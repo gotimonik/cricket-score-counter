@@ -5,6 +5,7 @@ import { playerAvatarSrc, type PublicPlayer } from "../../services/PlayerAccount
 import { visibilityIcon, visibilityLabel } from "../privacy/VisibilityPicker";
 import { formatDate } from "./ProfileUi";
 import { BOARD } from "../../utils/brand";
+import PreviewableImage from "../ui/ImagePreview";
 import ShareButton from "../share/ShareButton";
 
 // The player's card, styled after a pavilion honours board: deep board green,
@@ -186,7 +187,9 @@ const ProfileHero: React.FC<{
             }}
           >
             {avatar ? (
-              <Box component="img" src={avatar} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              <PreviewableImage src={avatar} name={player.name} fill>
+                <Box component="img" src={avatar} alt="" sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+              </PreviewableImage>
             ) : (
               <Typography sx={{ fontWeight: 900, fontSize: { xs: 26, sm: 36 }, ...goldText }}>{initials(player.name) || "?"}</Typography>
             )}

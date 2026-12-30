@@ -271,7 +271,7 @@ const MapPicker: React.FC<{
             <Typography sx={{ maxWidth: 320, fontWeight: 700, color: BOARD.green }}>
               {t("The map can't be shown right now. You can paste a Google Maps link or type the place instead.")}
             </Typography>
-            <Button variant="contained" onClick={() => setTurn((n) => n + 1)} sx={{ minHeight: 46, borderRadius: 2.5, fontWeight: 900 }}>{t("Try again")}</Button>
+            <Button variant="contained" onClick={() => setTurn((n) => n + 1)} sx={{ minHeight: { xs: 40, sm: 46 }, borderRadius: 2.5, fontWeight: 900 }}>{t("Try again")}</Button>
           </Box>
         ) : (
           <>
@@ -323,7 +323,7 @@ const MapPicker: React.FC<{
                       disabled={searching || query.trim().length < 2}
                       onClick={() => void search()}
                       data-ga-click="map_search"
-                      sx={{ minWidth: 48, minHeight: 42, px: 1, borderRadius: 2.5 }}
+                      sx={{ minWidth: 48, minHeight: { xs: 36, sm: 42 }, px: 1, borderRadius: 2.5 }}
                     >
                       {searching ? <AppSpinner size={18} color="inherit" /> : <SearchRounded />}
                     </Button>
@@ -374,7 +374,7 @@ const MapPicker: React.FC<{
                   disabled={locating}
                   startIcon={locating ? <AppSpinner size={18} /> : <MyLocationRounded />}
                   data-ga-click="map_my_location"
-                  sx={{ position: "absolute", left: 10, bottom: { xs: 44, sm: 36 }, minHeight: 46, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 800, color: BOARD.green, background: "#fff", boxShadow: "0 2px 8px rgba(0,0,0,0.3)", "&:hover": { background: "#fff" }, "&.Mui-disabled": { color: BOARD.green } }}
+                  sx={{ position: "absolute", left: 10, bottom: { xs: 44, sm: 36 }, minHeight: { xs: 40, sm: 46 }, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 800, color: BOARD.green, background: "#fff", boxShadow: "0 2px 8px rgba(0,0,0,0.3)", "&:hover": { background: "#fff" }, "&.Mui-disabled": { color: BOARD.green } }}
                 >
                   {t(locating ? "Finding you…" : "My location")}
                 </Button>
@@ -389,7 +389,7 @@ const MapPicker: React.FC<{
           <Typography role="status" sx={{ minHeight: 22, textAlign: "center", fontWeight: 700, fontSize: "calc(14px * var(--app-font-scale, 1))", color: BOARD.green, overflowWrap: "anywhere" }}>
             {!ready ? "" : !close ? t("Zoom in closer to the ground") : near}
           </Typography>
-          <Button variant="contained" disabled={!ready || !close} onClick={pick} data-ga-click="map_use_place" sx={{ minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}>
+          <Button variant="contained" disabled={!ready || !close} onClick={pick} data-ga-click="map_use_place" sx={{ minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}>
             {t("Use this place")}
           </Button>
         </DialogActions>

@@ -52,3 +52,16 @@ test("the bracket shows every round", () => {
   expect(screen.getByText("8th")).toBeInTheDocument();
   expect(screen.getByText("Winner QF4")).toBeInTheDocument();
 });
+
+test("one semi-final can be chosen, and the bracket says it is one", async () => {
+  const save = jest.spyOn(TournamentService, "updateStages").mockResolvedValue(tournament);
+  const { unmount } = render(<StagesCard tournament={tournament} teams={teams} onSaved={jest.fn()} onMessage={jest.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  fireEvent.click(screen.getByRole("button", { name: /One semi-final/ }));
+  expect(screen.getByText(/The 1st goes straight to the final\. The 2nd and 3rd play/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith("t", { groups: [], knockoutTeams: 3 }));
+  unmount();
+  render(<KnockoutBracket plan={buildPlayoffPlan(teams, [], [], { knockoutTeams: 3 })} />);
+  expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Semi-final", "Final"]);
+});

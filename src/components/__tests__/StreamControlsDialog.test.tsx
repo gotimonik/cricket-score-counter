@@ -43,7 +43,7 @@ test("sends players, squads, comparisons, tournament cards and messages", () => 
   fireEvent.click(screen.getByText("Points table"));
   expect(onSend).toHaveBeenLastCalledWith({ kind: "points", seconds: 20 });
   fireEvent.click(screen.getByText("Drinks break"));
-  expect(onSend).toHaveBeenLastCalledWith({ kind: "message", seconds: 20, message: { title: "Drinks break", detail: "" } });
+  expect(onSend).toHaveBeenLastCalledWith({ kind: "message", seconds: 20, message: { title: "Drinks break", detail: "", cue: "drinks" } });
   fireEvent.click(screen.getByRole("button", { name: "Back to score bar" }));
   expect(onSend).toHaveBeenLastCalledWith({ kind: "hide", seconds: 20 });
 });

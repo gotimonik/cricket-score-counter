@@ -35,6 +35,10 @@ export interface TournamentPlayer {
   name: string;
   role?: string;
   contactNumber?: string;
+  /** Photo of a linked player; missing from older servers. */
+  avatarUrl?: string;
+  /** The team's icon player. */
+  isIcon?: boolean;
   statistics?: TournamentPlayerStatistics;
 }
 
@@ -180,6 +184,7 @@ export interface TournamentTeamInput {
     name: string;
     role?: string;
     contactNumber?: string;
+    isIcon?: boolean;
   }>;
   statistics?: Partial<TournamentTeamStatistics>;
   stats?: Partial<TournamentTeamStatistics>;

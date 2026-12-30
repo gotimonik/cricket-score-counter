@@ -3,6 +3,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { CacheProvider } from "@emotion/react";
 import AppWithRouter, { preloadRouteModule } from "./App";
 import { createAppStyleCache } from "./utils/phoneText";
+import { followScreenEdges } from "./utils/screenEdges";
 
 declare global {
   interface Window {
@@ -20,6 +21,7 @@ const isNativeWebView =
 
 if (isAndroid && isNativeWebView) {
   document.documentElement.setAttribute("data-native-android", "true");
+  void followScreenEdges();
 }
 
 const rootElement = document.getElementById("root") as HTMLElement;

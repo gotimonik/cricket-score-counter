@@ -133,8 +133,8 @@ const AuctionHome: React.FC = () => {
               <Typography component="h2" sx={{ ...poster, color: "#fff", fontSize: { xs: 31, sm: 46 } }}>Your players go under the hammer</Typography>
               <Typography sx={{ mt: 1.75, maxWidth: 460, fontSize: { xs: 16.5, sm: 18.5 }, lineHeight: 1.45, color: "rgba(255,255,255,.9)" }}>Add your teams and players, press start, and let them bid. Free for every tournament, with any number of teams up to 40.</Typography>
               <Box sx={{ mt: 2.75, display: "flex", flexWrap: "wrap", gap: 1.25 }}>
-                <Button variant="contained" color="secondary" size="large" onClick={() => (signedIn ? navigate("/auction/new") : navigate("/login", { state: { next_redirect: "/auction/new" } }))} data-ga-click="auction_new" sx={{ minHeight: 54, fontSize: 17 }}>Create an auction</Button>
-                <Button size="large" disabled={busy} onClick={practice} data-ga-click="auction_practice" sx={{ minHeight: 54, fontSize: 17, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)", "&.Mui-disabled": { color: "#fff" } }}>{busy ? "Setting the stage" : "Try a practice auction"}</Button>
+                <Button variant="contained" color="secondary" size="large" onClick={() => (signedIn ? navigate("/auction/new") : navigate("/login", { state: { next_redirect: "/auction/new" } }))} data-ga-click="auction_new" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 } }}>Create an auction</Button>
+                <Button size="large" disabled={busy} onClick={practice} data-ga-click="auction_practice" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)", "&.Mui-disabled": { color: "#fff" } }}>{busy ? "Setting the stage" : "Try a practice auction"}</Button>
               </Box>
             </Box>
             <DemoRoom />

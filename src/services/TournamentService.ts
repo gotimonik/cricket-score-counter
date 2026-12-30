@@ -245,6 +245,8 @@ const normalizeTeam = (teamValue: unknown): TournamentTeam => {
         username: asString(player.username ?? nestedPlayer.username),
         name: asString(player.name ?? nestedPlayer.name, "Unnamed Player"),
         role: asString(player.role ?? nestedPlayer.role),
+        avatarUrl: asString(player.avatarUrl),
+        isIcon: player.isIcon === true,
         contactNumber: asString(
           player.contactNumber ??
             player.contact_number ??
@@ -643,6 +645,16 @@ export const TournamentService = {
     return extractTournament(data);
   },
 
+  /** Erases every match, score and result. Teams, players and the schedule stay. */
+  resetTournament: async (id: string) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(id)}/reset`,
+      { method: "POST", body: JSON.stringify({ confirm: true }) },
+    );
+    return extractTournament(data);
+  },
+
   /** Saves the league schedule in playing order (new fixtures have no id). */
   updateFixtures: async (
     id: string,
@@ -667,6 +679,12 @@ export const TournamentService = {
       { method: "PUT", body: JSON.stringify(stages) },
     );
     return extractTournament(data);
+  },
+
+  /** The private token of the tournament's big screen (/screen/<token>) and its control panel. */
+  screenToken: async (id: string): Promise<string> => {
+    requireLoggedIn();
+    return (await AuthService.request<{ token: string }>(`/tournaments/${encodeURIComponent(id)}/screen-link`)).token;
   },
 
   /** Saves the whole list, main sponsor first (new ones have no id). */

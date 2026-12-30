@@ -53,7 +53,7 @@ const LiveDemo: React.FC = () => {
   const mine = leading(state) === MY_TEAM;
   const open = live?.phase === "bidding";
   const price = priceNow(state);
-  const button = { width: "100%", minHeight: 62, borderRadius: "18px", ...poster, fontSize: 23 } as const;
+  const button = { width: "100%", minHeight: { xs: 54, sm: 62 }, borderRadius: "18px", ...poster, fontSize: { xs: 21, sm: 23 } } as const;
   return (
     <Box ref={ref}>
       <SlideTabs value={view} onChange={(_, v) => setView(v)} aria-label="Who is looking" fill sx={{ mb: 1.5 }}>
@@ -143,7 +143,7 @@ const AuctionTourPage: React.FC = () => {
           <Hero
             title="Auction night, without the calculator"
             text="Teams bid from their phones, the hall watches the big screen, and the app keeps every purse and squad. When the hammer rests, the tournament is ready."
-            actions={<><LinkButton to="/auction/new" variant="contained" color="secondary" size="large" sx={{ minHeight: 54, fontSize: 17 }}>Create an auction</LinkButton><LinkButton to="/auction?practice=1" size="large" sx={{ minHeight: 54, fontSize: 17, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>Try a practice auction</LinkButton></>}
+            actions={<><LinkButton to="/auction/new" variant="contained" color="secondary" size="large" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 } }}>Create an auction</LinkButton><LinkButton to="/auction?practice=1" size="large" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>Try a practice auction</LinkButton></>}
             aside={<Figures items={[["40", "teams at most"], ["1,000", "players at most"], ["0", "apps to install for teams"], ["Free", "for every tournament"]]} />}
           />
           <Section title="Bid on a player right now" text="A small auction with invented teams runs here on the page. Look at it through four pairs of eyes.">

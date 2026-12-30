@@ -167,12 +167,12 @@ const AppUpdatePrompt: React.FC = () => {
           variant="contained"
           onClick={openStore}
           data-ga-click={required ? "app_update_required" : "app_update_available"}
-          sx={{ minHeight: 46, borderRadius: 99, fontWeight: 900, fontSize: 15 }}
+          sx={{ minHeight: { xs: 40, sm: 46 }, borderRadius: 99, fontWeight: 900, fontSize: 15 }}
         >
           {t("Update now")}
         </Button>
         {!required && (
-          <Button fullWidth onClick={later} data-ga-click="app_update_later" sx={{ minHeight: 40, borderRadius: 99, fontWeight: 800 }}>
+          <Button fullWidth onClick={later} data-ga-click="app_update_later" sx={{ minHeight: { xs: 36, sm: 40 }, borderRadius: 99, fontWeight: 800 }}>
             {t("Later")}
           </Button>
         )}

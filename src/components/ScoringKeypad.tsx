@@ -370,7 +370,8 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo, onDroppe
     </Box>
   );
   const buttonStyle = {
-    height: { xs: 50, sm: 56, md: 62 },
+    // max(): the keys keep their size on small screens, a wrong tap is a wrong score (utils/phoneText.ts).
+    height: { xs: "max(50px, 0px)", sm: "max(56px, 0px)", md: 62 },
     minWidth: 0,
     borderRadius: { xs: 2.4, sm: 3 },
     background:
@@ -390,7 +391,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo, onDroppe
     px: { xs: 0.75, sm: 1 },
     // Small phones: shorter keys so the scorecard above gets more room.
     [SMALL_SCREEN]: {
-      height: 42,
+      height: "max(42px, 0px)",
       fontSize: "1.1rem",
       borderRadius: 2,
     },
@@ -472,7 +473,7 @@ const ScoringKeypad: React.FC<ScoringKeypadProps> = ({ onEvent, onUndo, onDroppe
           alignItems: "center",
           gap: 0.4,
           px: 1.2,
-          height: 28,
+          height: "max(28px, 0px)",
           borderRadius: 99,
           fontWeight: 900,
           fontSize: "calc(12px * var(--app-font-scale, 1))",

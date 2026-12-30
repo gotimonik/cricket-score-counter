@@ -78,6 +78,8 @@ dependencies {
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
     // Go live with a YouTube account instead of a stream key (YouTubeLive).
     implementation 'com.google.android.gms:play-services-auth:21.2.0'
+    // Google Play's own rating pop-up (RatingPlugin).
+    implementation 'com.google.android.play:review:2.0.2'
 }
 
 apply from: 'capacitor.build.gradle'

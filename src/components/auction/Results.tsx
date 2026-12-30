@@ -94,9 +94,9 @@ const savePdfOrImage = (blob: Blob, name: string) => savePdf(blob, name, APP_URL
 
 export const auctionCsv = (state: AuctionState) =>
   toCsv([
-    ["Team", "Player", "Role", "Category", "City", `Price (${state.auction.unit})`, "Kept", "Result"],
-    ...state.teams.flatMap((t) => squadOf(state, t.id).map((p) => [t.name, p.name, p.role, categoryOf(state, p), p.city, p.price, p.retained ? "Yes" : "", "Sold"])),
-    ...state.players.filter((p) => p.status !== "sold").map((p) => ["", p.name, p.role, categoryOf(state, p), p.city, "", "", p.status === "unsold" ? "Unsold" : "Not called"]),
+    ["Team", "Player", "Role", "Category", "City", `Price (${state.auction.unit})`, "Kept", "Icon player", "Result"],
+    ...state.teams.flatMap((t) => squadOf(state, t.id).map((p) => [t.name, p.name, p.role, categoryOf(state, p), p.city, p.price, p.retained ? "Yes" : "", p.isIcon ? "Yes" : "", "Sold"])),
+    ...state.players.filter((p) => p.status !== "sold").map((p) => ["", p.name, p.role, categoryOf(state, p), p.city, "", "", p.isIcon ? "Yes" : "", p.status === "unsold" ? "Unsold" : "Not called"]),
   ]);
 
 /** The highlights, the most wanted players and how each team spent. */
@@ -134,7 +134,7 @@ export const Results: React.FC<{ state: AuctionState; onPlayer: (p: AuctionPlaye
             <Box sx={{ flex: 1, minWidth: 0 }}><Typography sx={{ fontWeight: 750, overflowWrap: "anywhere" }}>{p.name}</Typography><Note>{teamById(state, p.teamId)?.name}</Note></Box>
             <Box sx={{ flex: "none", display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "flex-end", sm: "center" }, gap: 0.5 }}>
               <Typography sx={{ ...figures, color: A.sold }}>{amountText(p.price, unit)}</Typography>
-              <Button size="small" onClick={() => onPlayer(p)} sx={{ minWidth: 0, minHeight: 40, px: 1 }}>Share card</Button>
+              <Button size="small" onClick={() => onPlayer(p)} sx={{ minWidth: 0, minHeight: { xs: 36, sm: 40 }, px: 1 }}>Share card</Button>
             </Box>
           </Box>
         ))}

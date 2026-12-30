@@ -5,8 +5,9 @@ import { activeGroups, type TournamentGroup } from "./tournamentGroups";
  * The knockouts after the league stage: quarter-finals, semi-finals and the
  * final, decided from the points table (or from each group's table).
  *
- * How many teams go through is the tournament's `knockoutTeams` (0, 2, 4 or
- * 8). Older tournaments don't have it: 4 teams, or 2 when there are three.
+ * How many teams go through is the tournament's `knockoutTeams` (0, 2, 3, 4 or
+ * 8). Three: the 1st goes straight to the final, the 2nd and 3rd play one
+ * semi-final for the other place. Older tournaments don't have it: 4 teams, or 2 when there are three.
  *
  * One table:      1st v 8th, 4th v 5th, 2nd v 7th, 3rd v 6th (or 1st v 4th, 2nd v 3rd).
  * Groups:         winners meet runners-up of another group, and teams of the
@@ -76,16 +77,18 @@ export const oversForSlot = (t: OversSettings, slot?: string): number => {
   return own || t.oversPerMatch;
 };
 
-export type KnockoutSize = 0 | 2 | 4 | 8;
+export type KnockoutSize = 0 | 2 | 3 | 4 | 8;
 
 /** How many teams go through, never more than there are. */
 export const knockoutSize = (teamCount: number, saved?: number | null): KnockoutSize => {
   if (saved === null || saved === undefined) return teamCount >= 4 ? 4 : teamCount === 3 ? 2 : 0;
+  // Only when it was chosen: a tournament with 4 going through and a team less still gets a final.
+  if (saved === 3 && teamCount >= 3) return 3;
   return ([8, 4, 2] as const).find((n) => n <= saved && n <= teamCount) ?? 0;
 };
 
 export const knockoutRoundName = (size: KnockoutSize) =>
-  size === 8 ? "quarter-finals" : size === 4 ? "semi-finals" : size === 2 ? "final" : "";
+  size === 8 ? "quarter-finals" : size === 4 ? "semi-finals" : size === 3 ? "semi-final and final" : size === 2 ? "final" : "";
 
 export const ordinal = (n: number) => {
   const tens = n % 100;
@@ -105,6 +108,12 @@ export const directPlaces = (size: KnockoutSize, groupCount: number) => (groupCo
 /** "The top 2 of each group go to the semi-finals." Empty without knockouts. */
 export const describeKnockouts = (size: KnockoutSize, groupCount: number): string => {
   if (!size) return "";
+  if (size === 3) {
+    if (!groupCount) return "The 1st goes straight to the final. The 2nd and 3rd play a semi-final for the other place.";
+    const who =
+      groupCount === 2 ? "Both group winners and the best runner-up go through" : groupCount === 3 ? "The winner of each group goes through" : "The best 3 group winners go through";
+    return `${who}. The best of them goes straight to the final, the other two play a semi-final.`;
+  }
   const goal = `to the ${knockoutRoundName(size)}`;
   if (!groupCount) return `The top ${size} go ${goal}.`;
   const direct = directPlaces(size, groupCount);
@@ -256,6 +265,12 @@ export function buildPlayoffPlan<T extends PlayoffTeamLike, M extends PlayoffMat
     label: `Winner ${p.slot}`,
     id: p.match?.status === "completed" ? p.match.winnerTeamId : undefined,
   });
+  if (size === 3) {
+    const ranked = groups.length ? rankQualifiers(3, groups, standings) : standings;
+    const seed = (n: number): Seed => ({ label: groups.length ? `Seed ${n}` : ordinal(n), id: leagueDone ? ranked[n - 1] : undefined });
+    const semi = make("SF1", [seed(2), seed(3)], leagueDone);
+    return [semi, make("F", [seed(1), winner(semi)], leagueDone && semi.match?.status === "completed")];
+  }
   let round = firstRound(size, groups, standings, leagueDone).map((pair, i) => make(slots[size][i], pair, leagueDone));
   const plan = [...round];
   while (round.length > 1) {

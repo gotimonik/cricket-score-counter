@@ -442,7 +442,7 @@ const WicketDetailsModal: React.FC<WicketDetailsModalProps> = ({
               offWide: wide,
             });
           }}
-          sx={{ minHeight: 46, borderRadius: 2.5, fontWeight: 900 }}
+          sx={{ minHeight: { xs: 40, sm: 46 }, borderRadius: 2.5, fontWeight: 900 }}
         >
           {isRetiring ? t("Continue") : t("Save wicket")}
         </Button>

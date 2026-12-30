@@ -235,7 +235,7 @@ const JoinGame: React.FC = () => {
                 data-ga-click="submit_join_game"
                 type="submit"
                 variant="contained"
-                sx={{ ...goldButtonSx, minHeight: 52, px: 4, flex: "none" }}
+                sx={{ ...goldButtonSx, minHeight: { xs: 44, sm: 52 }, px: 4, flex: "none" }}
               >
                 {t("Join")}
               </Button>
@@ -309,7 +309,7 @@ const JoinGame: React.FC = () => {
                 type="button"
                 startIcon={<ReplayRounded />}
                 onClick={() => joinGame(lastGameId)}
-                sx={{ ...boardButtonSx, flex: "none", minHeight: 40 }}
+                sx={{ ...boardButtonSx, flex: "none", minHeight: { xs: 36, sm: 40 } }}
               >
                 {t("Reload game")}
               </Button>

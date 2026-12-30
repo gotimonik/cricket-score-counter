@@ -4,6 +4,7 @@ import { Avatar, Box, Button, Stack, Typography } from "@mui/material";
 import { EmojiEventsRounded, PlaceRounded, SettingsRounded } from "@mui/icons-material";
 import FollowButton from "../follow/FollowButton";
 import ShareButton from "../share/ShareButton";
+import PreviewableImage from "../ui/ImagePreview";
 import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
 import { mapsLinkFor } from "../../utils/maps";
@@ -207,18 +208,20 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
             boxShadow: "0 6px 18px rgba(0,0,0,0.35), 0 0 22px rgba(217,180,90,0.25)",
           }}
         >
-          <Avatar
-            src={resolveApiMediaUrl(t.logoUrl) || undefined}
-            variant="rounded"
-            sx={{
-              width: { xs: 58, sm: 84 },
-              height: { xs: 58, sm: 84 },
-              borderRadius: { xs: 2.5, sm: 3 },
-              background: `radial-gradient(circle at 30% 25%, #2a5c4a 0%, ${BOARD.green} 60%, ${BOARD.greenDeep} 100%)`,
-            }}
-          >
-            <EmojiEventsRounded sx={{ fontSize: { xs: 30, sm: 44 }, color: BOARD.goldLight, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.4))" }} />
-          </Avatar>
+          <PreviewableImage src={resolveApiMediaUrl(t.logoUrl) || undefined} name={t.name} radius="12px">
+            <Avatar
+              src={resolveApiMediaUrl(t.logoUrl) || undefined}
+              variant="rounded"
+              sx={{
+                width: { xs: 58, sm: 84 },
+                height: { xs: 58, sm: 84 },
+                borderRadius: { xs: 2.5, sm: 3 },
+                background: `radial-gradient(circle at 30% 25%, #2a5c4a 0%, ${BOARD.green} 60%, ${BOARD.greenDeep} 100%)`,
+              }}
+            >
+              <EmojiEventsRounded sx={{ fontSize: { xs: 30, sm: 44 }, color: BOARD.goldLight, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.4))" }} />
+            </Avatar>
+          </PreviewableImage>
         </Box>
 
         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -238,7 +241,9 @@ const TournamentHero: React.FC<Props> = ({ t, teamsCount, playedCount, liveCount
             component="h1"
             sx={{
               mt: 0.25,
-              fontSize: { xs: "calc(24px * var(--app-font-scale, 1))", sm: "calc(34px * var(--app-font-scale, 1))" },
+              // Lines of about the same length: never "(SEASON-" and "1)".
+              textWrap: "balance",
+              fontSize: { xs: "calc(21px * var(--app-font-scale, 1))", sm: "calc(34px * var(--app-font-scale, 1))" },
               fontWeight: 900,
               lineHeight: 1.08,
               letterSpacing: -0.3,

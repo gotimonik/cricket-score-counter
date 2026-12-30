@@ -5,6 +5,7 @@ import { letters } from "../../utils/auctionLook";
 import { amountText, shortAmount } from "../../utils/auctionMoney";
 import { A, Empty, figures, Note, Paddle, Panel, poster } from "./kit";
 import { PurseBar, squadOf, TeamsList } from "./Squads";
+import IconPlayerBadge from "../player/IconPlayerBadge";
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
 
@@ -13,7 +14,7 @@ const Bought: React.FC<{ squad: AuctionPlayer[]; unit: string }> = ({ squad, uni
   <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.35, fontSize: 15, lineHeight: 1.35 }}>
     {squad.map((p) => (
       <Box component="li" key={p.id} sx={{ overflowWrap: "anywhere" }}>
-        {p.name} <Box component="b" sx={{ ...figures, fontSize: 14.5, color: A.sold, whiteSpace: "nowrap" }}>{p.retained ? (p.price ? `${shortAmount(p.price, unit)} kept` : "kept") : shortAmount(p.price, unit)}</Box>
+        {p.name}{p.isIcon && <IconPlayerBadge />} <Box component="b" sx={{ ...figures, fontSize: 14.5, color: A.sold, whiteSpace: "nowrap" }}>{p.retained ? (p.price ? `${shortAmount(p.price, unit)} kept` : "kept") : shortAmount(p.price, unit)}</Box>
       </Box>
     ))}
   </Box>
@@ -81,7 +82,7 @@ export const TeamsView: React.FC<React.ComponentProps<typeof TeamsList> & { firs
     <>
       <Box role="group" aria-label="Show" sx={{ mb: 1.25, display: "flex", gap: 0.5 }}>
         {([["all", "All at once"], ["each", "Team by team"]] as const).map(([v, label]) => (
-          <Button key={v} size="small" aria-pressed={v === view} onClick={() => setView(v)} sx={{ minHeight: 42, px: 2, color: v === view ? "#fff" : A.ink, background: v === view ? A.board : "transparent", "&:hover": { background: v === view ? A.boardLight : "#e3ece8" } }}>{label}</Button>
+          <Button key={v} size="small" aria-pressed={v === view} onClick={() => setView(v)} sx={{ minHeight: { xs: 36, sm: 42 }, px: 2, color: v === view ? "#fff" : A.ink, background: v === view ? A.board : "transparent", "&:hover": { background: v === view ? A.boardLight : "#e3ece8" } }}>{label}</Button>
         ))}
       </Box>
       {view === "all" ? <Summary state={rest.state} /> : <TeamsList {...rest} />}
@@ -170,7 +171,7 @@ export const TeamsBoard: React.FC<{ state: AuctionState }> = ({ state }) => {
               <Box sx={{ columnCount: t.count > (oneRow ? 20 : 5) ? 2 : 1, columnGap: u(1.4), fontSize: "calc(var(--u) * var(--f, 1.2))", lineHeight: 1.28 }}>
                 {squadOf(state, t.id).map((p) => (
                   <Box key={p.id} sx={{ display: "flex", gap: "0.6em", breakInside: "avoid", py: "0.12em" }}>
-                    <Box data-name sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{p.name}</Box>
+                    <Box data-name sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{p.name}{p.isIcon && <IconPlayerBadge />}</Box>
                     <Box sx={{ flex: "none", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{p.retained && !p.price ? "kept" : shortAmount(p.price, unit)}</Box>
                   </Box>
                 ))}

@@ -42,12 +42,12 @@ const WhatsNewPage: React.FC = () => {
           <Hero
             title="A lot has changed. Here is all of it."
             text="What each new thing does, and where you find it. Two of them have a page where you can try them right away."
-            actions={<><LinkButton to="/player-auction" variant="contained" color="secondary" size="large" sx={{ minHeight: 54, fontSize: 17 }}>Try the auction</LinkButton><LinkButton to="/stream-graphics" size="large" sx={{ minHeight: 54, fontSize: 17, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>Try the stream graphics</LinkButton></>}
+            actions={<><LinkButton to="/player-auction" variant="contained" color="secondary" size="large" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 } }}>Try the auction</LinkButton><LinkButton to="/stream-graphics" size="large" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>Try the stream graphics</LinkButton></>}
           />
           <Box role="group" aria-label="Show" sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
             {FILTERS.map((f, i) => {
               const on = f === filter;
-              return <Button key={f} aria-pressed={on} onClick={() => setFilter(f)} sx={{ minHeight: 44, px: 1.75, borderRadius: 99, color: on ? "#fff" : A.ink, background: on ? A.board : "#fff", border: `1px solid ${on ? A.board : "rgba(15,46,37,.22)"}`, "&:hover": { background: on ? A.boardLight : "#f3f7f5" } }}>{i ? AREAS[i - 1] : "Everything"} {i ? NEWS.filter((n) => n.area === AREAS[i - 1]).length : NEWS.length}</Button>;
+              return <Button key={f} aria-pressed={on} onClick={() => setFilter(f)} sx={{ minHeight: { xs: 38, sm: 44 }, px: 1.75, borderRadius: 99, color: on ? "#fff" : A.ink, background: on ? A.board : "#fff", border: `1px solid ${on ? A.board : "rgba(15,46,37,.22)"}`, "&:hover": { background: on ? A.boardLight : "#f3f7f5" } }}>{i ? AREAS[i - 1] : "Everything"} {i ? NEWS.filter((n) => n.area === AREAS[i - 1]).length : NEWS.length}</Button>;
             })}
           </Box>
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2, minmax(0,1fr))" } }}>

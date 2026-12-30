@@ -58,6 +58,8 @@ export interface AuctionPlayer {
   teamId: string;
   price: number;
   retained: boolean;
+  /** Missing from an older server. */
+  isIcon?: boolean;
   /** Bids before the hammer fell; missing from an older server. */
   bids?: number;
   lot: number;

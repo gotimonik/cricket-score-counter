@@ -224,7 +224,7 @@ export const PostDialog: React.FC<{ open: boolean; kind?: LookingKind | ""; city
                   />
                 </>
               ) : (
-                <Button startIcon={<AddRounded />} onClick={() => setMore(true)} sx={{ ...quietButtonSx, alignSelf: "flex-start", minHeight: 46, border: "1.5px dashed #b9cbc3" }}>
+                <Button startIcon={<AddRounded />} onClick={() => setMore(true)} sx={{ ...quietButtonSx, alignSelf: "flex-start", minHeight: { xs: 40, sm: 46 }, border: "1.5px dashed #b9cbc3" }}>
                   {t(post.kind === "players" ? "Add team name, player type or ball" : post.kind === "team" ? "Add how you play or ball type" : "Add team name or ball type")}
                 </Button>
               )}
@@ -241,11 +241,11 @@ export const PostDialog: React.FC<{ open: boolean; kind?: LookingKind | ""; city
                 setStep("kind");
               }}
               disabled={busy}
-              sx={{ ...quietButtonSx, minHeight: 50 }}
+              sx={{ ...quietButtonSx, minHeight: { xs: 44, sm: 50 } }}
             >
               {t("Back")}
             </Button>
-            <Button type="submit" disabled={busy} data-ga-click="looking_post" sx={{ ...darkButtonSx, flex: 1, minHeight: 50, fontSize: 16 }}>{t(busy ? "Posting…" : "Post")}</Button>
+            <Button type="submit" disabled={busy} data-ga-click="looking_post" sx={{ ...darkButtonSx, flex: 1, minHeight: { xs: 44, sm: 50 }, fontSize: { xs: 14, sm: 16 } }}>{t(busy ? "Posting…" : "Post")}</Button>
           </DialogActions>
         </Box>
       )}

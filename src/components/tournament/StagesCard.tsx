@@ -7,6 +7,7 @@ import { describeKnockouts, isPlayoffMatch, knockoutSize, type KnockoutSize } fr
 import { activeGroups, dealIntoGroups, groupLetterName, MAX_GROUPS } from "../../utils/tournamentGroups";
 import { boardButtonSx, ghostButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
+import TeamName from "./TeamName";
 
 type DraftGroup = { id?: string; name: string };
 type Draft = { groups: DraftGroup[]; /** Team id → index in `groups`. */ place: Record<string, number>; knockout: KnockoutSize };
@@ -21,6 +22,7 @@ interface Props {
 const KNOCKOUTS: Array<{ size: KnockoutSize; label: string; hint: string }> = [
   { size: 0, label: "No knockouts", hint: "The points table decides the winner" },
   { size: 2, label: "Final only", hint: "2 teams go through" },
+  { size: 3, label: "One semi-final, then the final", hint: "1st goes straight to the final, 2nd plays 3rd" },
   { size: 4, label: "Semi-finals", hint: "4 teams go through" },
   { size: 8, label: "Quarter-finals", hint: "8 teams go through" },
 ];
@@ -110,7 +112,7 @@ const StagesCard: React.FC<Props> = ({ tournament, teams, onSaved, onMessage }) 
         : sizes.some((n) => n < 2)
           ? "Every group needs at least 2 teams."
           : draft.knockout > taking
-            ? `The ${draft.knockout === 8 ? "quarter-finals need" : draft.knockout === 4 ? "semi-finals need" : "final needs"} ${draft.knockout} teams in the groups.`
+            ? `The ${draft.knockout === 8 ? "quarter-finals need" : draft.knockout === 4 ? "semi-finals need" : draft.knockout === 3 ? "semi-final and final need" : "final needs"} ${draft.knockout} teams in the groups.`
             : "";
   const uneven = count > 0 && Math.max(...sizes) - Math.min(...sizes) > 1;
 
@@ -125,7 +127,7 @@ const StagesCard: React.FC<Props> = ({ tournament, teams, onSaved, onMessage }) 
         }),
       );
       setDraft(null);
-      onMessage({ success: count ? "Groups saved. Check the schedule below." : "Saved." });
+      onMessage({ success: count ? "Groups saved. Now check the Schedule." : "Saved." });
     } catch (e) {
       onMessage({ error: e instanceof Error ? e.message : "Couldn't save the groups." });
     } finally {
@@ -163,7 +165,7 @@ const StagesCard: React.FC<Props> = ({ tournament, teams, onSaved, onMessage }) 
             <Box key={g.id} sx={{ ...softCardSx, p: 2 }}>
               <Typography component="h3" sx={{ ...labelSx, mb: 0.5, overflowWrap: "anywhere" }}>{g.name}</Typography>
               {inOrder.filter((t) => g.teamIds.includes(t.id)).map((t) => (
-                <Typography key={t.id} sx={{ fontSize: 15, lineHeight: 1.6, color: INK, overflowWrap: "anywhere" }}>{t.name}</Typography>
+                <Typography key={t.id} sx={{ fontSize: 15, lineHeight: 1.6, py: 0.25, color: INK, overflowWrap: "anywhere" }}><TeamName id={t.id} name={t.name} /></Typography>
               ))}
             </Box>
           ))}
@@ -219,7 +221,7 @@ const StagesCard: React.FC<Props> = ({ tournament, teams, onSaved, onMessage }) 
                 <Box component="ul" sx={{ listStyle: "none", m: 0, mt: 1.5, p: 0 }}>
                   {inOrder.map((t) => (
                     <Stack component="li" key={t.id} direction="row" spacing={1.5} alignItems="center" sx={{ py: 0.75, borderTop: "1px solid #edf2ef" }}>
-                      <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15.5, fontWeight: 600, color: INK, overflowWrap: "anywhere" }}>{t.name}</Typography>
+                      <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15.5, fontWeight: 600, color: INK, overflowWrap: "anywhere" }}><TeamName id={t.id} name={t.name} /></Typography>
                       <TextField
                         select
                         size="small"

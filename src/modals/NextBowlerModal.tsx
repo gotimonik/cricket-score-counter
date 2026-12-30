@@ -104,7 +104,7 @@ const NextBowlerModal: React.FC<NextBowlerModalProps> = ({
             data-ga-click="next_bowler_undo"
             startIcon={<UndoRounded />}
             onClick={deliberate(onUndo)}
-            sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+            sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}
           >
             {t("Undo last ball")}
           </Button>

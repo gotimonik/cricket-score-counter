@@ -75,7 +75,7 @@ const HighlightsSection: React.FC<{ h: CareerHighlights; premium?: boolean; show
                       main={
                         <>
                           {b.runs}
-                          {b.notOut ? "*" : ""} <span style={{ fontWeight: 700, color: muted, fontSize: 13 }}>({b.balls})</span>
+                          {b.notOut ? "*" : ""} <span style={{ fontWeight: 700, color: muted, fontSize: "calc(13px * var(--app-text-fit, 1))" }}>({b.balls})</span>
                         </>
                       }
                       sub={matchContext(b)}
@@ -93,7 +93,7 @@ const HighlightsSection: React.FC<{ h: CareerHighlights; premium?: boolean; show
                       rank={i + 1}
                       main={
                         <>
-                          {b.wickets}/{b.runs} <span style={{ fontWeight: 700, color: muted, fontSize: 13 }}>({formatOvers(b.balls)} ov)</span>
+                          {b.wickets}/{b.runs} <span style={{ fontWeight: 700, color: muted, fontSize: "calc(13px * var(--app-text-fit, 1))" }}>({formatOvers(b.balls)} ov)</span>
                         </>
                       }
                       sub={matchContext(b)}
@@ -112,7 +112,7 @@ const HighlightsSection: React.FC<{ h: CareerHighlights; premium?: boolean; show
                       main={
                         <>
                           {p.runs}
-                          {p.unbroken ? "*" : ""} <span style={{ fontWeight: 700, color: muted, fontSize: 13 }}>with {p.partner}</span>
+                          {p.unbroken ? "*" : ""} <span style={{ fontWeight: 700, color: muted, fontSize: "calc(13px * var(--app-text-fit, 1))" }}>with {p.partner}</span>
                         </>
                       }
                       sub={`Own ${p.ownRuns} · ${p.balls} balls · ${matchContext(p)}`}

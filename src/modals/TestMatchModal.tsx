@@ -32,7 +32,7 @@ const TestMatchModal: React.FC<Props> = ({ test, situation, onDeclare, onPause, 
       data-ga-click={ga}
       onClick={onClick}
       startIcon={icon}
-      sx={{ minHeight: 56, minWidth: 0, whiteSpace: "normal", px: 2, justifyContent: "flex-start", textAlign: "left", textTransform: "none", borderRadius: 3, color: "#0F2E25", background: "#fff", border: "1px solid #dfe8e4", "&:hover": { background: "#f3f8f5" } }}
+      sx={{ minHeight: { xs: 48, sm: 56 }, minWidth: 0, whiteSpace: "normal", px: 2, justifyContent: "flex-start", textAlign: "left", textTransform: "none", borderRadius: 3, color: "#0F2E25", background: "#fff", border: "1px solid #dfe8e4", "&:hover": { background: "#f3f8f5" } }}
     >
       <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <Box component="span" sx={{ display: "block", fontWeight: 800, fontSize: "calc(15.5px * var(--app-font-scale, 1))", lineHeight: 1.3 }}>{title}</Box>

@@ -11,6 +11,7 @@ import {
 } from "@mui/icons-material";
 import { ghostButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { BOARD } from "../../utils/brand";
+import TeamName from "./TeamName";
 
 export type TournamentTabKey = "overview" | "teams" | "matches" | "standings";
 
@@ -83,20 +84,20 @@ const TournamentProgress: React.FC<Props> = ({
   ];
 
   // The single next action.
-  let next: { icon: React.ReactNode; eyebrow: string; title: string; hint: string; action: string; onClick: () => void; live?: boolean };
+  let next: { icon: React.ReactNode; eyebrow: string; title: React.ReactNode; hint: string; action: string; onClick: () => void; live?: boolean };
   if (teamsCount === 0) {
     next = { icon: <GroupAddRounded />, eyebrow: "Next step", title: "Add your first team", hint: "Pick one of your saved teams or create a new one. You need at least two teams to play.", action: "Add team", onClick: onAddTeam };
   } else if (teamsCount === 1) {
     next = { icon: <GroupAddRounded />, eyebrow: "Next step", title: "Add one more team", hint: "Matches can start as soon as two teams are registered.", action: "Add team", onClick: onAddTeam };
   } else if (liveFixture) {
-    next = { icon: <SportsCricketRounded />, eyebrow: liveFixture.round ? `${liveFixture.round} · Live now` : "Live now", title: `${liveFixture.team1Name} vs ${liveFixture.team2Name}`, hint: "This match is in progress. Pick up scoring where you left off.", action: "Resume match", onClick: () => onStartFixture(liveFixture.key), live: true };
+    next = { icon: <SportsCricketRounded />, eyebrow: liveFixture.round ? `${liveFixture.round} · Live now` : "Live now", title: <><TeamName name={liveFixture.team1Name} size={28} />{" "}vs{" "}<TeamName name={liveFixture.team2Name} size={28} /></>, hint: "This match is in progress. Pick up scoring where you left off.", action: "Resume match", onClick: () => onStartFixture(liveFixture.key), live: true };
   } else if (nextFixture && !isCompleted) {
-    next = { icon: <PlayArrowRounded />, eyebrow: nextFixture.round ? `Next: ${nextFixture.round}` : "Next match", title: `${nextFixture.team1Name} vs ${nextFixture.team2Name}`, hint: `${completedCount} of ${totalFixtures} matches played. Start this one, or choose another in Matches.`, action: "Start match", onClick: () => onStartFixture(nextFixture.key) };
+    next = { icon: <PlayArrowRounded />, eyebrow: nextFixture.round ? `Next: ${nextFixture.round}` : "Next match", title: <><TeamName name={nextFixture.team1Name} size={28} />{" "}vs{" "}<TeamName name={nextFixture.team2Name} size={28} /></>, hint: `${completedCount} of ${totalFixtures} matches played. Start this one, or choose another in Matches.`, action: "Start match", onClick: () => onStartFixture(nextFixture.key) };
   } else {
     next = {
       icon: <EmojiEventsRounded />,
       eyebrow: isCompleted ? "Tournament finished" : "All matches played",
-      title: leader ? `${leader.teamName} top the table` : "See the final standings",
+      title: leader ? <><TeamName name={leader.teamName} size={28} /> top the table</> : "See the final standings",
       hint: leader ? `${leader.points} points. Check the full points table, leaders and records.` : "Points table, leaders and records are ready.",
       action: "See standings",
       onClick: () => onTab("standings"),
@@ -220,7 +221,7 @@ const TournamentProgress: React.FC<Props> = ({
             <Button
               startIcon={<LeaderboardRounded />}
               onClick={() => onTab("matches")}
-              sx={{ ...ghostButtonSx, minHeight: 42 }}
+              sx={{ ...ghostButtonSx, minHeight: { xs: 36, sm: 42 } }}
             >
               All matches
             </Button>
@@ -229,7 +230,7 @@ const TournamentProgress: React.FC<Props> = ({
             variant="contained"
             disabled={busy}
             onClick={next.onClick}
-            sx={{ ...goldButtonSx, minHeight: 42, flex: { xs: 1, sm: "none" } }}
+            sx={{ ...goldButtonSx, minHeight: { xs: 36, sm: 42 }, flex: { xs: 1, sm: "none" } }}
           >
             {next.action}
           </Button>

@@ -11,7 +11,7 @@ import { goldButtonSx } from "./Pavilion";
 const ListHeader: React.FC<{ summary: React.ReactNode; action: string; onAction: () => void; gaClick?: string }> = ({ summary, action, onAction, gaClick }) => (
   <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, mb: 1.75 }}>
     <Box sx={{ minWidth: 0, color: BOARD.green, fontWeight: 800, fontSize: "calc(15px * var(--app-font-scale, 1))", lineHeight: 1.3 }}>{summary}</Box>
-    <Button data-ga-click={gaClick} variant="contained" startIcon={<AddRounded />} onClick={onAction} sx={{ ...goldButtonSx, flexShrink: 0, minHeight: 44, px: 2 }}>
+    <Button data-ga-click={gaClick} variant="contained" startIcon={<AddRounded />} onClick={onAction} sx={{ ...goldButtonSx, flexShrink: 0, minHeight: { xs: 38, sm: 44 }, px: 2 }}>
       {action}
     </Button>
   </Box>

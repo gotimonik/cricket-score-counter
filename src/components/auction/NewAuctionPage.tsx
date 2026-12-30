@@ -129,7 +129,7 @@ const NewAuctionPage: React.FC = () => {
 
           <Box sx={{ mt: 3.5, display: "flex", gap: 1 }}>
             {step > 0 && <Button variant="outlined" onClick={() => setStep(step - 1)}>Back</Button>}
-            <Button type="submit" variant="contained" color="secondary" disabled={busy} sx={{ flex: 1, minHeight: 52, fontSize: 17 }}>{step < 2 ? "Continue" : busy ? "Creating" : "Create the auction"}</Button>
+            <Button type="submit" variant="contained" color="secondary" disabled={busy} sx={{ flex: 1, minHeight: { xs: 44, sm: 52 }, fontSize: { xs: 15, sm: 17 } }}>{step < 2 ? "Continue" : busy ? "Creating" : "Create the auction"}</Button>
           </Box>
         </Box>}
       </AuctionFrame>

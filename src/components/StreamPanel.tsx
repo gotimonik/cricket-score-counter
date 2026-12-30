@@ -9,14 +9,17 @@ import type { ScoreState } from "../types/cricket";
 import { SocketIOClientEvents, SocketIOServerEvents } from "../utils/constant";
 import { normalizeGameId } from "../utils/gameId";
 import { createInningsKeeper } from "../utils/keptInnings";
-import { useOverlayChannel } from "../utils/overlayChannel";
+import { canManageBigScreen, showsSponsorPlays } from "../utils/bigScreenAccess";
+import { saveCommentaryOff, useOverlayChannel } from "../utils/overlayChannel";
 import { assignPanelKey, defaultPanelKeys, keyName, loadPanelKeys, PANEL_ACTIONS, savePanelKeys, type PanelAction } from "../utils/panelKeys";
+import { readSponsors, sponsorTitle, type Sponsor } from "../utils/sponsors";
 import { decodeScoreStateWire, type ScoreStateWirePayload } from "../utils/scoreStateWire";
 import type { OverlayPlayerPick, OverlaySceneExtra } from "../utils/streamOverlay";
 
 /**
  * /panel/<code>?key=… and /panel/my?key=… — a small control panel for the
  * computer that streams: buttons and single keys that put cards on the stream.
+ * /panel/tournament?key=… follows the tournament's big screen (/screen).
  * Fits a small window or an OBS dock (Docks → Custom browser docks), and
  * "Keep on top" floats it over other programs where the browser can.
  *
@@ -66,11 +69,50 @@ export const panelExtra = (action: PanelAction, state: ScoreState | null): Overl
     case "team2":
       return second && state?.targetScore ? { team: second } : null;
     default:
-      return action.message ? { message: { title: action.message, detail: "" } } : {};
+      return action.message ? { message: { title: action.message, detail: "", ...(action.cue ? { cue: action.cue } : {}) } } : {};
   }
 };
 
-const Panel: React.FC<{ code: string; matchKey: string }> = ({ code, matchKey }) => {
+/** For the whole tournament: the line above the score and the voice, on the big screen, TV view and the match page. */
+const CommentarySwitch: React.FC<{ off: boolean; onChange: (off: boolean) => Promise<void> }> = ({ off, onChange }) => {
+  const { t } = useTranslation();
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const press = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await onChange(!off);
+    } catch {
+      setFailed(true);
+    }
+    setBusy(false);
+  };
+  return (
+    <div style={{ marginTop: 8 }}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={!off}
+        aria-label={t("Commentary")}
+        disabled={busy}
+        onClick={() => void press()}
+        style={{ width: "100%", minHeight: 46, display: "flex", alignItems: "center", gap: 10, padding: "6px 12px", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 9, font: "inherit", textAlign: "left", cursor: "pointer", color: "#fff", background: "#163a2f", opacity: busy ? 0.6 : 1 }}
+      >
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 13.5, fontWeight: 800 }}>{off ? t("Commentary is off") : t("Commentary is on")}</span>
+          <span style={{ display: "block", marginTop: 2, fontSize: 11.5, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>{t("Text and voice, in every match")}</span>
+        </span>
+        <span aria-hidden style={{ flex: "none", width: 42, height: 24, borderRadius: 99, padding: 3, boxSizing: "border-box", background: off ? "rgba(255,255,255,0.25)" : "#D9B45A", transition: "background 150ms" }}>
+          <span style={{ display: "block", width: 18, height: 18, borderRadius: 99, background: "#fff", transform: off ? "none" : "translateX(18px)", transition: "transform 150ms" }} />
+        </span>
+      </button>
+      {failed && <div role="alert" style={{ marginTop: 4, fontSize: 12.5, fontWeight: 700, color: "#ffb199" }}>{t("Couldn't save this. Try again in a moment.")}</div>}
+    </div>
+  );
+};
+
+const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; commentary?: React.ReactNode }> = ({ code, matchKey, bigScreen, commentary }) => {
   const { t } = useTranslation();
   const [state, setState] = React.useState<ScoreState | null>(null);
   const [online, setOnline] = React.useState(false);
@@ -123,7 +165,33 @@ const Panel: React.FC<{ code: string; matchKey: string }> = ({ code, matchKey })
   }, [sent]);
 
   const isTournament = /^T[A-Z0-9]{6}$/.test(code);
-  const actions = PANEL_ACTIONS.filter((a) => a.group !== "tournament" || isTournament);
+  const actions = PANEL_ACTIONS.filter((a) => (a.group !== "tournament" || isTournament) && (!a.bigScreen || bigScreen));
+
+  // Its sponsors, one button each; the organizer may add one during the match.
+  const [sponsors, setSponsors] = React.useState<Sponsor[]>([]);
+  React.useEffect(() => {
+    if (!isTournament || !bigScreen) return undefined;
+    let cancelled = false;
+    const load = () =>
+      fetch(`${API_ROOT_URL}/api/v1/live/${encodeURIComponent(code)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { match?: { sponsors?: unknown } } | null) => !cancelled && body?.match && setSponsors(readSponsors(body.match.sponsors)))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [code, isTournament, bigScreen]);
+  const playSponsor = (s: Sponsor) => {
+    if (!socket.isConnected()) {
+      setSent(t("No connection. Try again in a moment."));
+      return;
+    }
+    socket.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId: code, key: matchKey, kind: "sponsor", seconds: 30, sponsor: s.id });
+    setSent(t("Playing {{sponsor}}", { sponsor: s.name }));
+  };
 
   const press = (action: PanelAction) => {
     const extra = panelExtra(action, state);
@@ -236,6 +304,26 @@ const Panel: React.FC<{ code: string; matchKey: string }> = ({ code, matchKey })
       <div role="status" style={{ minHeight: 18, margin: "7px 0 2px", fontSize: 12.5, fontWeight: 700, color: "#F1D68A" }}>
         {editing ? t("Press the new key. Backspace removes it, Esc cancels.") : editing === "" ? t("Click a button, then press its new key.") : sent}
       </div>
+      {commentary}
+      {sponsors.length > 0 && (
+        <div role="group" aria-label={t("Play a sponsor")} style={{ marginTop: 6 }}>
+          <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)", marginBottom: 4 }}>{t("Play a sponsor")}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6 }}>
+            {sponsors.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={editing !== null}
+                onClick={() => playSponsor(s)}
+                style={{ minHeight: 46, padding: "5px 6px", border: "1px solid rgba(241,214,138,0.5)", borderRadius: 9, font: "inherit", fontSize: 12.5, lineHeight: 1.15, fontWeight: 800, cursor: "pointer", color: "#fff", background: "#4a3a12", overflowWrap: "anywhere" }}
+              >
+                {s.name}
+                {sponsorTitle(s) && <span style={{ display: "block", marginTop: 3, fontSize: 11, fontWeight: 700, color: "#F1D68A" }}>{t(sponsorTitle(s))}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {GROUPS.map((g) => {
         const own = actions.filter((a) => a.group === g.id);
         return own.length ? (
@@ -300,8 +388,9 @@ const StreamPanel: React.FC = () => {
   const { t } = useTranslation();
   const { gameId: raw = "" } = useParams();
   const key = new URLSearchParams(useLocation().search).get("key") ?? "";
-  const every = raw.toLowerCase() === "my";
-  const channel = useOverlayChannel(every ? key : "");
+  const ofTournament = raw.toLowerCase() === "tournament";
+  const every = ofTournament || raw.toLowerCase() === "my";
+  const channel = useOverlayChannel(every ? key : "", ofTournament ? "tournament" : "account");
   const code = every ? "" : normalizeGameId(raw);
   const [valid, setValid] = React.useState<boolean | null>(null);
   React.useEffect(() => {
@@ -317,6 +406,21 @@ const StreamPanel: React.FC = () => {
     };
   }, [every, code, key]);
 
+  // The tournament's own answer counts again with the next one after a change here.
+  const [justSet, setJustSet] = React.useState<boolean | null>(null);
+  const answered = channel.info;
+  React.useEffect(() => setJustSet(null), [answered]);
+  const commentaryOff = justSet ?? answered?.commentaryOff;
+  const commentary = ofTournament && commentaryOff !== undefined && (
+    <CommentarySwitch
+      off={commentaryOff}
+      onChange={async (off) => {
+        await saveCommentaryOff(key, off);
+        setJustSet(off);
+      }}
+    />
+  );
+
   const match = every ? channel.match : valid ? { code, key } : null;
   const wrong = every ? !channel.valid : valid === false;
   return (
@@ -326,14 +430,17 @@ const StreamPanel: React.FC = () => {
         <meta name="robots" content="noindex,nofollow" />
       </Helmet>
       {match ? (
-        <Panel key={match.code} code={match.code} matchKey={match.key} />
+        <Panel key={match.code} code={match.code} matchKey={match.key} bigScreen={ofTournament ? showsSponsorPlays() : canManageBigScreen()} commentary={commentary} />
       ) : (
         <PanelNote>
           {wrong
-            ? t("This link isn't valid. Copy it again from Share → \"Show score on your live stream\".")
+            ? ofTournament
+              ? t("This link isn't valid. Copy it again from the tournament's page.")
+              : t("This link isn't valid. Copy it again from Share → \"Show score on your live stream\".")
             : every
               ? t("The panel opens when you start scoring a match.")
               : t("Loading…")}
+          {!wrong && commentary}
         </PanelNote>
       )}
     </>

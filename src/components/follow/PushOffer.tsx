@@ -57,7 +57,7 @@ const PushOffer: React.FC = () => {
             await enablePush();
             setShow(false);
           }}
-          sx={{ minHeight: 44, px: 2.5, borderRadius: 99, textTransform: "none", fontWeight: 800, fontSize: 15, color: "#2A1F05", background: `linear-gradient(180deg, #F8E3A6 0%, ${BOARD.gold} 100%)`, "&:hover": { background: BOARD.gold } }}
+          sx={{ minHeight: { xs: 38, sm: 44 }, px: 2.5, borderRadius: 99, textTransform: "none", fontWeight: 800, fontSize: 15, color: "#2A1F05", background: `linear-gradient(180deg, #F8E3A6 0%, ${BOARD.gold} 100%)`, "&:hover": { background: BOARD.gold } }}
         >
           Turn on
         </Button>
@@ -67,7 +67,7 @@ const PushOffer: React.FC = () => {
             saidLater();
             setShow(false);
           }}
-          sx={{ minHeight: 44, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 700, fontSize: 15, color: "#fff" }}
+          sx={{ minHeight: { xs: 38, sm: 44 }, px: 2, borderRadius: 99, textTransform: "none", fontWeight: 700, fontSize: 15, color: "#fff" }}
         >
           Not now
         </Button>

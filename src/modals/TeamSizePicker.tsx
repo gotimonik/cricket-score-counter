@@ -90,7 +90,7 @@ const TeamSizePicker: React.FC<Props> = ({ names, sizes, onChange, separate, onS
           if (separate) onChange([sizes[0], sizes[0]]);
           onSeparateChange(!separate);
         }}
-        sx={{ minHeight: 44, px: 0, mb: 0.5, textAlign: "left", textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
+        sx={{ minHeight: { xs: 38, sm: 44 }, px: 0, mb: 0.5, textAlign: "left", textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
       >
         {separate ? t("Same number in both teams") : t("Teams have different numbers?")}
       </Button>

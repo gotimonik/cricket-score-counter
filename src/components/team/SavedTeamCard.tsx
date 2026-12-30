@@ -21,7 +21,7 @@ const SavedTeamCard: React.FC<{
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   const captain = withRole(team, "captain") ?? team.captainName;
   const vice = withRole(team, "vice captain");
-  const action = { flex: 1, minHeight: 48, borderRadius: 0, textTransform: "none", fontWeight: 800, fontSize: size(14), lineHeight: 1.2, color: BOARD.green, "& svg": { color: "#8a6200" } } as const;
+  const action = { flex: 1, minHeight: { xs: 42, sm: 48 }, borderRadius: 0, textTransform: "none", fontWeight: 800, fontSize: size(14), lineHeight: 1.2, color: BOARD.green, "& svg": { color: "#8a6200" } } as const;
 
   return (
     <Box component="article" aria-label={team.name} sx={{ position: "relative", height: "100%", display: "flex", flexDirection: "column", borderRadius: 4, overflow: "hidden", background: "#fff", border: `1px solid ${LINE}`, boxShadow: "0 2px 8px rgba(6,24,18,0.06)" }}>

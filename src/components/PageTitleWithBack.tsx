@@ -45,9 +45,13 @@ const PageTitleWithBack: React.FC<PageTitleWithBackProps> = ({
     navigate(fallbackTo, { replace: true });
   };
 
+  // Phones: a long name is written smaller in the top bar (css/global.css).
+  const long = typeof children === "string" && children.length > 26;
+
   const bar = (
     <Stack
       className="page-title-bar"
+      data-long={long || undefined}
       direction="row"
       alignItems="center"
       spacing={1}

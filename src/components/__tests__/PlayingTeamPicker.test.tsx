@@ -24,8 +24,8 @@ const Harness: React.FC<{ team: TournamentTeam; onLineup?: (ids: string[]) => vo
 test("a big squad must be picked; any number works; offered as the default", () => {
   const onLineup = jest.fn();
   render(<Harness team={squad(18)} onLineup={onLineup} />);
-  expect(screen.getByText("Pick who is playing (18 in the squad)")).toBeInTheDocument();
-  for (let i = 1; i <= 12; i += 1) fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`^Player ${i}( ?Captain)?$`) }));
+  expect(screen.getByText("Tap the players, 18 in the squad")).toBeInTheDocument();
+  for (let i = 1; i <= 12; i += 1) fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`^Player ${i}(, Captain)?$`) }));
   expect(screen.getByText("12 of 18 playing")).toBeInTheDocument();
   expect(onLineup).toHaveBeenLastCalledWith(ids(12));
   expect(screen.getByRole("checkbox", { name: "Use this team for every match in this tournament" })).toBeChecked();
@@ -33,22 +33,13 @@ test("a big squad must be picked; any number works; offered as the default", () 
 
 test("a saved default is picked already; changing it doesn't replace it unless asked", () => {
   render(<Harness team={squad(18, ids(11))} />);
-  expect(screen.getByText("11 of 18 playing · default team")).toBeInTheDocument();
-  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Change/ }));
+  expect(screen.getByText("11 of 18 playing")).toBeInTheDocument();
+  expect(screen.getByText("Your usual team")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Player 11" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Player 15" }));
+  expect(screen.queryByText("Your usual team")).not.toBeInTheDocument();
   expect(screen.getByText("11 of 18 playing")).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: "Make this the new default team for this tournament" })).not.toBeChecked();
-});
-
-test("stays closed when the parent fills in the picked team after mounting", () => {
-  const team = squad(8);
-  const props = { team, onChange: jest.fn(), keep: false, onKeepChange: jest.fn() };
-  const { rerender } = render(<PlayingTeamPicker {...props} selected={[]} />);
-  rerender(<PlayingTeamPicker {...props} selected={ids(8)} />);
-  expect(screen.getByText("8 of 8 playing")).toBeInTheDocument();
-  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 });
 
 test("lineup rules", () => {

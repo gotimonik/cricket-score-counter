@@ -8,7 +8,6 @@ import {
   CloseRounded,
   DeleteRounded,
   EditRounded,
-  EventBusyRounded,
   MoreVertRounded,
   RestartAltRounded,
   EmojiEventsRounded,
@@ -97,7 +96,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import TournamentPlayerStatsPanel from "./stats/TournamentPlayerStatsPanel";
 import PlayerPicker, { type PickedPlayer } from "./player/PlayerPicker";
 import QuickAddPlayers from "./player/QuickAddPlayers";
-import PlayingTeamPicker from "./tournament/PlayingTeamPicker";
+import StartMatchDialog from "./tournament/StartMatchDialog";
 import ScorerService from "../services/ScorerService";
 import ScorersCard from "./tournament/ScorersCard";
 import { canManageBigScreen } from "../utils/bigScreenAccess";
@@ -105,7 +104,7 @@ import BigScreenCard from "./tournament/BigScreenCard";
 import SponsorsCard from "./tournament/SponsorsCard";
 import CompletedMatchCard from "./tournament/CompletedMatchCard";
 import { revisedTargetText } from "../utils/rain";
-import { canKeepLineup, initialLineup, MIN_PLAYING, pickedNames, playingNames } from "../utils/playingTeam";
+import { canKeepLineup, initialLineup, pickedNames, playingNames } from "../utils/playingTeam";
 import MyPlayersDialog, { refreshMyPlayers, type RosterPick } from "./player/MyPlayersDialog";
 import TournamentProgress from "./tournament/TournamentProgress";
 import TournamentShareCard from "./tournament/TournamentShareCard";
@@ -144,9 +143,9 @@ import SwitchTeamsButton from "./tournament/SwitchTeamsButton";
 import ResetTournamentDialog from "./tournament/ResetTournamentDialog";
 import TeamSelect from "./tournament/TeamSelect";
 import TeamDetailsDialog, { type TeamDetails } from "./tournament/TeamDetailsDialog";
-import TeamName, { TournamentTeamsProvider } from "./tournament/TeamName";
+import { TournamentTeamsProvider } from "./tournament/TeamName";
 import { teamMatches } from "./tournament/teamMatches";
-import FixtureToss, { battingFirstOf, type FixtureTossResult } from "./tournament/FixtureToss";
+import { battingFirstOf, type FixtureTossResult } from "./tournament/FixtureToss";
 import QuickAddTeam from "./tournament/QuickAddTeam";
 import TeamFormDialog from "./team/TeamFormDialog";
 import { playedFor } from "./team/tournamentTeam";
@@ -224,14 +223,14 @@ const getMatchDateWarning = (tournament: { startDate?: string; endDate?: string 
     const days = daysBetween(today, start);
     return {
       title: "This tournament hasn't started yet",
-      text: `It's scheduled to start on ${formatDayLabel(start)}, ${days === 1 ? "tomorrow" : `${days} days from now`}. Starting a match now will still count it in the points table and stats.`,
+      text: `It starts on ${formatDayLabel(start)}, ${days === 1 ? "tomorrow" : `in ${days} days`}. A match started now still counts.`,
     };
   }
   if (end && today > end) {
     const days = daysBetween(end, today);
     return {
       title: "This tournament's dates have passed",
-      text: `It was scheduled to end on ${formatDayLabel(end)}, ${days === 1 ? "yesterday" : `${days} days ago`}. Starting a match now will still count it in the points table and stats.`,
+      text: `It ended on ${formatDayLabel(end)}, ${days === 1 ? "yesterday" : `${days} days ago`}. A match started now still counts.`,
     };
   }
   return null;
@@ -977,10 +976,6 @@ const TournamentDetail: React.FC = () => {
     // Offered as the default the first time; later only when asked.
     setKeepLineup(Object.fromEntries(teams.map((team) => [team.id, !team.defaultLineup?.length])));
   }, [fixtureToStart]);
-  const lineupsReady =
-    !selectedTournamentUsesPlayers ||
-    !fixtureToStart ||
-    [fixtureToStart.team1, fixtureToStart.team2].every((team) => (lineups[team.id]?.length ?? 0) >= MIN_PLAYING);
 
   // Swipe left/right on the tournament view to switch Overview / Teams /
   // Matches / Standings on mobile. Wide tables scroll first and hand the
@@ -3569,164 +3564,37 @@ const TournamentDetail: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog
-        open={Boolean(fixtureToStart)}
-        onClose={() => {
-          if (!startingMatchId) setFixtureToStart(null);
-        }}
-        fullWidth
-        maxWidth="sm"
-        PaperProps={{
-          sx: {
-            borderRadius: 3,
-          },
-        }}
-      >
-        <DialogTitle
-          sx={{
-            color: "var(--app-accent-text, #1b5443)",
-            fontWeight: 950,
-            fontSize: "calc(20px * var(--app-font-scale, 1))",
-          }}
-        >
-          Toss and batting order
-        </DialogTitle>
-        <DialogContent>
-          {fixtureToStart && (
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <Alert
-                severity="info"
-                sx={{
-                  borderRadius: 2,
-                  background:
-                    "color-mix(in srgb, var(--app-accent-start, #2f7a62) 10%, #ffffff 90%)",
-                  color: "var(--app-accent-text, #1b5443)",
-                  fontWeight: 700,
-                  border:
-                    "1px solid color-mix(in srgb, var(--app-accent-start, #2f7a62) 30%, transparent 70%)",
-                  "& .MuiAlert-icon": {
-                    color: "var(--app-accent-text, #1b5443)",
-                  },
-                }}
-              >
-                <TeamName id={fixtureToStart.team1.id} name={fixtureToStart.team1.name} /> vs <TeamName id={fixtureToStart.team2.id} name={fixtureToStart.team2.name} />
-              </Alert>
-              {selectedTournament && (() => {
-                const warning = getMatchDateWarning(selectedTournament);
-                if (!warning) return null;
-                return (
-                  <Alert
-                    severity="warning"
-                    icon={<EventBusyRounded />}
-                    action={
-                      <Button
-                        size="small"
-                        disabled={Boolean(startingMatchId)}
-                        onClick={() => {
-                          setFixtureToStart(null);
-                          handleEditTournament(selectedTournament);
-                        }}
-                        sx={{ ...softButtonSx, minHeight: 32, px: 1.25, fontSize: 12.5, whiteSpace: "nowrap" }}
-                      >
-                        Change dates
-                      </Button>
-                    }
-                    sx={{
-                      borderRadius: 2,
-                      alignItems: "center",
-                      color: "#5c3d00",
-                      background: "linear-gradient(180deg, #fff8e6 0%, #fdf0cc 100%)",
-                      border: "1px solid rgba(217,180,90,0.6)",
-                      "& .MuiAlert-icon": { color: "#a87300" },
-                      "& .MuiAlert-action": { pt: 0 },
-                    }}
-                  >
-                    <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#5c3d00" }}>
-                      {warning.title}
-                    </Typography>
-                    <Typography sx={{ fontWeight: 600, fontSize: 13.5, color: "#6b4a00", mt: 0.25 }}>
-                      {warning.text}
-                    </Typography>
-                  </Alert>
-                );
-              })()}
-              {selectedTournamentUsesPlayers && (
-                <>
-                  {[fixtureToStart.team1, fixtureToStart.team2].filter((team) => team.players.length >= MIN_PLAYING).map((team) => (
-                    <PlayingTeamPicker
-                      key={`${fixtureToStart.key}-${team.id}`}
-                      team={team}
-                      selected={lineups[team.id] ?? []}
-                      onChange={(ids) => setLineups((all) => ({ ...all, [team.id]: ids }))}
-                      keep={Boolean(keepLineup[team.id])}
-                      onKeepChange={isOrganizer ? (keep) => setKeepLineup((all) => ({ ...all, [team.id]: keep })) : undefined}
-                    />
-                  ))}
-                  {[fixtureToStart.team1, fixtureToStart.team2]
-                    .filter((team) => team.players.length < MIN_PLAYING)
-                    .map((team) => (
-                      <Alert
-                        key={team.id}
-                        severity="warning"
-                        sx={{ borderRadius: 2, fontWeight: 600, alignItems: "center", "& .MuiAlert-action": { pt: 0 } }}
-                        action={
-                          isOrganizer && !playersFirst ? (
-                            <Button
-                              size="small"
-                              onClick={() => {
-                                setFixtureToStart(null);
-                                setEditingTeam(team);
-                              }}
-                              sx={{ ...softButtonSx, minHeight: 36, whiteSpace: "nowrap" }}
-                            >
-                              Add players
-                            </Button>
-                          ) : undefined
-                        }
-                      >
-                        {team.name} needs at least {MIN_PLAYING} players.{!isOrganizer ? " Ask the organizer to add them." : playersFirst ? " Add them on the Teams tab." : ""}
-                      </Alert>
-                    ))}
-                  {lineupsReady &&
-                    lineups[fixtureToStart.team1.id]?.length !== lineups[fixtureToStart.team2.id]?.length && (
-                      <Alert severity="info" sx={{ borderRadius: 2, fontWeight: 600 }}>
-                        The teams have different numbers of players ({lineups[fixtureToStart.team1.id]?.length} v{" "}
-                        {lineups[fixtureToStart.team2.id]?.length}). You can still start.
-                      </Alert>
-                    )}
-                </>
-              )}
-              <FixtureToss key={fixtureToStart.key} team1={fixtureToStart.team1} team2={fixtureToStart.team2} value={fixtureToss} onChange={setFixtureToss} />
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button
-            onClick={() => setFixtureToStart(null)}
-            disabled={Boolean(startingMatchId)}
-            sx={softButtonSx}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={
-              startingMatchId ? (
-                <AppSpinner size={18} color="inherit" />
-              ) : (
-                <PlayArrowRounded />
-              )
-            }
-            disabled={Boolean(startingMatchId) || !fixtureToss || !lineupsReady}
-            onClick={handleConfirmStartFixture}
-            sx={primaryButtonSx}
-          >
-            {selectedTournament && getMatchDateWarning(selectedTournament)
-              ? "Start anyway"
-              : "Start scorer"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <StartMatchDialog
+        fixture={fixtureToStart}
+        usesPlayers={selectedTournamentUsesPlayers}
+        lineups={lineups}
+        onLineup={(teamId, ids) => setLineups((all) => ({ ...all, [teamId]: ids }))}
+        keep={keepLineup}
+        onKeep={isOrganizer ? (teamId, keep) => setKeepLineup((all) => ({ ...all, [teamId]: keep })) : undefined}
+        toss={fixtureToss}
+        onToss={setFixtureToss}
+        warning={selectedTournament ? getMatchDateWarning(selectedTournament) : null}
+        onChangeDates={
+          isOrganizer && selectedTournament
+            ? () => {
+                setFixtureToStart(null);
+                handleEditTournament(selectedTournament);
+              }
+            : undefined
+        }
+        onAddPlayers={
+          isOrganizer && !playersFirst
+            ? (team) => {
+                setFixtureToStart(null);
+                setEditingTeam(team);
+              }
+            : undefined
+        }
+        addPlayersHint={isOrganizer ? "Add them on the Teams tab." : "Ask the organizer to add them."}
+        starting={Boolean(startingMatchId)}
+        onStart={handleConfirmStartFixture}
+        onClose={() => setFixtureToStart(null)}
+      />
       {(() => {
         if (!awardDialog || !selectedTournament) return null;
         const dialogMatch =

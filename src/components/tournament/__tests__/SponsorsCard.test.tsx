@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import MediaService from "../../../services/MediaService";
 import TournamentService from "../../../services/TournamentService";
 import * as resize from "../../../utils/imageResize";
+import * as access from "../../../utils/bigScreenAccess";
 import * as sponsorUtils from "../../../utils/sponsors";
 import type { Sponsor } from "../../../utils/sponsors";
 import SponsorsCard from "../SponsorsCard";
@@ -70,4 +71,33 @@ test("viewers: logos link out as sponsored, a sponsor without a logo shows its n
   fireEvent.error(screen.getByRole("img", { name: "Alpha" }));
   expect(screen.getAllByText("Alpha").length).toBeGreaterThan(0);
   expect(screen.queryByRole("img", { name: "Alpha" })).not.toBeInTheDocument();
+});
+
+test("the owner adds his own kinds of sponsor, also without pressing Add", async () => {
+  jest.spyOn(access, "canManageBigScreen").mockReturnValue(true);
+  render(<Harness start={[sponsor("Alpha", { roles: ["four"], roleText: "Trophy sponsor" })]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Alpha" }));
+  const add = (text: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Add your own kind" }));
+    fireEvent.change(screen.getByLabelText("Your own kind"), { target: { value: text } });
+  };
+  add("  Food   partner ");
+  fireEvent.keyDown(screen.getByLabelText("Your own kind"), { key: "Enter" });
+  expect(screen.getByRole("button", { name: "Remove Food partner" })).toBeInTheDocument();
+  // The same one again isn't added.
+  add("food partner");
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Trophy sponsor" }));
+  add("Water sponsor");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Food partner · Water sponsor · Four sponsor")).toBeInTheDocument();
+  expect(save.mock.calls[0][1][0]).toMatchObject({ roles: ["four"], roleText: "Food partner · Water sponsor" });
+});
+
+test("three own kinds at most", () => {
+  const { addOwnKind, sponsorTitle } = sponsorUtils;
+  const three = ["A one", "B two", "C three", "D four"].reduce(addOwnKind, "");
+  expect(three).toBe("A one · B two · C three");
+  expect(addOwnKind("", "title SPONSOR")).toBe("");
+  expect(sponsorTitle(sponsor("x", { roleText: three }))).toBe("A one");
 });

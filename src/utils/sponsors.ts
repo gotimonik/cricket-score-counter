@@ -64,9 +64,23 @@ export const readSponsors = (value: unknown): Sponsor[] => {
     }));
 };
 
+/** The organizer's own kinds are kept as one text: "Trophy sponsor · Food partner". */
+const OWN_BETWEEN = " · ";
+export const MAX_OWN_KINDS = 3;
+export const MAX_OWN_KIND = 40;
+export const ownKinds = (s: Pick<Sponsor, "roleText">): string[] => (s.roleText ?? "").split("·").map((k) => k.trim()).filter(Boolean);
+/** With one more: not twice, not one of the ready-made kinds' names, and not more than fit. */
+export const addOwnKind = (roleText: string | undefined, typed: string): string => {
+  const kinds = ownKinds({ roleText });
+  const kind = typed.replace(/·/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_OWN_KIND).trim();
+  const known = [...kinds, ...SPONSOR_ROLES.map((r) => r.label)].some((k) => k.toLowerCase() === kind.toLowerCase());
+  return (kind && !known && kinds.length < MAX_OWN_KINDS ? [...kinds, kind] : kinds).join(OWN_BETWEEN);
+};
+export const removeOwnKind = (roleText: string | undefined, kind: string): string => ownKinds({ roleText }).filter((k) => k !== kind).join(OWN_BETWEEN);
+
 /** "Title sponsor · Six sponsor", the organizer's own words first; "" without a role. */
 export const sponsorTitles = (s: Sponsor): string[] => [
-  ...(s.roleText ? [s.roleText] : []),
+  ...ownKinds(s),
   ...SPONSOR_ROLES.filter((r) => s.roles?.includes(r.id)).map((r) => r.label),
 ];
 /** The one title that fits next to a logo. */

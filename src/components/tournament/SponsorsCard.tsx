@@ -22,7 +22,7 @@ import TournamentService from "../../services/TournamentService";
 import { LOGO_ACCEPTED_TYPES, resizeLogoToDataUrl } from "../../utils/imageResize";
 import { canManageBigScreen } from "../../utils/bigScreenAccess";
 import { checkClip, MAX_CLIP_SECONDS, prepareSponsorPhoto } from "../../utils/sponsorFiles";
-import { isLightLogo, MAX_SPONSORS, SPONSOR_CUES, SPONSOR_ROLES, sponsorTitles, type Sponsor, type SponsorRole } from "../../utils/sponsors";
+import { addOwnKind, isLightLogo, MAX_OWN_KIND, MAX_OWN_KINDS, MAX_SPONSORS, ownKinds, removeOwnKind, SPONSOR_CUES, SPONSOR_ROLES, sponsorTitles, type Sponsor, type SponsorRole } from "../../utils/sponsors";
 import ConfirmDialog from "../ConfirmDialog";
 import { ghostButtonSx, ghostIconButtonSx, goldButtonSx, pavilionSectionSx } from "../ui/Pavilion";
 import { INK, SOFT, SOFT_SECTION_BACKGROUND, softCardSx } from "./softCard";
@@ -52,6 +52,14 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
   const [draftError, setDraftError] = React.useState("");
   const [trying, setTrying] = React.useState<Sponsor | null>(null);
   const [step, setStep] = React.useState("");
+  /** The organizer's own kind while it is typed; null: the box is closed. */
+  const [own, setOwn] = React.useState<string | null>(null);
+  /** What is still in the box counts too, also without pressing Add. */
+  const withOwn = (d: Draft): Draft => (own?.trim() ? { ...d, roleText: addOwnKind(d.roleText, own) } : d);
+  const addOwn = () => {
+    setDraft((d) => d && withOwn(d));
+    setOwn(null);
+  };
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const save = async (next: Sponsor[]) => {
@@ -107,7 +115,8 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
     if (!draft) return;
     setDraftError("");
     setBusy(true);
-    const { logoData, files, ...sponsor } = draft;
+    const { logoData, files, ...sponsor } = withOwn(draft);
+    addOwn();
     try {
       if (logoData) sponsor.logoUrl = await MediaService.uploadImage(logoData, "sponsor");
       for (const m of MEDIA) {
@@ -133,6 +142,7 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
   };
   const edit = (next: Draft) => {
     setDraftError("");
+    setOwn(null);
     setDraft(next);
   };
 
@@ -231,10 +241,44 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
                       />
                     );
                   })}
+                  {!cues && ownKinds(draft).map((kind) => (
+                    <Chip
+                      key={kind}
+                      label={kind}
+                      aria-label={`Remove ${kind}`}
+                      disabled={busy}
+                      onClick={() => setDraft({ ...draft, roleText: removeOwnKind(draft.roleText, kind) })}
+                      onDelete={() => setDraft({ ...draft, roleText: removeOwnKind(draft.roleText, kind) })}
+                      sx={{ height: "auto", minHeight: 32, maxWidth: "100%", fontWeight: 800, background: "#0F2E25", color: "#fff", "& .MuiChip-label": { whiteSpace: "normal", overflowWrap: "anywhere", py: 0.5 }, "& .MuiChip-deleteIcon": { color: "rgba(255,255,255,0.8)", "&:hover": { color: "#fff" } }, "&:hover, &.Mui-focusVisible": { background: "#1a4638" } }}
+                    />
+                  ))}
+                  {!cues && own === null && ownKinds(draft).length < MAX_OWN_KINDS && (
+                    <Chip icon={<AddRounded />} label="Custom" aria-label="Add your own kind" variant="outlined" disabled={busy} onClick={() => setOwn("")} sx={{ fontWeight: 800, color: "#0F2E25", borderStyle: "dashed", borderColor: "#0F2E25", "& .MuiChip-icon": { color: "inherit" } }} />
+                  )}
                 </Box>
+                {!cues && own !== null && (
+                  <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                    <TextField
+                      autoFocus
+                      label="Your own kind"
+                      placeholder="Trophy sponsor"
+                      fullWidth
+                      size="small"
+                      value={own}
+                      inputProps={{ maxLength: MAX_OWN_KIND }}
+                      onChange={(e) => setOwn(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                        e.preventDefault();
+                        addOwn();
+                      }}
+                    />
+                    <Button onClick={addOwn} disabled={busy} sx={{ ...ghostButtonSx, flex: "none" }}>{own.trim() ? "Add" : "Close"}</Button>
+                  </Stack>
+                )}
+                {!cues && ownKinds(draft).length > 0 && <Typography sx={{ mt: 0.75, fontSize: 13, color: "#55665f" }}>Your own kinds play when you press them on the control panel.</Typography>}
               </Box>
             ))}
-            {full && <TextField label="Your own title (optional)" placeholder="Trophy sponsor" fullWidth size="small" value={draft.roleText ?? ""} inputProps={{ maxLength: 40 }} onChange={(e) => setDraft({ ...draft, roleText: e.target.value })} sx={{ mt: 2 }} />}
             {full && <Box role="group" aria-label="What it plays" sx={{ mt: 2 }}>
               <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#0F2E25" }}>What it plays</Typography>
               <Typography sx={{ fontSize: 13, color: "#55665f" }}>
@@ -271,7 +315,7 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
                   );
                 })}
               </Stack>
-              <Button size="small" startIcon={<PlayArrowRounded />} disabled={busy || !draft.name.trim()} onClick={() => setTrying(draft)} sx={{ ...ghostButtonSx, minHeight: 38, mt: 1 }}>
+              <Button size="small" startIcon={<PlayArrowRounded />} disabled={busy || !draft.name.trim()} onClick={() => setTrying(withOwn(draft))} sx={{ ...ghostButtonSx, minHeight: 38, mt: 1 }}>
                 Try it
               </Button>
             </Box>}

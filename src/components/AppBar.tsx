@@ -1102,6 +1102,8 @@ export default function AppBar({
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         "& .MuiButton-startIcon": {
+                          // Same as the text: some pages (auctions) have a theme with pale icons.
+                          color: "inherit",
                           marginRight: { xs: 0, sm: 0.8 },
                           marginLeft: 0,
                         },

@@ -61,7 +61,7 @@ const BigScreenPage: React.FC = () => {
     setStarted(true);
   };
 
-  if (started && match) return <StreamOverlay key={match.code} tv bigScreen match={match} />;
+  if (started && match) return <StreamOverlay key={match.code} tv bigScreen match={match} commentaryOff={info?.commentaryOff} />;
   const text = !valid
     ? "This big screen link isn't valid. Copy it again from the tournament's page."
     : started

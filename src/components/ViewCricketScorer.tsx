@@ -134,6 +134,8 @@ type PublicLiveMatch = {
   resultText: string;
   /** Missing on older servers. */
   sponsors?: unknown;
+  /** Turned off on the tournament's control panel: nothing to listen to. */
+  commentaryOff?: boolean;
   snapshot: unknown;
 };
 
@@ -491,8 +493,20 @@ const ViewCricketScorer: React.FC = () => {
         }
       }
     };
+    const onScene = (data: unknown) => {
+      try {
+        const p = (typeof data === "string" ? JSON.parse(data) : data) as { gameId?: string; kind?: string; off?: boolean };
+        if (p?.kind === "commentary" && (!p.gameId || p.gameId === gameId)) setTournamentInfo((info) => info && { ...info, commentaryOff: Boolean(p.off) });
+      } catch {
+        // ignore
+      }
+    };
     webSocketService.startListening(SocketIOServerEvents.GAME_STATUS, onStatus);
-    return () => webSocketService.stopListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+    webSocketService.startListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    return () => {
+      webSocketService.stopListening(SocketIOServerEvents.GAME_STATUS, onStatus);
+      webSocketService.stopListening(SocketIOServerEvents.OVERLAY_SCENE, onScene);
+    };
     // isTournamentCode is derived from gameId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webSocketService, connectionKey, cacheKey, gameId]);
@@ -759,6 +773,11 @@ const ViewCricketScorer: React.FC = () => {
   const [commentaryLang] = useCommentaryLang();
   const commentator = useCommentator(hasScoreData ? scoreState : null, winningResultText, commentaryLang);
   listeningRef.current = commentator.on;
+  const commentaryOff = Boolean(tournamentInfo?.commentaryOff);
+  const { on: speaking, stop: stopSpeaking } = commentator;
+  useEffect(() => {
+    if (commentaryOff && speaking) stopSpeaking();
+  }, [commentaryOff, speaking, stopSpeaking]);
   const latestLines = useMemo(() => liveItems(scoreState, commentaryLang).slice(-3).reverse(), [scoreState, commentaryLang]);
 
   // Show the result once per finished match. Once the viewer closes it, it
@@ -1144,7 +1163,7 @@ const ViewCricketScorer: React.FC = () => {
               >
                 {t("Watch in TV view")}
               </Button>
-              {commentator.available && !commentator.on && !winningResultText && !casualNotLive && (
+              {commentator.available && !commentaryOff && !commentator.on && !winningResultText && !casualNotLive && (
                 <Button
                   data-ga-click="commentary_listen"
                   onClick={commentator.start}

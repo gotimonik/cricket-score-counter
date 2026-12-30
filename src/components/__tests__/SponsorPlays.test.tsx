@@ -29,7 +29,9 @@ jest.mock("../../services/WebSocketService", () => ({
 }));
 // eslint-disable-next-line no-var
 var mockSearch = "";
-jest.mock("react-router-dom", () => ({ useParams: () => ({ gameId: "TABC234" }), useLocation: () => ({ pathname: "/", search: mockSearch, state: null }), useNavigate: () => jest.fn() }), { virtual: true });
+// eslint-disable-next-line no-var
+var mockGameId = "TABC234";
+jest.mock("react-router-dom", () => ({ useParams: () => ({ gameId: mockGameId }), useLocation: () => ({ pathname: "/", search: mockSearch, state: null }), useNavigate: () => jest.fn() }), { virtual: true });
 jest.mock("react-helmet", () => ({ Helmet: () => null }));
 
 const list = [
@@ -59,6 +61,7 @@ beforeEach(() => {
   mockListeners = {};
   mockSent = [];
   mockSearch = "";
+  mockGameId = "TABC234";
   play = jest.spyOn(window.HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   jest.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
   global.fetch = jest.fn(async (url: RequestInfo | URL) => ({
@@ -211,4 +214,50 @@ test("other accounts' control panel is as before", async () => {
   expect(screen.getByRole("button", { name: /^Striker/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Gamma Tyres/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^At the crease/ })).not.toBeInTheDocument();
+});
+
+test("the commentary goes and comes back with the control panel's switch", async () => {
+  await bigScreen();
+  expect(screen.getByTestId("tv-commentary")).toBeInTheDocument();
+  scene({ kind: "commentary", off: true, remainingMs: 0 });
+  expect(screen.queryByTestId("tv-commentary")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Commentary in Hindi" })).not.toBeInTheDocument();
+  push([ball("run", 1), ball("run", 2)]);
+  expect(screen.queryByTestId("tv-commentary")).not.toBeInTheDocument();
+  scene({ kind: "commentary", off: false, remainingMs: 0 });
+  expect(screen.getByTestId("tv-commentary")).toBeInTheDocument();
+});
+
+test("the tournament's control panel saves the switch; an older server shows none", async () => {
+  mockGameId = "tournament";
+  mockSearch = "?key=token";
+  let off: boolean | undefined = false;
+  let works = true;
+  const calls: string[] = [];
+  global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      calls.push(`${url} ${init.body}`);
+      if (works) off = JSON.parse(String(init.body)).off;
+      return { ok: works, status: works ? 200 : 500, json: async () => ({}) };
+    }
+    return { ok: true, json: async () => ({ valid: true, code: "TABC234", key: "k", name: "Cup", commentaryOff: off }) };
+  }) as unknown as typeof fetch;
+  const { unmount } = render(<StreamPanel />);
+  await settle();
+  const button = () => screen.getByRole("switch", { name: "Commentary" });
+  expect(button()).toBeChecked();
+  fireEvent.click(button());
+  await settle();
+  expect(calls[0]).toMatch(/\/live\/tournament-screen\/token\/commentary \{"off":true\}$/);
+  expect(button()).not.toBeChecked();
+  works = false;
+  fireEvent.click(button());
+  await settle();
+  expect(button()).not.toBeChecked();
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save this");
+  unmount();
+  off = undefined;
+  render(<StreamPanel />);
+  await settle();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });

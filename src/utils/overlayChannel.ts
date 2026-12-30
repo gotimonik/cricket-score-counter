@@ -7,7 +7,23 @@ const POLL_MS = 10_000;
 
 type Channel = { valid?: boolean; code?: string; key?: string };
 /** Of a tournament's big screen: what shows before the first match. */
-export type ScreenInfo = { name: string; logoUrl: string; sponsors: Sponsor[] };
+export type ScreenInfo = {
+  name: string;
+  logoUrl: string;
+  sponsors: Sponsor[];
+  /** Turned off on the control panel. Undefined: an older server, which can't. */
+  commentaryOff?: boolean;
+};
+
+/** The control panel's commentary switch, for every match of the tournament. */
+export const saveCommentaryOff = async (token: string, off: boolean): Promise<void> => {
+  const res = await fetch(`${API_ROOT_URL}/api/v1/live/tournament-screen/${encodeURIComponent(token)}/commentary`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ off }),
+  });
+  if (!res.ok) throw new Error(`commentary switch: ${res.status}`);
+};
 
 /**
  * The match behind a link for every match (/overlay/my, /panel/my): the one
@@ -29,11 +45,11 @@ export const useOverlayChannel = (
       try {
         const res = await fetch(`${API_ROOT_URL}/api/v1/live/${of === "tournament" ? "tournament-screen" : "overlay-channel"}/${encodeURIComponent(token)}`);
         if (res.ok) {
-          const body = (await res.json()) as Channel & { name?: string; logoUrl?: string; sponsors?: unknown };
+          const body = (await res.json()) as Channel & { name?: string; logoUrl?: string; sponsors?: unknown; commentaryOff?: boolean };
           const { valid: ok, code, key } = body;
           if (cancelled) return;
           setValid(ok !== false);
-          if (body.name) setInfo({ name: body.name, logoUrl: resolveApiMediaUrl(body.logoUrl ?? ""), sponsors: readSponsors(body.sponsors) });
+          if (body.name) setInfo({ name: body.name, logoUrl: resolveApiMediaUrl(body.logoUrl ?? ""), sponsors: readSponsors(body.sponsors), commentaryOff: body.commentaryOff });
           if (code && key) setMatch((now) => (now?.code === code && now.key === key ? now : { code, key }));
         }
       } catch {

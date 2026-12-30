@@ -45,7 +45,9 @@ export type OverlaySceneKind = "summary" | "batting" | "bowling" | "partnership"
   // Tournament, and a free message
   | "points" | "topRuns" | "topWickets" | "topSixes" | "toss" | "sponsors" | "message"
   // One sponsor's photo, video and sound, once
-  | "sponsor";
+  | "sponsor"
+  // Not a card: the commentary turned on or off for the tournament (`off`)
+  | "commentary";
 
 /** "player" card: whose profile and stats to show. */
 export type OverlayPlayerPick = { name: string; team: string };
@@ -68,6 +70,8 @@ export type OverlayScenePayload = {
   message?: OverlayMessage;
   /** "sponsor": the id of the one that plays. */
   sponsor?: string;
+  /** "commentary" */
+  off?: boolean;
 };
 
 /** "message" card, e.g. "Drinks break". */

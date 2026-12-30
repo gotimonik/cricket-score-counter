@@ -38,7 +38,7 @@ const BigScreenCard: React.FC<{ tournamentId: string }> = ({ tournamentId }) => 
     {
       id: "panel",
       title: "Control panel",
-      text: "Open it on a phone or another computer: one tap shows a card or plays a sponsor on the big screen, while the scorer keeps scoring.",
+      text: "Open it on a phone or another computer: one tap shows a card, plays a sponsor or turns the commentary off on the big screen, while the scorer keeps scoring.",
       open: "Open control panel",
       url: `${origin}/panel/tournament?key=${encodeURIComponent(token)}`,
     },

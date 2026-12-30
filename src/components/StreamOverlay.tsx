@@ -135,6 +135,8 @@ type PublicLiveMatch = {
   resultText: string;
   /** Missing on older servers. */
   sponsors?: unknown;
+  /** Turned off on the tournament's control panel. */
+  commentaryOff?: boolean;
   snapshot: unknown;
   team1?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
   team2?: { name: string; logoUrl?: string; players?: SquadPlayer[] };
@@ -180,6 +182,8 @@ interface StreamOverlayProps {
   tv?: boolean;
   /** The ground's big screen (BigScreenPage): sound on, no buttons left on the picture. */
   bigScreen?: boolean;
+  /** The big screen asks for this every few seconds, so a missed message doesn't matter. */
+  commentaryOff?: boolean;
   /** The match to show, when it isn't in the address (OverlayChannel). */
   match?: { code: string; key: string };
   /** The catalogue (/stream-graphics) shows the real thing with a made-up match: no server, and it does what the page around it asks. */
@@ -191,7 +195,7 @@ interface StreamOverlayProps {
 /** Fills the big screen at the ground; a maiden over or "on a hat-trick" stays a ribbon. */
 const isBigMilestone = (title: string) => !/maiden|^on a/i.test(title);
 
-const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, match, demo, trial = false }) => {
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, commentaryOff: screenCommentaryOff, match, demo, trial = false }) => {
   const params = useParams();
   const rawGameId = demo ? "" : match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
@@ -385,6 +389,12 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const [logos, setLogos] = useState<Record<string, string>>({});
   // Tournament matches: the organizer's sponsors, main one first.
   const [sponsors, setSponsors] = useState<Sponsor[]>(demo?.sponsors ?? []);
+  const [commentaryOff, setCommentaryOff] = useState(Boolean(screenCommentaryOff));
+  /** When the control panel switched it: for a minute the saved answer may be older than that. */
+  const commentarySwitchedRef = useRef(0);
+  useEffect(() => {
+    if (screenCommentaryOff !== undefined) setCommentaryOff(screenCommentaryOff);
+  }, [screenCommentaryOff]);
   const sponsorsRef = useRef(sponsors);
   sponsorsRef.current = sponsors;
   // The sponsor playing now: on a four, six, wicket or drinks break by itself,
@@ -558,6 +568,11 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           setDismissedAuto(autoKeyRef.current);
           return;
         }
+        if (p.kind === "commentary") {
+          commentarySwitchedRef.current = Date.now();
+          setCommentaryOff(Boolean(p.off));
+          return;
+        }
         if (!sponsorsAllowed && (p.kind === "sponsor" || p.kind === "crease")) return;
         if (p.kind === "sponsor") {
           if (graphicsInVideo) return;
@@ -623,6 +638,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         setTournamentName(match.tournamentName || "");
         sponsorsRef.current = readSponsors(match.sponsors);
         setSponsors(sponsorsRef.current);
+        if (Date.now() - commentarySwitchedRef.current > 60_000) setCommentaryOff(Boolean(match.commentaryOff));
         setLogos(
           Object.fromEntries(
             [match.team1, match.team2].filter((t) => t?.name && t.logoUrl).map((t) => [t!.name.trim().toLowerCase(), t!.logoUrl!]),
@@ -802,7 +818,11 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const sponsorHeard = Boolean(sponsorPlay) && sponsorSound && hasSponsorSound(sponsorPlay?.sponsor ? [sponsorPlay.sponsor] : []);
   if (!sponsorHeard) heardStateRef.current = state;
   const commentator = useCommentator(tv ? heardStateRef.current : null, "", commentaryLang);
-  const tvItems = tv && state && !state.winningTeam ? liveItems(state, commentaryLang) : [];
+  const { on: speaking, stop: stopSpeaking } = commentator;
+  useEffect(() => {
+    if (commentaryOff && speaking) stopSpeaking();
+  }, [commentaryOff, speaking, stopSpeaking]);
+  const tvItems = tv && !commentaryOff && state && !state.winningTeam ? liveItems(state, commentaryLang) : [];
   const tvLine = tvItems.length ? lineText(tvItems[tvItems.length - 1], commentaryLang) : "";
   const showToss = autoScene === "pre" && opts.toss && Boolean(shownState && hasToss(shownState));
   // Before the first ball and after the result, tournament streams take turns
@@ -994,8 +1014,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           }
           onRotate={() => setRotated((r) => !r)}
           onFullscreen={toggleFullscreen}
-          lang={{ hindi: commentaryLang === "hi", toggle: () => setCommentaryLang(commentaryLang === "hi" ? "en" : "hi") }}
-          listen={commentator.available ? { on: commentator.on, toggle: commentator.on ? commentator.stop : commentator.start } : undefined}
+          lang={commentaryOff ? undefined : { hindi: commentaryLang === "hi", toggle: () => setCommentaryLang(commentaryLang === "hi" ? "en" : "hi") }}
+          listen={commentator.available && !commentaryOff ? { on: commentator.on, toggle: commentator.on ? commentator.stop : commentator.start } : undefined}
           quiet={showingCard || Boolean(videoLayout)}
           compact={viewport.w < 520}
           hasVideo={Boolean(videoLayout)}

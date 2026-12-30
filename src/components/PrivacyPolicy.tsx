@@ -64,7 +64,7 @@ const PrivacyPolicy: React.FC = () => {
               )}
             </Typography>
             <Typography variant="body1" sx={{ mb: 2 }}>
-              {t("Last updated: December 23, 2026.")}
+              {t("Last updated: December 30, 2026.")}
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("Information Collection")}
@@ -167,6 +167,26 @@ const PrivacyPolicy: React.FC = () => {
               {t(
                 "In the Android or iPhone app you can connect your Google account to go live on your YouTube channel without a stream key. This uses YouTube API Services. The app uses the access only to create the live stream you ask for, set its thumbnail, send your video to it, and end it; it does not read your other videos, subscribers or messages. Google gives the access directly to your phone, and we do not receive or store it on our servers. Your phone remembers which account you chose. On an iPhone it also keeps the access, encrypted, until you choose Sign out on the camera screen. You can take the access away at any time in your Google security settings: https://security.google.com/settings/security/permissions. The YouTube Terms of Service (https://www.youtube.com/t/terms) and the Google Privacy Policy (https://policies.google.com/privacy) apply.",
               )}
+            </Typography>
+            {/* Read by Google's reviewers (OAuth verification of the youtube scope): keep it. */}
+            <Typography variant="body1" sx={{ mb: 2 }}>
+              {t(
+                "Cricket Score Counter's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+              )}{" "}
+              {t(
+                "We use it only for the live stream you start. We do not sell it, use it for ads or to train AI models, or let people read it.",
+              )}{" "}
+              <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+                Google API Services User Data Policy
+              </a>
+              {" · "}
+              <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">
+                {t("Remove the access")}
+              </a>
+              {" · "}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+                Google Privacy Policy
+              </a>
             </Typography>
             <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
               {t("The Looking For Board")}

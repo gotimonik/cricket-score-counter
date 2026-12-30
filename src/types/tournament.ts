@@ -1,3 +1,4 @@
+import type { KnockoutTime } from "../utils/matchSlots";
 import type { Sponsor } from "../utils/sponsors";
 import type { PlayoffSlotId, PlayoffStage } from "../utils/playoffs";
 import type { TournamentGroup } from "../utils/tournamentGroups";
@@ -23,6 +24,12 @@ export interface TournamentFixture {
   id: string;
   team1Id: string;
   team2Id: string;
+  /** Day of the tournament, 1 is the start date (utils/matchSlots.ts). */
+  day?: number;
+  /** Start time at the ground, "14:30". */
+  time?: string;
+  /** How long it takes. */
+  minutes?: number;
 }
 
 /** public: listed on Explore · unlisted: anyone with the link · private: organizer + squad players. */
@@ -126,6 +133,8 @@ export interface TournamentRecord {
   playerPool: TournamentPlayer[];
   scheduleMode: TournamentScheduleMode;
   fixtures: TournamentFixture[];
+  /** Days and times of the knockouts. */
+  knockoutTimes?: KnockoutTime[];
   /** Empty: one points table for every team. */
   groups: TournamentGroup[];
   /** Teams that go to the knockouts (0, 2, 4, 8); null on older tournaments. */

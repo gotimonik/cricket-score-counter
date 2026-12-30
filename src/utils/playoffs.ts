@@ -1,4 +1,5 @@
 import { buildTournamentSchedule, matchFixtures, type SavedSchedule } from "./fixtureSchedule";
+import { knockoutTimeOf, type MatchSlot } from "./matchSlots";
 import { activeGroups, type TournamentGroup } from "./tournamentGroups";
 
 /**
@@ -54,6 +55,8 @@ export type PlayoffSlotPlan<T extends PlayoffTeamLike, M extends PlayoffMatchLik
   ready: boolean;
   /** Everything before it is finished. When not `ready`, a match before it had no winner: the organizer picks. */
   open: boolean;
+  /** When it is planned. */
+  when: MatchSlot;
 };
 
 export const isPlayoffSlot = (slot: unknown): slot is PlayoffSlotId =>
@@ -257,6 +260,7 @@ export function buildPlayoffPlan<T extends PlayoffTeamLike, M extends PlayoffMat
       match,
       ready: Boolean(team1 && team2 && team1.id !== team2.id),
       open,
+      when: knockoutTimeOf(schedule?.knockoutTimes, slot),
     };
   };
 

@@ -1,3 +1,4 @@
+import type { KnockoutTime } from "../utils/matchSlots";
 import type { TournamentVisibility } from "../components/privacy/VisibilityPicker";
 import type { PlayoffSlot, TournamentMatchStage } from "../types/tournament";
 import type { TournamentGroup } from "../utils/tournamentGroups";
@@ -60,7 +61,8 @@ export interface PublicTournamentResponse {
     manOfTheTournament?: PublicAward | null;
     /** Missing from older servers: the automatic round-robin. */
     scheduleMode?: "auto" | "custom";
-    fixtures?: Array<{ id: string; team1Id: string; team2Id: string }>;
+    fixtures?: Array<{ id: string; team1Id: string; team2Id: string; day?: number; time?: string; minutes?: number }>;
+    knockoutTimes?: KnockoutTime[];
     groups?: TournamentGroup[];
     knockoutTeams?: number | null;
   };

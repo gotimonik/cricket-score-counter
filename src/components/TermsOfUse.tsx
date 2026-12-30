@@ -50,7 +50,7 @@ const TermsOfUse: React.FC = () => {
               Terms of Use
             </PageTitleWithBack>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", mb: 2 }}>
-              Last updated: December 23, 2026.
+              Last updated: December 30, 2026.
             </Typography>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
               By using Cricket Score Counter, you agree to use the website and app responsibly for cricket scoring, score viewing, match history, and related support purposes.
@@ -126,6 +126,13 @@ const TermsOfUse: React.FC = () => {
             </Typography>
             <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
               Cricket Score Counter is free to use today. We plan to offer an optional paid Premium plan with extras such as no ads, a career profile across all tournaments, form charts, tournament records and advanced stats. Until it launches these features are free for everyone, and they are marked "Premium · free now" in the app. We will announce Premium in the app before any feature becomes paid, nobody will be charged without choosing to subscribe, and your existing matches and basic stats will not be deleted if you don't. See <a href="/premium">what's planned</a>.
+            </Typography>
+
+            <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>
+              Going live on YouTube
+            </Typography>
+            <Typography sx={{ color: "var(--app-accent-text, #185a9d)", lineHeight: 1.7, mb: 2 }}>
+              Going live on YouTube and showing YouTube videos in Cricket Score Counter use YouTube API Services. By using these features you agree to be bound by the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. You are responsible for what you stream, and for having the permission of the people you film, and of a parent or guardian for anyone under 18. Our <a href="/privacy-policy">Privacy Policy</a> explains how the access to your YouTube account is used and how to remove it.
             </Typography>
 
             <Typography sx={{ fontWeight: 800, color: "var(--app-accent-text, #185a9d)", mb: 1 }}>

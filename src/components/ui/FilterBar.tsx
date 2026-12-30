@@ -129,7 +129,7 @@ export function BarChips<T extends string>({ label, options, value, onPick, ga }
 export const barButtonSx = {
   flexShrink: 0,
   minWidth: 44,
-  minHeight: 46,
+  minHeight: { xs: 40, sm: 46 },
   px: 1.5,
   borderRadius: 99,
   textTransform: "none",
@@ -151,9 +151,9 @@ export const FilterSheet: React.FC<{ open: boolean; onClose: () => void; onReset
       <DialogContent sx={{ px: 2, pb: 2.5 }}>{children}</DialogContent>
       <DialogActions>
         {onReset && (
-          <Button onClick={onReset} sx={{ minHeight: 48, fontWeight: 800, textTransform: "none", color: BOARD.green }}>{t("Clear")}</Button>
+          <Button onClick={onReset} sx={{ minHeight: { xs: 42, sm: 48 }, fontWeight: 800, textTransform: "none", color: BOARD.green }}>{t("Clear")}</Button>
         )}
-        <Button variant="contained" onClick={onClose} sx={{ flex: 1, minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}>{t("Show the list")}</Button>
+        <Button variant="contained" onClick={onClose} sx={{ flex: 1, minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}>{t("Show the list")}</Button>
       </DialogActions>
     </Dialog>
   );

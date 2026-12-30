@@ -124,7 +124,7 @@ const primaryButtonSx = {
   textTransform: "none",
   fontWeight: 700,
   fontSize: "calc(14px * var(--app-font-scale, 1))",
-  minHeight: 40,
+  minHeight: { xs: 36, sm: 40 },
   px: 2.25,
   py: 0.9,
   color: "#fff",

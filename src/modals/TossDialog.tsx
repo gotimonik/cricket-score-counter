@@ -135,7 +135,7 @@ const TossDialog: React.FC<TossDialogProps> = ({ open, team1, team2, onClose, on
   const endTurn = 360 * 7 + faceTurn;
 
   const goldButtonSx = {
-    minHeight: 60,
+    minHeight: { xs: 52, sm: 60 },
     px: 1.5,
     py: 1,
     borderRadius: 3,

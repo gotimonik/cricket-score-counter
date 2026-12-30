@@ -123,7 +123,7 @@ const OpeningPlayersModal: React.FC<OpeningPlayersModalProps> = ({
             data-ga-click="opening_swap_ends"
             startIcon={<SwapHorizRounded />}
             onClick={() => onChange({ striker: nonStriker, nonStriker: striker, bowler })}
-            sx={{ mt: 0.5, minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+            sx={{ mt: 0.5, minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}
           >
             {t("Swap the two batters")}
           </Button>
@@ -165,7 +165,7 @@ const OpeningPlayersModal: React.FC<OpeningPlayersModalProps> = ({
       </DialogContent>
       <DialogActions>
         {onBack ? (
-          <Button data-ga-click="opening_back_to_setup" onClick={onBack} sx={{ mr: "auto", minHeight: 46, textTransform: "none", fontWeight: 800, color: BOARD.green }}>
+          <Button data-ga-click="opening_back_to_setup" onClick={onBack} sx={{ mr: "auto", minHeight: { xs: 40, sm: 46 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}>
             {t("Back")}
           </Button>
         ) : null}
@@ -174,7 +174,7 @@ const OpeningPlayersModal: React.FC<OpeningPlayersModalProps> = ({
           variant="contained"
           disabled={!ready}
           onClick={onConfirm}
-          sx={{ minHeight: 46, px: 3, borderRadius: 2.5, fontWeight: 900, flex: onBack ? "0 1 auto" : 1 }}
+          sx={{ minHeight: { xs: 40, sm: 46 }, px: 3, borderRadius: 2.5, fontWeight: 900, flex: onBack ? "0 1 auto" : 1 }}
         >
           {t("Start Scoring")}
         </Button>

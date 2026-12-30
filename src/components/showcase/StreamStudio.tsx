@@ -16,7 +16,7 @@ import { useSeen } from "./parts";
 type Show = Omit<OverlayDemoMessage, "type">;
 type What = "designs" | "animations" | "cards";
 
-const chip = (on: boolean) => ({ minHeight: 42, px: 1.75, borderRadius: 99, fontWeight: 750, fontSize: 15, color: on ? "#fff" : A.ink, background: on ? A.board : "#fff", border: `1px solid ${on ? A.board : "rgba(15,46,37,.22)"}`, "&:hover": { background: on ? A.boardLight : "#f3f7f5" } }) as const;
+const chip = (on: boolean) => ({ minHeight: { xs: 36, sm: 42 }, px: 1.75, borderRadius: 99, fontWeight: 750, fontSize: 15, color: on ? "#fff" : A.ink, background: on ? A.board : "#fff", border: `1px solid ${on ? A.board : "rgba(15,46,37,.22)"}`, "&:hover": { background: on ? A.boardLight : "#f3f7f5" } }) as const;
 
 /**
  * The real stream overlay with a made-up match, to try every design, animation

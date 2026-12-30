@@ -99,7 +99,7 @@ export const AddPlayerRow: React.FC<{ taken: string[]; onAdd: (name: string) => 
         data-ga-click="pick_new_player"
         onClick={() => setOpen(true)}
         startIcon={<Add />}
-        sx={{ mt: 1, minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+        sx={{ mt: 1, minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}
       >
         {t("Someone not on the list")}
       </Button>

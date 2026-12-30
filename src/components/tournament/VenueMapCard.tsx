@@ -12,7 +12,7 @@ interface Props {
   bare?: boolean;
 }
 
-const smallButtonSx = { ...ghostButtonSx, minHeight: 40, px: 1.75, fontSize: 14, fontWeight: 700 } as const;
+const smallButtonSx = { ...ghostButtonSx, minHeight: { xs: 36, sm: 40 }, px: 1.75, fontSize: 14, fontWeight: 700 } as const;
 
 /**
  * Tournament venue with Google Maps: directions, open in Maps, and a map

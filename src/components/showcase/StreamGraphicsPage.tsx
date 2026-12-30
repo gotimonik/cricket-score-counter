@@ -60,8 +60,8 @@ const StreamGraphicsPage: React.FC = () => (
           text="You score on your phone. The score, the animations and the cards appear on your YouTube or Facebook video by themselves. Try all of them here, on the real thing."
           actions={
             <>
-              <Button variant="contained" color="secondary" size="large" href="#try" sx={{ minHeight: 54, fontSize: 17 }}>Try the graphics</Button>
-              <Button size="large" href="#setup" sx={{ minHeight: 54, fontSize: 17, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>How to set it up</Button>
+              <Button variant="contained" color="secondary" size="large" href="#try" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 } }}>Try the graphics</Button>
+              <Button size="large" href="#setup" sx={{ minHeight: { xs: 46, sm: 54 }, fontSize: { xs: 15, sm: 17 }, color: "#fff", border: "1.5px solid rgba(255,255,255,.55)" }}>How to set it up</Button>
             </>
           }
           aside={<Figures items={[[String(OVERLAY_DESIGNS.length), "ready-made score bars"], [String(DEMO_MOMENTS.length), "animations"], [String(cards), "cards and graphs"], ["Free", "for every match"]]} />}

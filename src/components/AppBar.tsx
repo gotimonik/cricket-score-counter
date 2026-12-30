@@ -405,7 +405,7 @@ export default function AppBar({
         aria-controls={profileOpen ? "profile-menu" : undefined}
         aria-label={t("Account menu for {{name}}", { name: userName })}
         sx={{
-          height: 40,
+          height: { xs: 36, sm: 40 },
           minWidth: 0,
           p: { xs: 0, sm: "0 10px 0 4px" },
           width: { xs: 40, sm: "auto" },

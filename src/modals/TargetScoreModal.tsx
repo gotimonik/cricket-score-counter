@@ -116,12 +116,12 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
       {!handleSubmit && (onClose || onHome) && (
         <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1, pb: 2 }}>
           {onHome && (
-            <Button data-ga-click="target_home" onClick={onHome} variant="outlined" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: 44, background: "#fff", color: "var(--app-accent-text, #185a9d)" }}>
+            <Button data-ga-click="target_home" onClick={onHome} variant="outlined" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: { xs: 38, sm: 44 }, background: "#fff", color: "var(--app-accent-text, #185a9d)" }}>
               {t("Home")}
             </Button>
           )}
           {onClose && (
-            <Button data-ga-click="target_keep_watching" onClick={onClose} variant="contained" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: 44, color: "#fff" }}>
+            <Button data-ga-click="target_keep_watching" onClick={onClose} variant="contained" sx={{ fontWeight: 800, borderRadius: 2, px: 3, py: 1, minHeight: { xs: 38, sm: 44 }, color: "#fff" }}>
               {t("Keep watching")}
             </Button>
           )}
@@ -130,7 +130,7 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
       {handleSubmit && (
         <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1, pb: 2 }}>
           {onUndo && (
-            <Button data-ga-click="target_undo_last_ball" onClick={onUndo} sx={{ fontWeight: 800, minHeight: 44, textTransform: "none", color: "#0F2E25" }}>
+            <Button data-ga-click="target_undo_last_ball" onClick={onUndo} sx={{ fontWeight: 800, minHeight: { xs: 38, sm: 44 }, textTransform: "none", color: "#0F2E25" }}>
               {t("Undo last ball")}
             </Button>
           )}
@@ -153,7 +153,7 @@ const TargetScoreModal: React.FC<TargetScoreModalProps> = ({
               fontWeight: 800,
               borderRadius: 2,
               flex: "1 1 100%",
-              minHeight: 46,
+              minHeight: { xs: 40, sm: 46 },
               px: 3,
               py: 1,
               fontSize: "calc(15px * var(--app-font-scale, 1))",

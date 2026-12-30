@@ -88,7 +88,7 @@ const ScorersCard: React.FC<{ tournamentId: string; tournamentName: string }> = 
       {data?.inviteToken && (
         <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap", alignItems: "center" }}>
           <Typography sx={{ flex: "1 1 200px", fontSize: 14, color: SOFT }}>Anyone with the invite link can join until you turn it off.</Typography>
-          <Button size="small" disabled={busy} onClick={() => run(() => ScorerService.deleteInvite(tournamentId), "The invite link is off. People who already joined can still score.")} sx={{ ...ghostButtonSx, minHeight: 40 }}>
+          <Button size="small" disabled={busy} onClick={() => run(() => ScorerService.deleteInvite(tournamentId), "The invite link is off. People who already joined can still score.")} sx={{ ...ghostButtonSx, minHeight: { xs: 36, sm: 40 } }}>
             Turn off link
           </Button>
         </Stack>

@@ -673,7 +673,7 @@ const TournamentManager: React.FC = () => {
                             type="button"
                             startIcon={<AddRounded />}
                             onClick={() => setShowMore(true)}
-                            sx={{ gridColumn: "1 / -1", justifySelf: "start", minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green }}
+                            sx={{ gridColumn: "1 / -1", justifySelf: "start", minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green }}
                           >
                             Add a logo or change the organizer
                           </Button>
@@ -834,7 +834,7 @@ const TournamentManager: React.FC = () => {
                             setFormError("");
                             setCreateStep((step) => Math.max(0, step - 1));
                           }}
-                          sx={{ ...softButtonSx, minHeight: 48, flexShrink: 0 }}
+                          sx={{ ...softButtonSx, minHeight: { xs: 42, sm: 48 }, flexShrink: 0 }}
                         >
                           Back
                         </Button>
@@ -850,7 +850,7 @@ const TournamentManager: React.FC = () => {
                           ) : undefined
                         }
                         disabled={savingTournament}
-                        sx={{ ...primaryButtonSx, flex: 1, minHeight: 48 }}
+                        sx={{ ...primaryButtonSx, flex: 1, minHeight: { xs: 42, sm: 48 } }}
                       >
                         {createStep === 2 ? "Create tournament" : "Next"}
                       </Button>

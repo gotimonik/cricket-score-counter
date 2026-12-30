@@ -150,7 +150,7 @@ const AuctionPage: React.FC = () => {
         )}
         {!online && <Alert severity="warning" sx={{ mb: 1.5 }}>No connection. Trying again.</Alert>}
         {quiet && (
-          <Notice actions={state.me.owner || auction.practice ? undefined : <FollowButton kind="auction" id={code} sx={{ minHeight: 44, background: A.board, "&:hover": { background: "#1b4a3c" } }} />}>
+          <Notice actions={state.me.owner || auction.practice ? undefined : <FollowButton kind="auction" id={code} sx={{ minHeight: { xs: 38, sm: 44 }, background: A.board, "&:hover": { background: "#1b4a3c" } }} />}>
             Nothing has happened here since {whenText(state.touchedAt ?? null)}. The organizer can carry on any time.
           </Notice>
         )}
@@ -166,7 +166,7 @@ const AuctionPage: React.FC = () => {
               <Box sx={{ position: "relative" }}>
                 <Stage state={state} offset={offset} idle={<Box><Typography sx={{ ...poster, color: "#fff", fontSize: { xs: 29, sm: 40 }, textWrap: "balance" }}>{idle.title}</Typography>{idle.text && <Typography sx={{ mt: 1, color: "rgba(255,255,255,.88)" }}>{idle.text}</Typography>}
                     {status === "setup" && !late && <Countdown to={auction.startsAt} offset={offset} />}
-                    {status === "setup" && !auction.practice && <FollowButton kind="auction" id={code} sx={{ mt: 2, minHeight: 46 }} />}</Box>} />
+                    {status === "setup" && !auction.practice && <FollowButton kind="auction" id={code} sx={{ mt: 2, minHeight: { xs: 40, sm: 46 } }} />}</Box>} />
                 <CheerCloud onCheers={onCheers} />
               </Box>
               {(status === "live" || status === "paused") && !sound && <Button variant="outlined" startIcon={<VolumeUpRounded />} onClick={switchSound}>Hear the players' names</Button>}

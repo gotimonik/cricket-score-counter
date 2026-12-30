@@ -8,7 +8,7 @@ import { BOARD } from "../utils/brand";
 const EarlyLinkBar: React.FC<{ shared: boolean; onShare: () => void; onStop: () => void }> = ({ shared, onShare, onStop }) => {
   const { t } = useTranslation();
   const buttonSx = {
-    minHeight: 44,
+    minHeight: { xs: 38, sm: 44 },
     px: 1.75,
     borderRadius: 2.5,
     textTransform: "none",

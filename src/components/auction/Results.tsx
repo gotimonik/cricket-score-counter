@@ -134,7 +134,7 @@ export const Results: React.FC<{ state: AuctionState; onPlayer: (p: AuctionPlaye
             <Box sx={{ flex: 1, minWidth: 0 }}><Typography sx={{ fontWeight: 750, overflowWrap: "anywhere" }}>{p.name}</Typography><Note>{teamById(state, p.teamId)?.name}</Note></Box>
             <Box sx={{ flex: "none", display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "flex-end", sm: "center" }, gap: 0.5 }}>
               <Typography sx={{ ...figures, color: A.sold }}>{amountText(p.price, unit)}</Typography>
-              <Button size="small" onClick={() => onPlayer(p)} sx={{ minWidth: 0, minHeight: 40, px: 1 }}>Share card</Button>
+              <Button size="small" onClick={() => onPlayer(p)} sx={{ minWidth: 0, minHeight: { xs: 36, sm: 40 }, px: 1 }}>Share card</Button>
             </Box>
           </Box>
         ))}

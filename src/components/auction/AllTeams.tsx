@@ -81,7 +81,7 @@ export const TeamsView: React.FC<React.ComponentProps<typeof TeamsList> & { firs
     <>
       <Box role="group" aria-label="Show" sx={{ mb: 1.25, display: "flex", gap: 0.5 }}>
         {([["all", "All at once"], ["each", "Team by team"]] as const).map(([v, label]) => (
-          <Button key={v} size="small" aria-pressed={v === view} onClick={() => setView(v)} sx={{ minHeight: 42, px: 2, color: v === view ? "#fff" : A.ink, background: v === view ? A.board : "transparent", "&:hover": { background: v === view ? A.boardLight : "#e3ece8" } }}>{label}</Button>
+          <Button key={v} size="small" aria-pressed={v === view} onClick={() => setView(v)} sx={{ minHeight: { xs: 36, sm: 42 }, px: 2, color: v === view ? "#fff" : A.ink, background: v === view ? A.board : "transparent", "&:hover": { background: v === view ? A.boardLight : "#e3ece8" } }}>{label}</Button>
         ))}
       </Box>
       {view === "all" ? <Summary state={rest.state} /> : <TeamsList {...rest} />}

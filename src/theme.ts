@@ -15,7 +15,13 @@ const toneOf = (severity: unknown): (typeof ALERT_TONES)[AlertTone] =>
 // less crowded (app-wide design rule). Touch targets stay at least ~36px.
 // Buttons that set their own height in sx use { xs: smaller, sm: original }
 // for the same reason.
-const PHONE = "@media (max-width:599.95px)";
+export const PHONE = "@media (max-width:599.95px)";
+/** A button on phones. Also for themes with buttons of their own (auction/kit.tsx). */
+export const phoneButton = ({ size, variant }: { size?: string; variant?: string }) => ({
+  fontSize: size === "large" ? "0.875rem" : "0.8125rem",
+  padding: size === "large" ? "7px 16px" : size === "small" ? "3px 8px" : variant === "outlined" ? "4px 12px" : "5px 12px",
+  "& .MuiButton-startIcon > *:nth-of-type(1), & .MuiButton-endIcon > *:nth-of-type(1)": { fontSize: 18 },
+});
 
 const mix = (color: string, pct: number, other = "#ffffff") => `color-mix(in srgb, ${color} ${pct}%, ${other} ${100 - pct}%)`;
 
@@ -233,20 +239,7 @@ export const theme = createTheme({
           minWidth: "auto",
           lineHeight: 1.25,
           "& .MuiButton-startIcon, & .MuiButton-endIcon": { flexShrink: 0 },
-          [PHONE]: {
-            fontSize: ownerState.size === "large" ? "0.875rem" : "0.8125rem",
-            padding:
-              ownerState.size === "large"
-                ? "7px 16px"
-                : ownerState.size === "small"
-                  ? "3px 8px"
-                  : ownerState.variant === "outlined"
-                    ? "4px 12px"
-                    : "5px 12px",
-            "& .MuiButton-startIcon > *:nth-of-type(1), & .MuiButton-endIcon > *:nth-of-type(1)": {
-              fontSize: 18,
-            },
-          },
+          [PHONE]: phoneButton(ownerState),
           ...(ownerState.variant === "contained"
             ? // No hover colour: a button's own sx colour (e.g. dark text on
               // a white or gold fill) must win on hover too.

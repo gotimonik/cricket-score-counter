@@ -68,7 +68,7 @@ const AdFreeDialog: React.FC = () => {
         message={t("No ads for 24 hours?")}
         ContentProps={{ sx: { background: "#0F2E25 !important", color: "#fff !important", border: "1px solid rgba(217,180,90,0.55)", borderRadius: 3, fontWeight: 700, fontSize: 15 } }}
         action={
-          <Button size="small" onClick={openAdFreeDialog} data-ga-click="ad_free_offer" sx={{ minHeight: 40, fontWeight: 900, textTransform: "none", color: "#F1D68A !important" }}>
+          <Button size="small" onClick={openAdFreeDialog} data-ga-click="ad_free_offer" sx={{ minHeight: { xs: 36, sm: 40 }, fontWeight: 900, textTransform: "none", color: "#F1D68A !important" }}>
             {t("Watch one video")}
           </Button>
         }
@@ -92,7 +92,7 @@ const AdFreeDialog: React.FC = () => {
         </DialogContent>
         <DialogActions>
           {until ? (
-            <Button variant="contained" onClick={close} sx={{ flex: 1, minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}>{t("OK")}</Button>
+            <Button variant="contained" onClick={close} sx={{ flex: 1, minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}>{t("OK")}</Button>
           ) : (
             <Button
               variant="contained"
@@ -100,7 +100,7 @@ const AdFreeDialog: React.FC = () => {
               onClick={() => void watch()}
               startIcon={busy ? <AppSpinner size={20} color="inherit" /> : <PlayCircleRounded />}
               data-ga-click="ad_free_watch"
-              sx={{ flex: 1, minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}
+              sx={{ flex: 1, minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}
             >
               <Box component="span">{t(busy ? "Getting the video…" : "Watch the video")}</Box>
             </Button>

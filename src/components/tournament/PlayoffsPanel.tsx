@@ -22,7 +22,7 @@ interface Props {
   onStart: (slot: PlayoffSlotId, team1: TournamentTeam, team2: TournamentTeam, match?: TournamentMatch) => void;
 }
 
-const buttonSx = { ...boardButtonSx, minHeight: 42, px: 2.25, flex: "none" } as const;
+const buttonSx = { ...boardButtonSx, minHeight: { xs: 36, sm: 42 }, px: 2.25, flex: "none" } as const;
 
 /**
  * The knockouts for the organizer: who plays (from the points tables), a

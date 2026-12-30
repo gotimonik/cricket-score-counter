@@ -112,7 +112,7 @@ export function PlayersList<P extends AuctionPlayer>({ state, players, onPlayer,
       <TextField size="small" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search name, role, city or team" inputProps={{ "aria-label": "Search players", maxLength: 60 }} InputProps={{ startAdornment: <InputAdornment position="start"><SearchRounded /></InputAdornment> }} />
       <Box role="group" aria-label="Show" sx={{ my: 1.25, display: "flex", flexWrap: "wrap", gap: 0.5 }}>
         {filters.map(([f, label]) => (
-          <Button key={f} size="small" aria-pressed={f === filter} onClick={() => setFilter(f)} sx={{ minHeight: 40, px: 1.5, color: f === filter ? "#fff" : A.ink, background: f === filter ? A.board : "transparent", "&:hover": { background: f === filter ? A.boardLight : "#eff5f2" } }}>{label} {count(f)}</Button>
+          <Button key={f} size="small" aria-pressed={f === filter} onClick={() => setFilter(f)} sx={{ minHeight: { xs: 36, sm: 40 }, px: 1.5, color: f === filter ? "#fff" : A.ink, background: f === filter ? A.board : "transparent", "&:hover": { background: f === filter ? A.boardLight : "#eff5f2" } }}>{label} {count(f)}</Button>
         ))}
       </Box>
       <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>{found.slice(0, many).map((p) => <PlayerRow key={p.id} state={state} player={p} onClick={onPlayer && (() => onPlayer(p))} aside={aside?.(p)} />)}</Box>

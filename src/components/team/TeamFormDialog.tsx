@@ -298,7 +298,7 @@ const TeamFormDialog: React.FC<{
                                 setPlayers((players) => [players[index], ...players.filter((_, i) => i !== index)]);
                                 setOpenRow(null);
                               }}
-                              sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, color: "#7a5a00" }}
+                              sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: "#7a5a00" }}
                             >
                               Make captain
                             </Button>
@@ -310,7 +310,7 @@ const TeamFormDialog: React.FC<{
                               setPlayers((players) => players.filter((_, i) => i !== index));
                               setOpenRow(null);
                             }}
-                            sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, color: "#9b2c22" }}
+                            sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: "#9b2c22" }}
                           >
                             Remove
                           </Button>
@@ -330,7 +330,7 @@ const TeamFormDialog: React.FC<{
         </DialogContent>
         <DialogActions sx={{ flexDirection: "column", alignItems: "stretch" }}>
           {error && <Alert severity="error" sx={{ fontWeight: 700 }}>{error}</Alert>}
-          <Button type="submit" variant="contained" disabled={saving} startIcon={saving ? <AppSpinner size={18} color="inherit" /> : undefined} sx={{ minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}>
+          <Button type="submit" variant="contained" disabled={saving} startIcon={saving ? <AppSpinner size={18} color="inherit" /> : undefined} sx={{ minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}>
             {team ? "Save changes" : "Save team"}
           </Button>
         </DialogActions>

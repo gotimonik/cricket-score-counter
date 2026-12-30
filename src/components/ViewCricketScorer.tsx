@@ -1298,7 +1298,7 @@ const ViewCricketScorer: React.FC = () => {
                   <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
                     <Typography component="h2" sx={{ fontWeight: 900, fontSize: "calc(16px * var(--app-font-scale, 1))", color: "#1d2b26" }}>{t("Commentary")}</Typography>
                     <CommentaryLangToggle />
-                    <Button data-ga-click="viewer_all_commentary" onClick={() => setViewTab("commentary")} sx={{ minHeight: 44, textTransform: "none", fontWeight: 800, fontSize: "calc(14px * var(--app-font-scale, 1))", color: "#14543f" }}>
+                    <Button data-ga-click="viewer_all_commentary" onClick={() => setViewTab("commentary")} sx={{ minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, fontSize: "calc(14px * var(--app-font-scale, 1))", color: "#14543f" }}>
                       {t("See all")}
                     </Button>
                   </Box>

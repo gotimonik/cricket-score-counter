@@ -820,7 +820,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               sx={{
                 flex: "none",
                 minWidth: 0,
-                minHeight: 40,
+                minHeight: { xs: 36, sm: 40 },
                 px: 1.25,
                 mr: -1,
                 borderRadius: 999,
@@ -1086,7 +1086,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
           >
             <Box sx={{ mb: 1 }}>
               <strong>{t("How to Set Up Your Cricket Match:")}</strong>
-              <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1))" }}>
+              <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1) * var(--app-text-fit, 1))" }}>
                 <li>{t("Enter unique team names for both sides.")}</li>
                 <li>{t("Choose the match length — by overs (1-100) or by a fixed number of balls.")}</li>
                 <li>{t("Optionally, use the toss feature to decide who bats or bowls first.")}</li>
@@ -1095,7 +1095,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             </Box>
             <Box sx={{ mb: 1 }}>
               <strong>{t("Cricket Match FAQ:")}</strong>
-              <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1))" }}>
+              <ul style={{ margin: "8px 0 0 16px", padding: 0, fontSize: "calc(15px * var(--app-font-scale, 1) * var(--app-text-fit, 1))" }}>
                 <li><b>{t("What is an over?")}</b> {t("An over consists of 6 legal balls bowled by one bowler.")}</li>
                 <li><b>{t("How do I score runs?")}</b> {t("Use the scoring keypad to add runs, wickets, and extras ball-by-ball.")}</li>
                 <li><b>{t("Can I share my match?")}</b> {t("Yes! Share the link before the match: everyone sees the teams, the toss and then every ball.")}</li>
@@ -1112,7 +1112,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
               color="primary"
               onClick={handleNextFromTip}
               disableElevation
-              sx={{ width: "100%", height: 48, fontWeight: 900, textTransform: "none", borderRadius: 2.5, fontSize: "calc(15px * var(--app-font-scale, 1))", background: BOARD.green, color: BOARD.chalk, mt: 1, "&:hover": { background: BOARD.greenDeep } }}
+              sx={{ width: "100%", height: { xs: 42, sm: 48 }, fontWeight: 900, textTransform: "none", borderRadius: 2.5, fontSize: "calc(15px * var(--app-font-scale, 1))", background: BOARD.green, color: BOARD.chalk, mt: 1, "&:hover": { background: BOARD.greenDeep } }}
             >
               {t("Back to the match")}
             </Button>
@@ -1145,7 +1145,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
                     startIcon={<SwapVertRounded />}
                     sx={{
                       minWidth: 0,
-                      minHeight: 40,
+                      minHeight: { xs: 36, sm: 40 },
                       px: 2,
                       borderRadius: 999,
                       textTransform: "none",
@@ -1167,7 +1167,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             <Button
               data-ga-click="match_setup_how_it_works"
               onClick={() => setStep(0)}
-              sx={{ alignSelf: "center", minHeight: 44, textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
+              sx={{ alignSelf: "center", minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: BOARD.green, textDecoration: "underline" }}
             >
               {t("New here? See how it works")}
             </Button>
@@ -1850,7 +1850,7 @@ const TeamNameModal: React.FC<TeamNameModalProps> = ({
             onClick={() => setPlayerModalTeam(null)}
             variant="contained"
             fullWidth
-            sx={{ height: 46, borderRadius: 2.5, fontWeight: 900, fontSize: "calc(15px * var(--app-font-scale, 1))" }}
+            sx={{ height: { xs: 40, sm: 46 }, borderRadius: 2.5, fontWeight: 900, fontSize: "calc(15px * var(--app-font-scale, 1))" }}
           >
             {t("Done")}
           </Button>

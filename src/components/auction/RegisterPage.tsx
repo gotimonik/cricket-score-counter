@@ -94,7 +94,7 @@ const RegisterPage: React.FC = () => {
                 </Panel>
               )}
               <Note>Your name, photo and playing details are shown to everyone in this auction once the organizer accepts you. Are you under 18? Ask a parent first.</Note>
-              <Button type="submit" variant="contained" color="secondary" disabled={busy} sx={{ minHeight: 56, fontSize: 18 }}>{busy ? "Sending" : "Put my name in"}</Button>
+              <Button type="submit" variant="contained" color="secondary" disabled={busy} sx={{ minHeight: { xs: 48, sm: 56 }, fontSize: { xs: 16, sm: 18 } }}>{busy ? "Sending" : "Put my name in"}</Button>
             </Box>
           )}
         </Box>

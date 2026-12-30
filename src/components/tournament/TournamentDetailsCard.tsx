@@ -182,7 +182,7 @@ const TournamentDetailsCard: React.FC<Props> = ({ tournament: t, ball, teamsCoun
         <Button
           startIcon={<DeleteOutlineRounded />}
           onClick={onDelete}
-          sx={{ mt: 1.5, minHeight: 42, px: 1.5, borderRadius: 99, textTransform: "none", fontSize: 14.5, fontWeight: 700, color: "#b42318", "&:hover": { background: "#fdf0ee" } }}
+          sx={{ mt: 1.5, minHeight: { xs: 36, sm: 42 }, px: 1.5, borderRadius: 99, textTransform: "none", fontSize: 14.5, fontWeight: 700, color: "#b42318", "&:hover": { background: "#fdf0ee" } }}
         >
           Delete tournament
         </Button>

@@ -2984,7 +2984,7 @@ const TournamentDetail: React.FC = () => {
                               sx={{
                                 ...boardButtonSx,
                                 flex: "none",
-                                minHeight: 44,
+                                minHeight: { xs: 38, sm: 44 },
                                 px: 2,
                               }}
                             >
@@ -3078,7 +3078,7 @@ const TournamentDetail: React.FC = () => {
                       <Button
                         variant="contained"
                         onClick={() => setAwardDialog({ kind: "tournament" })}
-                        sx={{ ...primaryButtonSx, minHeight: 40, flex: "none" }}
+                        sx={{ ...primaryButtonSx, minHeight: { xs: 36, sm: 40 }, flex: "none" }}
                       >
                         {mot ? "Change" : "Choose"}
                       </Button>

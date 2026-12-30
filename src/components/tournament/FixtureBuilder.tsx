@@ -200,10 +200,10 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
       ) : (
         <>
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1, maxWidth: { sm: 420 } }}>
-            <Button startIcon={<AddRounded />} disabled={saving} onClick={() => setAdding(true)} sx={{ ...goldButtonSx, px: 1, minHeight: 48 }}>
+            <Button startIcon={<AddRounded />} disabled={saving} onClick={() => setAdding(true)} sx={{ ...goldButtonSx, px: 1, minHeight: { xs: 42, sm: 48 } }}>
               Add match
             </Button>
-            <Button startIcon={<AutoFixHighRounded />} disabled={saving} onClick={() => void autoSchedule()} sx={{ ...ghostButtonSx, px: 1, minHeight: 48 }}>
+            <Button startIcon={<AutoFixHighRounded />} disabled={saving} onClick={() => void autoSchedule()} sx={{ ...ghostButtonSx, px: 1, minHeight: { xs: 42, sm: 48 } }}>
               Auto schedule
             </Button>
           </Box>
@@ -235,10 +235,10 @@ const FixtureBuilder: React.FC<Props> = ({ tournament, teams, onSaved, onMessage
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button disabled={saving} onClick={() => setAdding(false)} sx={{ ...ghostButtonSx, minHeight: 48 }}>
+          <Button disabled={saving} onClick={() => setAdding(false)} sx={{ ...ghostButtonSx, minHeight: { xs: 42, sm: 48 } }}>
             Cancel
           </Button>
-          <Button disabled={saving || !team1Id || !team2Id || team1Id === team2Id} onClick={() => void addFixture()} sx={{ ...boardButtonSx, flex: 1, minHeight: 48 }}>
+          <Button disabled={saving || !team1Id || !team2Id || team1Id === team2Id} onClick={() => void addFixture()} sx={{ ...boardButtonSx, flex: 1, minHeight: { xs: 42, sm: 48 } }}>
             Add match
           </Button>
         </DialogActions>

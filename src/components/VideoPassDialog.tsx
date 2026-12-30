@@ -66,7 +66,7 @@ const VideoPassDialog: React.FC = () => {
         {closedEarly && <Alert severity="info" sx={{ mt: 1.5, fontWeight: 700 }}>{t("The video was closed before the end. Watch it to the end to continue.")}</Alert>}
       </DialogContent>
       <DialogActions sx={{ gap: 1 }}>
-        <Button variant="outlined" disabled={busy} onClick={() => finish(false)} data-ga-click={`video_pass_no_${question.kind}`} sx={{ minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}>
+        <Button variant="outlined" disabled={busy} onClick={() => finish(false)} data-ga-click={`video_pass_no_${question.kind}`} sx={{ minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}>
           {t("Not now")}
         </Button>
         <Button
@@ -75,7 +75,7 @@ const VideoPassDialog: React.FC = () => {
           onClick={() => void watch()}
           startIcon={busy ? <AppSpinner size={20} color="inherit" /> : <PlayCircleRounded />}
           data-ga-click={`video_pass_watch_${question.kind}`}
-          sx={{ flex: 1, minHeight: 48, borderRadius: 2.5, fontWeight: 900 }}
+          sx={{ flex: 1, minHeight: { xs: 42, sm: 48 }, borderRadius: 2.5, fontWeight: 900 }}
         >
           {t(busy ? "Getting the video…" : "Watch the video")}
         </Button>

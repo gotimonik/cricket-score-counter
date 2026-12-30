@@ -49,7 +49,7 @@ const DroppedCatchModal: React.FC<Props> = ({ open, ball, fielders, current = ""
                 disableElevation
                 startIcon={selected ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
                 onClick={() => setFielder(name)}
-                sx={{ justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", borderRadius: 2, minHeight: 42, fontWeight: 800 }}
+                sx={{ justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", borderRadius: 2, minHeight: { xs: 36, sm: 42 }, fontWeight: 800 }}
               >
                 {name}
               </Button>

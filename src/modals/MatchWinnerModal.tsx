@@ -299,7 +299,7 @@ export default function MatchWinnerModal({
       {handleSubmit && (
         <DialogActions sx={{ justifyContent: "center", flexWrap: "wrap", pb: 2 }}>
           {onUndo && (
-            <Button data-ga-click="winner_undo_last_ball" onClick={onUndo} disabled={isSubmitting} sx={{ fontWeight: 800, minHeight: 44, textTransform: "none", color: "#0F2E25" }}>
+            <Button data-ga-click="winner_undo_last_ball" onClick={onUndo} disabled={isSubmitting} sx={{ fontWeight: 800, minHeight: { xs: 38, sm: 44 }, textTransform: "none", color: "#0F2E25" }}>
               {teamName === DRAW ? t("Not a draw, go back") : t("Undo last ball")}
             </Button>
           )}
@@ -317,7 +317,7 @@ export default function MatchWinnerModal({
             sx={{
               fontWeight: 700,
               borderRadius: 2,
-              minHeight: 46,
+              minHeight: { xs: 40, sm: 46 },
               px: 3,
               py: 1,
               fontSize: "calc(16px * var(--app-font-scale, 1))",

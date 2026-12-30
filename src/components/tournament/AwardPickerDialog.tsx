@@ -234,14 +234,14 @@ export default function AwardPickerDialog({
           <span />
         )}
         <Stack direction="row" spacing={1}>
-          <Button onClick={onClose} disabled={saving} sx={{ ...ghostButtonSx, minHeight: 40 }}>
+          <Button onClick={onClose} disabled={saving} sx={{ ...ghostButtonSx, minHeight: { xs: 36, sm: 40 } }}>
             Cancel
           </Button>
           <Button
             variant="contained"
             onClick={save}
             disabled={saving || (!choice && !(manualName.trim() && manualTeamId))}
-            sx={{ ...goldButtonSx, minHeight: 40, px: 2.75 }}
+            sx={{ ...goldButtonSx, minHeight: { xs: 36, sm: 40 }, px: 2.75 }}
           >
             {saving ? "Saving…" : "Save"}
           </Button>

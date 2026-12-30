@@ -128,7 +128,7 @@ const TeamPage: React.FC = () => {
       {wishes.includes(p.id) ? <StarRounded sx={{ color: A.goldDeep }} /> : <StarBorderRounded />}
     </IconButton>
   );
-  const button = { width: "100%", minHeight: { xs: 62, sm: 86 }, borderRadius: "18px", ...poster, fontSize: { xs: 24, sm: 32 } } as const;
+  const button = { width: "100%", minHeight: { xs: 56, sm: 86 }, borderRadius: "18px", ...poster, fontSize: { xs: 22, sm: 32 } } as const;
 
   const wishList = state.players.filter((p) => wishes.includes(p.id));
   return (
@@ -162,8 +162,8 @@ const TeamPage: React.FC = () => {
               <Panel title={`${player?.name} was yours last season`}>
                 <Note sx={{ mb: 1.5 }}>Take the player back for {amountText(top?.amount ?? 0, unit)}? You have {me.rtmLeft} right to match {me.rtmLeft === 1 ? "card" : "cards"} left.</Note>
                 <Box sx={{ display: "flex", gap: 1 }}>
-                  <Button variant="contained" color="secondary" disabled={busy} sx={{ flex: 1, minHeight: 56 }} onClick={() => run(() => AuctionService.rtm(code, authKey, true))}>Yes, take back</Button>
-                  <Button variant="outlined" disabled={busy} sx={{ flex: 1, minHeight: 56 }} onClick={() => run(() => AuctionService.rtm(code, authKey, false))}>Let go</Button>
+                  <Button variant="contained" color="secondary" disabled={busy} sx={{ flex: 1, minHeight: { xs: 48, sm: 56 } }} onClick={() => run(() => AuctionService.rtm(code, authKey, true))}>Yes, take back</Button>
+                  <Button variant="outlined" disabled={busy} sx={{ flex: 1, minHeight: { xs: 48, sm: 56 } }} onClick={() => run(() => AuctionService.rtm(code, authKey, false))}>Let go</Button>
                 </Box>
               </Panel>
             )}

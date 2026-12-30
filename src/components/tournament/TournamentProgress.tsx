@@ -220,7 +220,7 @@ const TournamentProgress: React.FC<Props> = ({
             <Button
               startIcon={<LeaderboardRounded />}
               onClick={() => onTab("matches")}
-              sx={{ ...ghostButtonSx, minHeight: 42 }}
+              sx={{ ...ghostButtonSx, minHeight: { xs: 36, sm: 42 } }}
             >
               All matches
             </Button>
@@ -229,7 +229,7 @@ const TournamentProgress: React.FC<Props> = ({
             variant="contained"
             disabled={busy}
             onClick={next.onClick}
-            sx={{ ...goldButtonSx, minHeight: 42, flex: { xs: 1, sm: "none" } }}
+            sx={{ ...goldButtonSx, minHeight: { xs: 36, sm: 42 }, flex: { xs: 1, sm: "none" } }}
           >
             {next.action}
           </Button>

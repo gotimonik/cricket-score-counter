@@ -2,7 +2,7 @@ import React from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, IconButton, Snackbar, ThemeProvider, Typography, createTheme, type SxProps, type Theme } from "@mui/material";
 import type { AuctionPlayer, AuctionTeam } from "../../services/AuctionService";
-import { theme as appTheme } from "../../theme";
+import { PHONE, phoneButton, theme as appTheme } from "../../theme";
 import { inkOn, letters } from "../../utils/auctionLook";
 import { BOARD } from "../../utils/brand";
 import { resolveApiMediaUrl } from "../../utils/mediaUrl";
@@ -48,7 +48,10 @@ const auctionTheme = createTheme({
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: { minHeight: 44, paddingInline: 18, borderRadius: 99, lineHeight: 1.2, "&.Mui-focusVisible": focus },
+        root: ({ ownerState }) => ({
+          minHeight: 44, paddingInline: 18, borderRadius: 99, lineHeight: 1.2, "&.Mui-focusVisible": focus,
+          [PHONE]: { ...phoneButton(ownerState), minHeight: ownerState.size === "small" ? 34 : 38, paddingInline: ownerState.size === "small" ? 12 : 14 },
+        }),
         containedPrimary: {
           color: "#fff", border: "1px solid rgba(217,180,90,0.35)", background: `linear-gradient(150deg, ${A.boardLight} 0%, ${BOARD.green} 60%, ${BOARD.greenDeep} 100%)`,
           "&:hover": { background: `linear-gradient(150deg, #245a47 0%, #13392d 60%, ${BOARD.greenDeep} 100%)` },
@@ -88,7 +91,7 @@ export const inAuction = <P extends object>(Page: React.ComponentType<P>): React
 };
 
 /** A round button beside the title (sound, share). */
-export const RoundButton: React.FC<React.ComponentProps<typeof IconButton>> = (props) => <IconButton {...props} sx={{ ...ghostIconButtonSx, width: 44, height: 44 }} />;
+export const RoundButton: React.FC<React.ComponentProps<typeof IconButton>> = (props) => <IconButton {...props} sx={{ ...ghostIconButtonSx, width: { xs: 40, sm: 44 }, height: { xs: 40, sm: 44 } }} />;
 
 /**
  * A page of Auction in the app's frame: the app's header, the title with its
@@ -96,7 +99,8 @@ export const RoundButton: React.FC<React.ComponentProps<typeof IconButton>> = (p
  */
 export const AuctionFrame: React.FC<{ title?: string; back?: string; line?: React.ReactNode; actions?: React.ReactNode; wide?: boolean; children: React.ReactNode }> = ({ title, back = "/auction", line, actions, wide, children }) => (
   <>
-    <AppBar showHomeMenuItem />
+    {/* The header is the same on every page: not with the auction's buttons. */}
+    <ThemeProvider theme={appTheme}><AppBar showHomeMenuItem /></ThemeProvider>
     <Box sx={{ ...pavilionPageSx, color: A.ink, minWidth: 0 }}>
       <Box sx={{ width: "100%", maxWidth: wide ? 1240 : 1000, mx: "auto", px: { xs: 1.5, sm: 2.5 }, pt: 2, pb: 6, boxSizing: "border-box" }}>
         <PageTitleWithBack fallbackTo={back} titleSx={{ fontWeight: 900, fontSize: "calc(30px * var(--app-font-scale, 1))" }}>{title ?? "Player auction"}</PageTitleWithBack>

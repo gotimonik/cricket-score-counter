@@ -56,7 +56,7 @@ const HomeBanner: React.FC = () => {
         <Typography sx={{ mt: 1.25, mb: 2.25, fontWeight: 600, lineHeight: 1.5, color: "#fff !important", textShadow: "0 1px 4px rgba(0,0,0,0.6)", fontSize: { xs: "calc(16px * var(--app-font-scale, 1))", sm: "calc(18px * var(--app-font-scale, 1))" } }}>
           {t("Score every ball, share the live score, and find players near you. It's free.")}
         </Typography>
-        <Button component={RouterLink} to="/create-game" startIcon={<SportsCricketRounded />} data-ga-click="home_banner_start" sx={{ ...goldButtonSx, minHeight: 48 }}>
+        <Button component={RouterLink} to="/create-game" startIcon={<SportsCricketRounded />} data-ga-click="home_banner_start" sx={{ ...goldButtonSx, minHeight: { xs: 42, sm: 48 } }}>
           {t("Start a match")}
         </Button>
       </Box>

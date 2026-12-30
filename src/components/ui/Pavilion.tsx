@@ -83,7 +83,7 @@ export const boardButtonSx = {
 /** Quiet outlined pill for tertiary actions on light cards. */
 export const ghostButtonSx = {
   borderRadius: 99,
-  minHeight: 42,
+  minHeight: { xs: 36, sm: 42 },
   px: 2.25,
   fontWeight: 850,
   textTransform: "none",

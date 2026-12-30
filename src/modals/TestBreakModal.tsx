@@ -18,7 +18,7 @@ export const primarySx = {
   background: gradient,
   "&:hover": { background: gradient, filter: "brightness(0.94)" },
 } as const;
-export const plainSx = { minHeight: 44, textTransform: "none", fontWeight: 800, color: "#0F2E25" } as const;
+export const plainSx = { minHeight: { xs: 38, sm: 44 }, textTransform: "none", fontWeight: 800, color: "#0F2E25" } as const;
 
 interface Props {
   state: TestSnapshot & { test: TestState };

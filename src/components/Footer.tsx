@@ -1,11 +1,8 @@
 import React from "react";
 import { Box, Typography, Link } from "@mui/material";
-import FacebookIcon from "@mui/icons-material/Facebook";
-import InstagramIcon from "@mui/icons-material/Instagram";
-import XIcon from "@mui/icons-material/X";
-import YouTubeIcon from "@mui/icons-material/YouTube";
 import { useTranslation } from "react-i18next";
 import { openAdFreeDialog } from "./AdFreeDialog";
+import { socialLinks } from "../utils/socialLinks";
 import {
   canEarnAdFree,
   isPrivacyOptionsRequired,
@@ -120,14 +117,6 @@ const footerGroups: { title: string; links: { href: string; label: string }[] }[
       { href: "/site-map", label: "Site Map" },
     ],
   },
-];
-
-/** Our own pages elsewhere. */
-const socialLinks = [
-  { href: "https://www.youtube.com/@cricketscorecounter", label: "YouTube", Icon: YouTubeIcon },
-  { href: "https://www.facebook.com/cricketscorecounter", label: "Facebook", Icon: FacebookIcon },
-  { href: "https://www.instagram.com/cricket_score_counter", label: "Instagram", Icon: InstagramIcon },
-  { href: "https://x.com/csc_play", label: "X", Icon: XIcon },
 ];
 
 const Footer: React.FC = () => {

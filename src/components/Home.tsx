@@ -7,6 +7,7 @@ import { HomeLiveAuctions } from "./auction/LiveAuctions";
 import PushOffer from "./follow/PushOffer";
 import WaitingAuctions from "./auction/WaitingAuctions";
 import HomePlayerPromo from "./home/HomePlayerPromo";
+import SocialFollow from "./home/SocialFollow";
 import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
 import { shirtBackground, sportyHomeStyles } from "./home/sporty";
@@ -749,6 +750,8 @@ const Home: React.FC = () => {
           {showLiveSections ? <HomeLiveMatches /> : null}
           {showLiveSections ? <PushOffer /> : null}
           {showLiveSections ? <HomeLiveAuctions /> : null}
+          {/* People who came back: follow us on YouTube, Facebook, Instagram and X. */}
+          {showLiveSections ? <SocialFollow /> : null}
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}

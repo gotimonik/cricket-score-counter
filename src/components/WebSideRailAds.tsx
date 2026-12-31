@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import { hasAds } from "../utils/adRules";
+import { useHasAds } from "../hooks/useHasAds";
 import { useAdSensePush } from "../hooks/useAdSensePush";
 
 /**
@@ -84,7 +84,7 @@ function WebSideRailAds() {
     !(typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap");
 
   // They sit in the empty gutters, never on content.
-  const blocked = !hasAds(location.pathname);
+  const blocked = !useHasAds(location.pathname);
 
   useEffect(() => {
     if (!adsEnabled) return;

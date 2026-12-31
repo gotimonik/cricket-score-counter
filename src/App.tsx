@@ -26,6 +26,8 @@ import PushWelcome from "./components/follow/PushWelcome";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
+import { useHasAds } from "./hooks/useHasAds";
+import AuthService from "./services/AuthService";
 import { hasAds, isAuctionRoom } from "./utils/adRules";
 import AdFreeDialog from "./components/AdFreeDialog";
 import VideoPassDialog from "./components/VideoPassDialog";
@@ -331,6 +333,10 @@ const App = () => {
   React.useEffect(() => {
     applyAppPreferences(getStoredAppPreferences());
   }, []);
+  React.useEffect(() => {
+    // Offline: what this phone knows still counts.
+    AuthService.syncUserType().catch(() => undefined);
+  }, []);
   useAdSenseAnchorInset();
   useAdFreeRouteGuard(location.pathname);
   useKeepAdIntentsOutOfControls();
@@ -361,7 +367,7 @@ const App = () => {
   // errors #418 + #422 on every refresh, and the route re-drawn from scratch.
   const [routeContentReady, setRouteContentReady] = React.useState(false);
   // Loaded on the first page that has ads, whichever page people start on.
-  const adsHere = hasAds(location.pathname);
+  const adsHere = useHasAds(location.pathname);
   const handleRouteContentReady = React.useCallback(
     () => setRouteContentReady(true),
     [],
@@ -378,7 +384,7 @@ const App = () => {
       return;
     }
     // Stream overlay (drawn on top of someone's live video), TV view, scoring...
-    if (!adsHere) {
+    if (!adsHere || !hasAds(window.location.pathname)) {
       return;
     }
     if (document.getElementById("adsbygoogle-loader")) {

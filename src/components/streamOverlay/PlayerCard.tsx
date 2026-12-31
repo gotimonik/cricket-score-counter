@@ -32,6 +32,8 @@ interface Props {
   preview?: OverlayPlayerPreview;
   /** Absolute URL of the photo, when there is one. */
   photoUrl?: string;
+  /** Only the details. */
+  hidePhoto?: boolean;
   stacked: boolean;
   tournamentName: string;
   colors: { ink: string; sub: string; strip: string; line: string; accent: string };
@@ -49,10 +51,10 @@ const initials = (name: string) =>
 
 /**
  * Player graphic, pushed by the scorer, laid out like a sports channel's: the
- * photo fills the left end, the name is on a gold tab, today's figures are big
+ * photo in a ring at the left end (or left out), the name is on a gold tab, today's figures are big
  * and the career runs along the bottom (only for players linked to a profile).
  */
-const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, stacked, tournamentName, colors }) => {
+const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, hidePhoto, stacked, tournamentName, colors }) => {
   const { ink, sub, strip, line, accent } = colors;
   const bpo = getBallsPerOver(state.matchLengthMode);
   const perf = getPlayerPerformance(state as unknown as SnapshotLike, team, name);
@@ -62,7 +64,7 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
   const firstBat = perf?.batting2 ? perf.batting : undefined;
   const firstBowl = perf?.bowling2 ? perf.bowling : undefined;
   const field = perf?.fielding;
-  const photo = stacked ? 190 : 250;
+  const photo = stacked ? 96 : 116;
 
   const figure = (label: string, value: string, big = false) => (
     <div key={label} style={{ flex: "none", padding: stacked ? "0 13px" : "0 15px", borderLeft: `1px solid ${line}` }}>
@@ -117,28 +119,27 @@ const PlayerCard: React.FC<Props> = ({ name, team, state, preview, photoUrl, sta
     : [];
   const styles = [preview?.battingStyle, preview?.bowlingStyle].filter(Boolean).join(" · ");
 
-  const face = (
-    <div
-      style={{
-        position: "relative",
-        flex: "none",
-        width: photo,
-        minHeight: photo,
-        overflow: "hidden",
-        display: "grid",
-        placeItems: "center",
-        background: `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.2) 75%), ${accent}`,
-        borderRight: `5px solid ${GOLD}`,
-        color: "rgba(255,255,255,0.92)",
-        fontSize: photo * 0.42,
-        fontWeight: 900,
-      }}
-    >
-      {photoUrl ? (
-        <img src={photoUrl} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 20%" }} />
-      ) : (
-        initials(name) || "?"
-      )}
+  // Round and small: the saved photos are 256 px, bigger they look blurred.
+  const face = !hidePhoto && (
+    <div style={{ flex: "none", display: "grid", placeItems: "center", padding: stacked ? "12px 0 12px 16px" : "0 20px", ...(stacked ? {} : { background: strip, borderRight: `5px solid ${GOLD}` }) }}>
+      <div style={{ width: photo + 6, height: photo + 6, borderRadius: "50%", background: GOLD_BAR, display: "grid", placeItems: "center" }}>
+        <div
+          style={{
+            width: photo,
+            height: photo,
+            borderRadius: "50%",
+            overflow: "hidden",
+            display: "grid",
+            placeItems: "center",
+            background: `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.2) 75%), ${accent}`,
+            color: "rgba(255,255,255,0.92)",
+            fontSize: photo * 0.36,
+            fontWeight: 900,
+          }}
+        >
+          {photoUrl ? <img src={photoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(name) || "?"}
+        </div>
+      </div>
     </div>
   );
   const nameTab = (

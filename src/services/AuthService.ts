@@ -533,6 +533,26 @@ export const AuthService = {
     return data.user ?? null;
   },
 
+  /**
+   * Premium may have started or ended since this phone signed in: asked once
+   * when the app opens. Only told on when it changed (see send() above).
+   */
+  syncUserType: async () => {
+    if (!getStoredItem(AUTH_TOKEN_KEY)) return;
+    const { user } = await request<{ user?: { id?: string; userType?: string; premiumUntil?: string } }>("/auth/me", { method: "GET" });
+    let now: typeof user | null = null;
+    try {
+      now = JSON.parse(getStoredItem(AUTH_USER_KEY) ?? "null");
+    } catch {
+      // Unreadable: the answer replaces it.
+    }
+    // Signed out, or in as someone else, while waiting.
+    if (!user?.userType || !getStoredItem(AUTH_TOKEN_KEY) || (now?.id && now.id !== user.id)) return;
+    if (now?.userType === user.userType && now.premiumUntil === user.premiumUntil) return;
+    setStoredItem(AUTH_USER_KEY, JSON.stringify({ ...now, ...user }));
+    emitAuthSessionChanged();
+  },
+
   logout: async () => {
     const token = getStoredItem(AUTH_TOKEN_KEY);
 

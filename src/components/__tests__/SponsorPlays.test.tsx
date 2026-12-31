@@ -1,3 +1,4 @@
+import { SPONSOR_LOOKS } from "../../utils/sponsorLooks";
 import "@testing-library/jest-dom";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -343,4 +344,181 @@ test("the tournament's control panel has the controls of Show on stream and the 
   // Fields to type in: no single keys here.
   fireEvent.keyDown(window, { key: "m", code: "KeyM" });
   expect(mockSent).toHaveLength(0);
+}, 20_000);
+
+test("the next ball stops whatever plays, its sound too, and ends a break", async () => {
+  await bigScreen();
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).toHaveAttribute("data-cue", "six");
+  // Only another name at the crease: not a ball.
+  act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire({ ...state([ball("run", 1), ball("run", 6)]), activePlayers: { striker: "Rohit", nonStriker: "Kohli", bowler: "Starc" } } as ScoreState))));
+  expect(plays()).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 0)]);
+  expect(plays()).not.toBeInTheDocument();
+  scene({ kind: "sponsor", sponsor: "1" });
+  scene({ kind: "message", message: { title: "Inning break", detail: "Stay tuned" } });
+  expect(screen.getByText("Inning break")).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 0), ball("run", 4)]);
+  expect(screen.queryByText("Inning break")).not.toBeInTheDocument();
+  // The four itself starts.
+  expect(plays()).toHaveAttribute("data-cue", "four");
+});
+
+test("the big screen without the score, with the banner where the organizer wants it", async () => {
+  await bigScreen();
+  expect(screen.getByText("1/0")).toBeInTheDocument();
+  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  settings({ bannerPlace: "top-right", bannerSize: 200 });
+  expect(screen.getByTestId("big-screen-banner")).toHaveAttribute("data-place", "top-right");
+  // One banner, not also the one next to the score.
+  expect(screen.getAllByTestId("overlay-sponsor")).toHaveLength(1);
+  expect(screen.getByText("1/0")).toBeInTheDocument();
+  // The sponsors' own colours, picked on the control panel.
+  settings({ bannerPlace: "top-right", sponsorLook: "ice" });
+  expect(screen.getByText("Alpha Bank").parentElement).toHaveStyle({ color: SPONSOR_LOOKS.find((x) => x.id === "ice")!.look.ink });
+  // In the middle it fills everything above the score.
+  settings({ bannerPlace: "center" });
+  expect(screen.getByTestId("sponsor-board")).toBeInTheDocument();
+  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  expect(screen.getByText(/^Rohit/)).toBeInTheDocument();
+  settings({ scoreOff: true, bannerPlace: "top-right" });
+  expect(screen.queryByText("1/0")).not.toBeInTheDocument();
+  expect(screen.getByTestId("big-screen-banner")).toBeInTheDocument();
+  // Not put in a corner: the sponsor fills the screen, with all of them along the bottom.
+  settings({ scoreOff: true });
+  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  expect(screen.getByTestId("sponsor-board")).toHaveTextContent("Alpha Bank");
+  // A six still fills the screen.
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).toHaveAttribute("data-cue", "six");
+  expect(screen.queryByTestId("sponsor-board")).not.toBeInTheDocument();
+  scene({ kind: "hide" });
+  settings({ scoreOff: true, bannerOff: true });
+  expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("sponsor-board")).not.toBeInTheDocument();
+  settings({});
+  expect(screen.getByText("7/0")).toBeInTheDocument();
+});
+
+test("TV view keeps its score, whatever the big screen does", async () => {
+  render(<StreamOverlay tv match={{ code: "TABC234", key: "k" }} />);
+  await settle();
+  push([ball("run", 1)]);
+  settings({ scoreOff: true, bannerOff: true });
+  expect(screen.getByText("1/0")).toBeInTheDocument();
+  expect(screen.getByTestId("overlay-sponsor")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Play sponsor/ })).not.toBeInTheDocument();
+});
+
+test("buttons on the big screen: the next sponsor with each press, stop, and the score", async () => {
+  const save = jest.fn().mockResolvedValue(undefined);
+  render(<StreamOverlay tv bigScreen match={{ code: "TABC234", key: "k" }} onScreenChange={save} />);
+  await settle();
+  push([ball("run", 1)]);
+  settings({});
+  const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  press(/Play sponsor/);
+  expect(plays()).toHaveTextContent("Alpha Bank");
+  press(/Stop sponsor/);
+  expect(plays()).not.toBeInTheDocument();
+  press(/Play sponsor/);
+  expect(plays()).toHaveTextContent("Beta Cafe");
+  press(/Stop sponsor/);
+  press(/Hide score/);
+  expect(save).toHaveBeenCalledWith({ scoreOff: true });
+  expect(screen.queryByText("1/0")).not.toBeInTheDocument();
+  // It couldn't be saved: back as it was.
+  save.mockRejectedValue(new Error("offline"));
+  press(/Show score/);
+  expect(screen.getByText("1/0")).toBeInTheDocument();
+  await settle();
+  expect(screen.queryByText("1/0")).not.toBeInTheDocument();
+});
+
+test("only sound: it is heard, and the picture and the ribbon go on", async () => {
+  await bigScreen();
+  settings({ plays: "sound", soundOff: true });
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).not.toBeInTheDocument();
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("SIX!")).toBeInTheDocument();
+  scene({ kind: "hide" });
+  // Nobody has a sound for a wicket, and Gamma has none at all.
+  play.mockClear();
+  scene({ kind: "sponsor", cue: "wicket" });
+  scene({ kind: "sponsor", sponsor: "c" });
+  expect(play).not.toHaveBeenCalled();
+  expect(plays()).not.toBeInTheDocument();
+  // Without a sound of its own: the video's.
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("only video: at once, on its own, and over when it ends", async () => {
+  await bigScreen();
+  settings({ plays: "video" });
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(plays()).toHaveAttribute("data-plays", "video");
+  expect(plays()).not.toHaveTextContent("Title sponsor");
+  fireEvent.ended(screen.getByTestId("sponsor-video"));
+  leave();
+  expect(plays()).not.toBeInTheDocument();
+  // No video: its photo, silently.
+  play.mockClear();
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).not.toHaveTextContent("SIX");
+  expect(screen.getByRole("img", { name: "Beta Cafe" })).toBeInTheDocument();
+  expect(play).not.toHaveBeenCalled();
+  scene({ kind: "hide" });
+  // Nobody sponsors fours: the ribbon.
+  push([ball("run", 1), ball("run", 6), ball("run", 4)]);
+  expect(plays()).not.toBeInTheDocument();
+});
+
+test("only animation: the scene and the logo, no files", async () => {
+  await bigScreen();
+  settings({ plays: "animation" });
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).toHaveTextContent("SIX");
+  act(() => { jest.advanceTimersByTime(WORD_MS + 50); });
+  expect(plays()).toHaveTextContent("Beta Cafe");
+  expect(screen.queryByRole("img", { name: "Beta Cafe" })).not.toBeInTheDocument();
+  scene({ kind: "sponsor", sponsor: "a" });
+  expect(screen.queryByTestId("sponsor-video")).not.toBeInTheDocument();
+  expect(play).not.toHaveBeenCalled();
+});
+
+test("the control panel sets the big screen up and has one button for the next sponsor", async () => {
+  mockGameId = "tournament";
+  mockSearch = "?key=token";
+  const puts: string[] = [];
+  global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      puts.push(String(init.body));
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    if (/\/live\/TABC234$/.test(String(url))) return { ok: true, json: async () => ({ match: { sponsors: list } }) };
+    return { ok: true, json: async () => ({ valid: true, code: "TABC234", key: "k", name: "Cup", commentaryOff: false, screen: { theme: "", bar: "", autoOff: [], soundOff: false } }) };
+  }) as unknown as typeof fetch;
+  render(<StreamPanel />);
+  await settle();
+  push([ball("run", 1)]);
+  await settle();
+  const press = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await settle();
+  };
+  await press("Play next sponsor");
+  await press("Play next sponsor");
+  expect(mockSent.map((m) => (m as [string, { sponsor?: string }])[1].sponsor).slice(-2)).toEqual(["a", "b"]);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Score" }));
+  await settle();
+  await press("Middle");
+  await press("Only sound");
+  expect(puts).toEqual(['{"scoreOff":true}', '{"bannerPlace":"center"}', '{"plays":"sound"}']);
+  expect(screen.getByRole("button", { name: "Middle" })).toHaveAttribute("aria-pressed", "true");
+  // Without a sound there is no button for it.
+  expect(screen.queryByRole("button", { name: /^Gamma Tyres/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Wicket/ })).toBeDisabled();
 }, 20_000);

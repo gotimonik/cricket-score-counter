@@ -32,6 +32,7 @@ import {
   PhoneOutlined,
   SearchRounded,
   VisibilityOutlined,
+  WorkspacePremiumRounded,
 } from "@mui/icons-material";
 import AppBar from "./AppBar";
 import MetaHelmet from "./MetaHelmet";
@@ -44,14 +45,15 @@ import AdminService, {
   type AdminOverview,
   type AdminPlayer,
   type AdminTournament,
+  type AdminUser,
 } from "../services/AdminService";
 import { resolveApiMediaUrl } from "../utils/mediaUrl";
 import { getTeamAvatarGradient } from "../utils/teamAvatar";
 import SlideTabs from "./ui/SlideTabs";
 import AdminLookingPosts from "./looking/AdminLookingPosts";
 
-type TabId = "overview" | "live" | "tournaments" | "players" | "matches" | "looking";
-const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "matches", "looking"];
+type TabId = "overview" | "live" | "tournaments" | "players" | "accounts" | "matches" | "looking";
+const ADMIN_TABS: readonly TabId[] = ["overview", "live", "tournaments", "players", "accounts", "matches", "looking"];
 const NAVY = "#0c3558";
 const MUTED = "#526274";
 // Set explicitly: the app theme otherwise greys out text buttons.
@@ -229,7 +231,29 @@ const LoadMore: React.FC<{ show: boolean; loading: boolean; onClick: () => void 
     </Button>
   ) : null;
 
-type Confirm = { title: string; body: string; action: string; run: () => Promise<string> } | null;
+type Confirm = {
+  title: string;
+  body: string;
+  action: string;
+  /** Pick one; `run` gets its id. The first is picked to begin with. */
+  choices?: { id: string; label: string }[];
+  /** Nothing is taken away: not a red button. */
+  safe?: boolean;
+  run: (choice: string) => Promise<string>;
+} | null;
+
+/** How long an admin gives premium for; the subscriptions will set their own end. */
+const PREMIUM_FOR = [
+  { id: "1", label: "1 month" },
+  { id: "12", label: "1 year" },
+  { id: "", label: "No end" },
+];
+const inMonths = (months: string): string | undefined => {
+  if (!months) return undefined;
+  const end = new Date();
+  end.setMonth(end.getMonth() + Number(months));
+  return end.toISOString();
+};
 
 const AdminDataPage: React.FC = () => {
   const navigate = useNavigate();
@@ -237,6 +261,8 @@ const AdminDataPage: React.FC = () => {
   const [tab, setTab] = useUrlTab<TabId>("tab", ADMIN_TABS, "overview");
   const [access, setAccess] = React.useState<"checking" | "denied" | "ok">("checking");
   const [confirm, setConfirm] = React.useState<Confirm>(null);
+  const [choice, setChoice] = React.useState("");
+  React.useEffect(() => setChoice(confirm?.choices?.[0].id ?? ""), [confirm]);
   const [working, setWorking] = React.useState(false);
   const [toast, setToast] = React.useState<{ message: string; severity: "success" | "error" } | null>(null);
 
@@ -245,11 +271,14 @@ const AdminDataPage: React.FC = () => {
   const [tStatus, setTStatus] = React.useState("all");
   const [pSearch, setPSearch] = React.useState("");
   const [pType, setPType] = React.useState("all");
+  const [aSearch, setASearch] = React.useState("");
+  const [aType, setAType] = React.useState("all");
   const [mSearch, setMSearch] = React.useState("");
   const [mKind, setMKind] = React.useState<"tournament" | "friendly">("tournament");
   const [mStatus, setMStatus] = React.useState("all");
   const tQ = useDebounced(tSearch);
   const pQ = useDebounced(pSearch);
+  const aQ = useDebounced(aSearch);
   const mQ = useDebounced(mSearch);
 
   React.useEffect(() => {
@@ -275,6 +304,10 @@ const AdminDataPage: React.FC = () => {
     const r = await AdminService.players({ page, q: pQ, type: pType });
     return { items: r.players, total: r.pagination.total, hasMore: r.pagination.hasMore };
   });
+  const accounts = usePagedList<AdminUser>(ready && tab === "accounts" ? `admin-a|${aQ}|${aType}` : null, async (page) => {
+    const r = await AdminService.users({ page, q: aQ, type: aType });
+    return { items: r.users, total: r.pagination.total, hasMore: r.pagination.hasMore };
+  });
   const matches = usePagedList<AdminMatch>(
     ready && tab === "matches" ? `admin-m|${mKind}|${mQ}|${mStatus}` : null,
     async (page) => {
@@ -289,7 +322,7 @@ const AdminDataPage: React.FC = () => {
     if (!confirm) return;
     setWorking(true);
     try {
-      const message = await confirm.run();
+      const message = await confirm.run(choice);
       setToast({ message, severity: "success" });
       overview.mutate();
       setConfirm(null);
@@ -640,6 +673,98 @@ const AdminDataPage: React.FC = () => {
     </>
   );
 
+  const setType = async (a: AdminUser, userType: AdminUser["userType"], until?: string) => {
+    await AdminService.setUserType(a.id, userType, until);
+    accounts.refresh();
+    // The admin's own account: counts here at once.
+    if (AuthService.getUser()?.id === a.id) await AuthService.syncUserType().catch(() => undefined);
+  };
+  const renderAccounts = () => (
+    <>
+      <Toolbar
+        search={aSearch}
+        onSearch={setASearch}
+        placeholder="Search name, email or phone"
+        filters={[
+          { id: "all", label: "All" },
+          { id: "premium", label: "Premium" },
+          { id: "free", label: "Free" },
+        ]}
+        filter={aType}
+        onFilter={setAType}
+        total={accounts.total}
+      />
+      {listState(accounts, "No accounts found.") ?? (
+        <Stack spacing={1}>
+          {accounts.items.map((a) => {
+            const premium = a.userType === "premium";
+            const who = a.name || a.email || a.phone || "this account";
+            return (
+              <Row
+                key={a.id}
+                muted={a.banned}
+                actions={
+                  <>
+                    <Button
+                      size="small"
+                      startIcon={<WorkspacePremiumRounded />}
+                      sx={actionSx}
+                      onClick={() =>
+                        setConfirm({
+                          title: premium ? `Change ${who}'s Premium?` : `Make ${who} Premium?`,
+                          body: "They see no ads on the website and in the apps while they're signed in. Counted from today:",
+                          action: premium ? "Save" : "Make Premium",
+                          choices: PREMIUM_FOR,
+                          safe: true,
+                          run: async (months) => {
+                            await setType(a, "premium", inMonths(months));
+                            return `${who} is Premium.`;
+                          },
+                        })
+                      }
+                    >
+                      {premium ? "Change" : "Make Premium"}
+                    </Button>
+                    {premium && (
+                      <Button
+                        size="small"
+                        sx={dangerSx}
+                        onClick={() =>
+                          setConfirm({
+                            title: `End ${who}'s Premium?`,
+                            body: "They become a free account and see ads again. Nothing of theirs is deleted.",
+                            action: "Make free",
+                            run: async () => {
+                              await setType(a, "free");
+                              return `${who} is a free account.`;
+                            },
+                          })
+                        }
+                      >
+                        Make free
+                      </Button>
+                    )}
+                  </>
+                }
+              >
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography sx={{ fontWeight: 900, color: NAVY, overflowWrap: "anywhere" }}>{a.name || "—"}</Typography>
+                  <Chip size="small" label={premium ? "Premium" : "Free"} sx={{ fontWeight: 800, ...(premium ? { bgcolor: "#ffeec2", color: "#7a5600" } : { bgcolor: "rgba(12,53,88,0.08)", color: MUTED }) }} />
+                  {a.banned && <Chip size="small" label="Banned" sx={{ fontWeight: 800, bgcolor: "#c0352c", color: "#fff" }} />}
+                </Stack>
+                <Typography sx={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
+                  {[premium ? (a.premiumUntil ? `until ${fmtDate(a.premiumUntil)}` : "no end date") : "", `joined ${fmtDate(a.createdAt)}`].filter(Boolean).join(" · ")}
+                </Typography>
+                <ContactLine label="Account" contact={a} />
+              </Row>
+            );
+          })}
+          <LoadMore show={accounts.hasMore} loading={accounts.loadingMore} onClick={accounts.loadMore} />
+        </Stack>
+      )}
+    </>
+  );
+
   const renderMatches = () => (
     <>
       <Toolbar
@@ -751,7 +876,7 @@ const AdminDataPage: React.FC = () => {
             Platform data
           </Typography>
           <Typography sx={{ color: MUTED, fontWeight: 600, fontSize: 14, mb: 1.5 }}>
-            Every tournament, player and match on Cricket Score Counter: end stuck live matches, hide tournaments, suspend players and ban accounts. Admin only.
+            Every tournament, player and match on Cricket Score Counter: end stuck live matches, hide tournaments, suspend players, ban accounts and give Premium. Admin only.
           </Typography>
 
           {access === "checking" ? (
@@ -771,6 +896,7 @@ const AdminDataPage: React.FC = () => {
                 <Tab value="live" label={`Live${o?.liveNow ? ` (${num(o.liveNow)})` : ""}`} />
                 <Tab value="tournaments" label={`Tournaments${o ? ` (${num(o.tournaments.total)})` : ""}`} />
                 <Tab value="players" label={`Players${o ? ` (${num(o.players.registered + o.players.records)})` : ""}`} />
+                <Tab value="accounts" label={`Accounts${o ? ` (${num(o.users.total)})` : ""}`} />
                 <Tab value="matches" label={`Matches${o ? ` (${num(o.matches.tournament.total + o.matches.friendly.total)})` : ""}`} />
                 <Tab value="looking" label={`Looking for${o?.looking?.reported ? ` (${num(o.looking.reported)})` : ""}`} />
               </SlideTabs>
@@ -778,6 +904,7 @@ const AdminDataPage: React.FC = () => {
               {tab === "live" && renderLive()}
               {tab === "tournaments" && renderTournaments()}
               {tab === "players" && renderPlayers()}
+              {tab === "accounts" && renderAccounts()}
               {tab === "matches" && renderMatches()}
               {tab === "looking" && <AdminLookingPosts onChanged={() => overview.mutate()} />}
             </>
@@ -789,6 +916,13 @@ const AdminDataPage: React.FC = () => {
         <DialogTitle sx={{ fontWeight: 900, color: NAVY }}>{confirm?.title}</DialogTitle>
         <DialogContent>
           <Typography sx={{ color: MUTED }}>{confirm?.body}</Typography>
+          {confirm?.choices && (
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
+              {confirm.choices.map((c) => (
+                <Chip key={c.id} label={c.label} aria-pressed={choice === c.id} disabled={working} onClick={() => setChoice(c.id)} sx={{ fontWeight: 800, bgcolor: choice === c.id ? NAVY : "rgba(12,53,88,0.07)", color: choice === c.id ? "#fff" : NAVY, "&:hover": { bgcolor: choice === c.id ? NAVY : "rgba(12,53,88,0.14)" } }} />
+              ))}
+            </Stack>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setConfirm(null)} disabled={working} sx={{ ...actionSx, color: MUTED }}>
@@ -805,8 +939,8 @@ const AdminDataPage: React.FC = () => {
               borderRadius: 2,
               px: 2.25,
               color: "#fff",
-              backgroundColor: "#c0352c",
-              "&:hover": { backgroundColor: "#a52a22" },
+              backgroundColor: confirm?.safe ? "#0b7f61" : "#c0352c",
+              "&:hover": { backgroundColor: confirm?.safe ? "#09684f" : "#a52a22" },
               "&.Mui-disabled": { opacity: 0.6 },
             }}
           >

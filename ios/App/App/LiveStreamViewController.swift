@@ -1049,6 +1049,7 @@ final class LiveStreamViewController: UIViewController {
             if let youtube = YouTubeOffer.from(json: result as? String) {
                 self.youtubeOffered = youtube.offered
                 self.matchTitle = youtube.title
+                (self.panel as? YouTubePanel)?.suggest(title: youtube.title)
             }
             self.showScore(self.overlayFailed ? .connecting : ScoreStatus.from(json: result as? String))
         }

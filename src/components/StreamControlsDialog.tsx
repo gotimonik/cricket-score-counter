@@ -52,14 +52,18 @@ import StreamPreview from "./share/StreamPreview";
 import { canManageBigScreen } from "../utils/bigScreenAccess";
 import type { ScreenSettings } from "../utils/screenSettings";
 import type { Sponsor } from "../utils/sponsors";
+import BigScreenLayout from "./tournament/BigScreenLayout";
 import SponsorAnimations from "./tournament/SponsorAnimations";
 import UpNextPicker, { sideName } from "./tournament/UpNextPicker";
 import type { UpcomingMatch } from "../utils/tournamentFixtures";
 import type { OverlayBar } from "../utils/overlayBars";
 import type { ScoreStateWirePayload } from "../utils/scoreStateWire";
 import {
+  loadPhotosOff,
   loadStreamDirect,
+  savePhotosOff,
   saveStreamDirect,
+  withPhotoChoice,
   type OverlayNextMatch,
   type OverlayPlayerPick,
   type OverlaySceneExtra,
@@ -91,7 +95,7 @@ interface Props {
   /** Sends OVERLAY_SCENE_SET for this match. */
   onSend: (scene: { kind: OverlaySceneKind; seconds: number } & OverlaySceneExtra) => boolean | void;
   /** The match as viewers get it, for the preview. Without it everything is sent at once. */
-  preview?: { code: string; payload: ScoreStateWirePayload };
+  preview?: { code: string; payload: ScoreStateWirePayload; key?: string };
   /** Colours of the overlay and TV view, for this match (and remembered). */
   theme?: string;
   onTheme?: (theme: string) => void;
@@ -217,8 +221,10 @@ const StreamControlsDialog: React.FC<Props> = ({
   const onBar = onLiveBar && ((next: OverlayBar | "") => (previewing ? setDraft((d) => ({ ...d, bar: next })) : onLiveBar(next)));
   const onTheme = onLiveTheme && ((next: string) => (previewing ? setDraft((d) => ({ ...d, theme: next })) : onLiveTheme(next)));
 
+  /** Player cards without the photo. */
+  const [photosOff, setPhotosOff] = React.useState(loadPhotosOff);
   const sendNow = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
-    if (onSend({ kind, seconds, ...extra }) === false) return;
+    if (onSend({ kind, seconds, ...withPhotoChoice(kind, extra, photosOff) }) === false) return;
     setSent(kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: label }));
   };
   const send = (kind: OverlaySceneKind, label: string, extra?: OverlaySceneExtra) => {
@@ -236,7 +242,7 @@ const StreamControlsDialog: React.FC<Props> = ({
     () => preview && { ...preview.payload, overlayTheme: theme || scorersDesign?.theme || undefined, overlayBar: bar || scorersDesign?.bar || undefined },
     [preview, theme, bar, scorersDesign?.theme, scorersDesign?.bar],
   );
-  const previewScene = React.useMemo(() => (draft.card ? { kind: draft.card.kind, ...draft.card.extra } : null), [draft.card]);
+  const previewScene = React.useMemo(() => (draft.card ? { kind: draft.card.kind, ...withPhotoChoice(draft.card.kind, draft.card.extra, photosOff) } : null), [draft.card, photosOff]);
 
   // Players in the dropdowns, as "team index:player index".
   const pickOf = (value: string): OverlayPlayerPick | null => {
@@ -326,7 +332,7 @@ const StreamControlsDialog: React.FC<Props> = ({
       </DialogTitle>}
       {previewing && preview && previewPayload && open && (
         <Box role="group" aria-label={t("Preview")} sx={{ flex: "none", px: 2, pt: 1.5, pb: 1, background: "#fff", borderBottom: "1px solid rgba(12,53,88,0.12)" }}>
-          <StreamPreview code={preview.code} payload={previewPayload} scene={previewScene} />
+          <StreamPreview code={preview.code} overlayKey={preview.key} sponsorLook={sponsorSettings?.sponsorLook} payload={previewPayload} scene={previewScene} />
           <Box sx={{ mt: 0.75, minHeight: 32, display: "flex", alignItems: "center", gap: 1 }}>
             <Typography aria-live="polite" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontWeight: 700, fontSize: 13, lineHeight: 1.3, color: "#33475b !important" }}>
               {pending ? t("Only you see this preview. Viewers see it when you tap \"Show to viewers\".") : t("Pick a design or a card below to try it here first.")}
@@ -368,6 +374,12 @@ const StreamControlsDialog: React.FC<Props> = ({
           </ToggleButtonGroup>
         </Box>
 
+        {bigScreen && isTournament && sponsorSettings && onSponsorSettings && (
+          <Section title={t("On the big screen")}>
+            <BigScreenLayout settings={sponsorSettings} onSettings={onSponsorSettings} hasSponsors={Boolean(sponsors?.length)} />
+          </Section>
+        )}
+
         {bigScreen && isTournament && sponsors && (
           <Section title={t("Sponsor animations")}>
             <SponsorAnimations
@@ -376,6 +388,7 @@ const StreamControlsDialog: React.FC<Props> = ({
               onPlaySponsor={(s) => sendNow("sponsor", s.name, { sponsor: s.id })}
               onStop={() => sendNow("hide", "")}
               settings={sponsorSettings}
+              matchTheme={theme || scorersDesign?.theme || ""}
               onSettings={onSponsorSettings}
             />
           </Section>
@@ -480,6 +493,20 @@ const StreamControlsDialog: React.FC<Props> = ({
         {squadsWithPlayers.length > 0 && (
           <Section title={t("Players")}>
             <Box sx={{ display: "grid", gap: 1 }}>
+              <Box component="label" sx={{ ...panelSx, display: "flex", alignItems: "center", cursor: "pointer" }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: 14.5, color: "#0c3558 !important" }}>{t("Player photos")}</Typography>
+                  <Typography sx={{ fontSize: 12.5, lineHeight: 1.35, color: "#526274 !important" }}>{t("Off: player cards show only the details.")}</Typography>
+                </Box>
+                <Switch
+                  checked={!photosOff}
+                  onChange={(_, on) => {
+                    setPhotosOff(!on);
+                    savePhotosOff(!on);
+                  }}
+                  inputProps={{ "aria-label": t("Player photos") }}
+                />
+              </Box>
               <Box role="group" aria-label={t("Player card")} sx={panelSx}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                   <PersonRounded sx={{ color: "#b8862b" }} />

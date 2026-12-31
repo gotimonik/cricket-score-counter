@@ -49,7 +49,7 @@ type Props = {
   hasVideo?: boolean;
 };
 
-const iconButton: React.CSSProperties = {
+export const iconButton: React.CSSProperties = {
   pointerEvents: "auto",
   display: "inline-flex",
   alignItems: "center",
@@ -69,7 +69,7 @@ const iconButton: React.CSSProperties = {
 };
 
 const IDLE_MS = 4000;
-const useIdle = (on: boolean): boolean => {
+export const useIdle = (on: boolean): boolean => {
   const [idle, setIdle] = React.useState(false);
   React.useEffect(() => {
     if (!on) return undefined;

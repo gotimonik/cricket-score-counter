@@ -4,7 +4,7 @@ import { isAdFree } from "./adFree";
  * Where ads may show, for the website and the apps. One list for all of them.
  */
 
-/** Everything that shows an ad asks this first. Later also: no ads for people with Premium. */
+/** Everything that shows an ad asks this first. Drawing something? Use hooks/useHasAds.ts. */
 export const adsAllowed = (): boolean => !isAdFree();
 
 /**

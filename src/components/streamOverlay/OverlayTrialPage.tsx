@@ -1,5 +1,5 @@
 import React from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { requestOverlayLink } from "../../utils/overlayLink";
 import StreamOverlay from "../StreamOverlay";
 
@@ -10,11 +10,14 @@ import StreamOverlay from "../StreamOverlay";
  */
 const OverlayTrialPage: React.FC = () => {
   const { gameId = "" } = useParams();
-  const [key, setKey] = React.useState("");
+  // From the control panel, which has it already.
+  const asked = new URLSearchParams(useLocation().search);
+  const given = asked.get("key") ?? "";
+  const [key, setKey] = React.useState(given);
   // Points table, leaders and next matches of a private tournament need the key.
   const tournament = /^T[A-Z0-9]{6}$/.test(gameId);
   React.useEffect(() => {
-    if (!tournament) return undefined;
+    if (!tournament || given) return undefined;
     let cancelled = false;
     void requestOverlayLink(gameId).then((link) => {
       if (!cancelled && link.status === "ready") setKey(new URL(link.url).searchParams.get("key") ?? "");
@@ -22,9 +25,9 @@ const OverlayTrialPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [gameId, tournament]);
+  }, [gameId, tournament, given]);
   const match = React.useMemo(() => ({ code: gameId, key }), [gameId, key]);
-  return <StreamOverlay trial match={match} />;
+  return <StreamOverlay trial match={match} trialSponsorLook={asked.get("sponsors") ?? ""} />;
 };
 
 export default OverlayTrialPage;

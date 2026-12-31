@@ -1,27 +1,28 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
-import { statCardBackground } from "../../utils/cardSurface";
 import { bigSponsors, sponsorTitle, type Sponsor } from "../../utils/sponsors";
-import SponsorLogo from "./SponsorLogo";
+import SponsorLogo, { SPONSOR_GOLD } from "./SponsorLogo";
 
-const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = ({ sponsor, main = false, compact = false }) => {
-  const height = compact ? 44 : main ? 92 : 64;
+const STAGE = "radial-gradient(ellipse 90% 130% at 50% 0%, #2f3a24 0%, #12231b 48%, #081310 100%)";
+
+const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean; wait?: number }> = ({ sponsor, main = false, compact = false, wait = 0 }) => {
+  const height = compact ? 48 : main ? 104 : 76;
   const body = (
     <>
-      <SponsorLogo sponsor={sponsor} height={height} pad={main ? 8 : 6} style={{ border: "1px solid rgba(15,46,37,0.12)" }} />
+      <SponsorLogo sponsor={sponsor} height={height} pad={compact ? 4 : main ? 9 : 7} frame={compact ? 2 : main ? 4 : 3} nameSize={compact ? 14 : main ? 22 : 16} wait={wait} />
       {sponsor.logoUrl && !compact && (
-        <Typography component="span" sx={{ display: "block", mt: 0.5, textAlign: "center", fontWeight: 800, fontSize: 12.5, lineHeight: 1.2, color: "#26343f", overflowWrap: "anywhere" }}>
+        <Typography component="span" sx={{ display: "block", mt: 0.9, textAlign: "center", fontWeight: 800, fontSize: 13, lineHeight: 1.25, color: "#fff !important", overflowWrap: "anywhere" }}>
           {sponsor.name}
         </Typography>
       )}
       {!compact && sponsorTitle(sponsor) && (
-        <Typography component="span" sx={{ display: "block", mt: 0.25, textAlign: "center", fontWeight: 700, fontSize: 12, lineHeight: 1.2, color: "#7a5300", overflowWrap: "anywhere" }}>
+        <Typography component="span" sx={{ display: "block", mt: sponsor.logoUrl ? 0.25 : 0.9, textAlign: "center", fontWeight: 700, fontSize: 12.5, lineHeight: 1.25, color: `${SPONSOR_GOLD} !important`, overflowWrap: "anywhere" }}>
           {sponsorTitle(sponsor)}
         </Typography>
       )}
     </>
   );
-  const width = { width: compact ? (main ? 128 : 96) : main ? 240 : 132, maxWidth: "100%" };
+  const width = { width: compact ? (main ? 132 : 112) : main ? 264 : 158, maxWidth: "100%" };
   return sponsor.link ? (
     <Box
       component="a"
@@ -30,7 +31,7 @@ const Item: React.FC<{ sponsor: Sponsor; main?: boolean; compact?: boolean }> = 
       rel="noopener noreferrer nofollow sponsored"
       aria-label={sponsor.name}
       data-ga-click="tournament_sponsor"
-      sx={{ ...width, display: "block", textDecoration: "none", borderRadius: 2, "&:hover": { opacity: 0.85 }, "&:focus-visible": { outline: "2px solid #1f7a5c", outlineOffset: 2 } }}
+      sx={{ ...width, display: "block", textDecoration: "none", borderRadius: 2, "&:hover": { opacity: 0.85 }, "&:focus-visible": { outline: "2px solid #F3D27A", outlineOffset: 2 } }}
     >
       {body}
     </Box>
@@ -45,17 +46,17 @@ const SponsorStrip: React.FC<{ sponsors: Sponsor[]; compact?: boolean }> = ({ sp
   const big = bigSponsors(sponsors);
   const others = sponsors.filter((s) => !big.includes(s));
   const heading = sponsors.length > 1 ? "Sponsors" : "Sponsor";
-  const label = { fontWeight: 900, fontSize: 11.5, letterSpacing: 0.8, textTransform: "uppercase", color: "#55665f", textAlign: "center" } as const;
+  const label = { fontWeight: 900, fontSize: 11.5, letterSpacing: 0.8, textTransform: "uppercase", color: `${SPONSOR_GOLD} !important`, textAlign: "center" } as const;
   if (compact) {
     return (
       <Box
         component="section"
         aria-label="Sponsors"
-        sx={{ boxSizing: "border-box", p: 1, borderRadius: 3, background: statCardBackground, border: "1px solid rgba(15,46,37,0.1)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 1 }}
+        sx={{ boxSizing: "border-box", p: 1, borderRadius: 3, background: STAGE, border: "1px solid rgba(217,180,90,0.55)", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 1 }}
       >
         <Typography sx={label}>{heading}</Typography>
-        {[...big, ...others].map((s) => (
-          <Item key={s.id} sponsor={s} main={big.includes(s)} compact />
+        {[...big, ...others].map((s, i) => (
+          <Item key={s.id} sponsor={s} main={big.includes(s)} compact wait={i * 0.7} />
         ))}
       </Box>
     );
@@ -64,20 +65,20 @@ const SponsorStrip: React.FC<{ sponsors: Sponsor[]; compact?: boolean }> = ({ sp
     <Box
       component="section"
       aria-label="Sponsors"
-      sx={{ width: "100%", boxSizing: "border-box", p: { xs: 1.5, sm: 2 }, borderRadius: 4, background: statCardBackground, border: "1px solid rgba(15,46,37,0.1)" }}
+      sx={{ width: "100%", boxSizing: "border-box", p: { xs: 1.5, sm: 2 }, borderRadius: 4, background: STAGE, border: "1px solid rgba(217,180,90,0.55)" }}
     >
-      <Typography sx={{ ...label, mb: 0.75 }}>{heading}</Typography>
+      <Typography sx={{ ...label, mb: 1.25 }}>{heading}</Typography>
       {big.length > 0 && (
         <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.5 }}>
-          {big.map((s) => (
-            <Item key={s.id} sponsor={s} main />
+          {big.map((s, i) => (
+            <Item key={s.id} sponsor={s} main wait={i * 0.7} />
           ))}
         </Box>
       )}
       {others.length > 0 && (
         <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 1.25, mt: big.length ? 1.5 : 0 }}>
-          {others.map((s) => (
-            <Item key={s.id} sponsor={s} />
+          {others.map((s, i) => (
+            <Item key={s.id} sponsor={s} wait={1 + i * 0.7} />
           ))}
         </Box>
       )}

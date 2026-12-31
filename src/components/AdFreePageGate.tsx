@@ -1,7 +1,8 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import { isAdFreePage } from "../utils/adRules";
+import { useHasAds } from "../hooks/useHasAds";
+import { hasAds } from "../utils/adRules";
 import AppLoader from "./AppLoader";
 
 /** Google's ad script is on this page. Once it is, only a real page load gets rid of it. */
@@ -10,7 +11,8 @@ const googleAdsLoaded = () =>
 
 /**
  * Website: keeps Google's automatic ads (side rails, bar at the bottom,
- * full-screen) off the pages in utils/adRules.ts that never have ads.
+ * full-screen) off the pages in utils/adRules.ts that never have ads, and off
+ * every page for a premium account.
  *
  * Going Home -> New match doesn't load a new page, so the ads and the script
  * from Home came along. Such a page is loaded for real instead, before any of
@@ -24,12 +26,13 @@ const googleAdsLoaded = () =>
 const AdFreePageGate: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const { pathname } = useLocation();
   const openedWith = React.useRef<string | null>(pathname);
-  const adFree = isAdFreePage(pathname);
+  const adFree = !useHasAds(pathname);
 
-  // Decided once per page, so a script that arrives later can't interrupt a match.
+  // Decided once per page, so a script that arrives later can't interrupt a match, and
+  // signing in with a premium account waits for the next page.
   const loadAgain = React.useMemo(
-    () => adFree && pathname !== openedWith.current && !Capacitor.isNativePlatform() && navigator.onLine !== false && googleAdsLoaded(),
-    [adFree, pathname],
+    () => !hasAds(pathname) && pathname !== openedWith.current && !Capacitor.isNativePlatform() && navigator.onLine !== false && googleAdsLoaded(),
+    [pathname],
   );
 
   React.useLayoutEffect(() => {

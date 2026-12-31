@@ -1134,7 +1134,20 @@ ins.adsbygoogle.adsense-fixed-slot {
     position: sticky;
     top: var(--app-root-offset, 0px);
     z-index: 1100;
-    box-shadow: 0 calc(-1 * var(--app-root-offset, 0px)) 0 0 #0a1f1a, 0 4px 16px rgba(10, 31, 26, 0.25) !important;
+    box-shadow: 0 4px 16px rgba(10, 31, 26, 0.25) !important;
+  }
+
+  /* That strip, in the header's own colours: as high as the strip, however low
+   * the header is. */
+  .app-header.MuiAppBar-root::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% - 1px);
+    height: calc(var(--app-root-offset, 0px) + 1px);
+    background: inherit;
+    pointer-events: none;
   }
 
   /* The tournament's tabs stay under the header down the whole page, also over

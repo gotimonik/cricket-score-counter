@@ -223,10 +223,12 @@ export const CompareCard: React.FC<{
   b: TvPlayer;
   previewOf: (p: TvPlayer) => OverlayPlayerPreview | undefined;
   photoOf: (p: TvPlayer) => string | undefined;
+  /** Only the names and figures. */
+  hidePhoto?: boolean;
   stacked: boolean;
   tournamentName: string;
   colors: Colors;
-}> = ({ state, a, b, previewOf, photoOf, stacked, tournamentName, colors }) => {
+}> = ({ state, a, b, previewOf, photoOf, hidePhoto, stacked, tournamentName, colors }) => {
   const { ink, sub, line, strip } = colors;
   const pad = stacked ? 20 : 30;
   const bpo = getBallsPerOver(state.matchLengthMode);
@@ -262,7 +264,7 @@ export const CompareCard: React.FC<{
     const url = photoOf(p);
     return (
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: align === "left" ? "row" : "row-reverse", alignItems: "center", gap: stacked ? 12 : 18 }}>
-        <div style={{ flex: "none", width: photo + 6, height: photo + 6, borderRadius: "50%", background: GOLD_BAR, display: "grid", placeItems: "center" }}>
+        {!hidePhoto && <div style={{ flex: "none", width: photo + 6, height: photo + 6, borderRadius: "50%", background: GOLD_BAR, display: "grid", placeItems: "center" }}>
           <div
             style={{
               width: photo,
@@ -279,7 +281,7 @@ export const CompareCard: React.FC<{
           >
             {url ? <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(p.name) || "?"}
           </div>
-        </div>
+        </div>}
         <div style={{ minWidth: 0, textAlign: align }}>
           <Fit as="div" lines={2} style={{ fontSize: stacked ? 24 : 32, fontWeight: 900, color: ink, textTransform: "uppercase", lineHeight: 1.05 }}>{p.name}</Fit>
           <Fit as="div" style={{ fontSize: stacked ? 15 : 18, fontWeight: 800, color: GOLD_INK }}>{p.team}</Fit>

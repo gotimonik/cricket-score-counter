@@ -169,7 +169,7 @@ const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSave
         <Stack component="ul" spacing={0.75} sx={{ listStyle: "none", p: 0, m: 0, mt: 1.5 }}>
           {sponsors.map((s, i) => (
             <Stack component="li" key={s.id} direction="row" alignItems="center" spacing={1} useFlexGap sx={{ px: 1.25, py: 1, ...softCardSx, borderRadius: 3, flexWrap: "wrap" }}>
-              <SponsorLogo sponsor={s} height={48} width={84} pad={5} style={{ flex: "none", border: "1px solid rgba(15,46,37,0.12)" }} name={<span aria-hidden style={{ color: "#0F2E25", fontWeight: 900, fontSize: 22 }}>{s.name.slice(0, 1).toUpperCase()}</span>} />
+              <SponsorLogo sponsor={s} height={48} width={84} pad={5} style={{ flex: "none", border: "1px solid rgba(15,46,37,0.12)" }} name={<span aria-hidden style={{ color: "#F3D27A", fontWeight: 900, fontSize: 22 }}>{s.name.slice(0, 1).toUpperCase()}</span>} />
               <Box sx={{ flex: "1 1 120px", minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 800, color: "#0F2E25", overflowWrap: "anywhere", lineHeight: 1.25 }}>{s.name}</Typography>
                 {full && sponsorTitles(s).length > 0 && <Typography sx={{ fontSize: 13, fontWeight: 700, color: SOFT, overflowWrap: "anywhere" }}>{sponsorTitles(s).join(" · ")}</Typography>}

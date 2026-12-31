@@ -38,6 +38,8 @@ beforeEach(() => {
   mockOwner = true;
   mockWeb = true;
   localStorage.clear();
+  // The preview has its own test below.
+  localStorage.setItem("csc-stream-direct", "1");
   mockSent = [];
   valid = true;
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ valid }) })) as unknown as typeof fetch;
@@ -57,6 +59,49 @@ test("keys and buttons send cards with the match's key", async () => {
   expect(mockSent.pop()).toEqual(["OVERLAY_SCENE_SET", { gameId: "ABC123", key: "secret", kind: "replay", seconds: 10 }]);
   // Not a tournament match.
   expect(screen.queryByRole("button", { name: /Points table/ })).not.toBeInTheDocument();
+});
+
+test("with the preview, a card goes to viewers only on the second press", async () => {
+  localStorage.clear();
+  render(<StreamPanel />);
+  await screen.findByText(/Waiting for match/);
+  expect(screen.queryByRole("group", { name: "Preview" })).not.toBeInTheDocument(); // no score yet
+  act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire(live))));
+  expect(screen.getByRole("group", { name: "Preview" })).toBeInTheDocument();
+  const card = { gameId: "ABC123", key: "secret", kind: "player", seconds: 20, player: { name: "Rohit", team: "Tigers" } };
+  const s = () => fireEvent.keyDown(window, { key: "s", code: "KeyS" });
+  s();
+  expect(mockSent).toHaveLength(0);
+  fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+  expect(screen.queryByRole("button", { name: "Show now" })).not.toBeInTheDocument();
+  s();
+  s();
+  expect(mockSent).toEqual([["OVERLAY_SCENE_SET", card]]);
+  s();
+  fireEvent.click(screen.getByRole("button", { name: "Show now" }));
+  expect(mockSent).toHaveLength(2);
+  // The replay and going back to the score bar never wait.
+  fireEvent.click(screen.getByRole("button", { name: /^Replay/ }));
+  expect(mockSent).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Preview first" }));
+  expect(screen.queryByRole("group", { name: "Preview" })).not.toBeInTheDocument();
+  s();
+  expect(mockSent).toHaveLength(4);
+});
+
+test("player cards go without the photo when photos are off", async () => {
+  render(<StreamPanel />);
+  await screen.findByText(/Waiting for match/);
+  act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire(live))));
+  fireEvent.click(screen.getByRole("button", { name: "Player photos" }));
+  fireEvent.keyDown(window, { key: "s", code: "KeyS" });
+  expect(mockSent.pop()).toMatchObject(["OVERLAY_SCENE_SET", { kind: "player", noPhoto: true }]);
+  // Nothing to leave out on the others.
+  fireEvent.keyDown(window, { key: "d", code: "KeyD" });
+  expect((mockSent.pop() as unknown[])[1]).not.toHaveProperty("noPhoto");
+  fireEvent.click(screen.getByRole("button", { name: "Player photos" }));
+  fireEvent.keyDown(window, { key: "s", code: "KeyS" });
+  expect((mockSent.pop() as unknown[])[1]).not.toHaveProperty("noPhoto");
 });
 
 test("a button can get another key", async () => {

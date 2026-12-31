@@ -14,6 +14,7 @@ import StreamControlsDialog from "./StreamControlsDialog";
 
 interface Props {
   code: string;
+  matchKey: string;
   state: ScoreState | null;
   online: boolean;
   /** "ANIDA v VEDANT · 30/1 (4.2)" */
@@ -32,7 +33,7 @@ interface Props {
 }
 
 /** The tournament's control panel: everything of "Show on stream", from any phone or computer. */
-const TournamentControls: React.FC<Props> = ({ code, state, online, title, sponsors, upcoming, bigScreen, commentary, settings, onSettings, problem, onSend }) => {
+const TournamentControls: React.FC<Props> = ({ code, matchKey, state, online, title, sponsors, upcoming, bigScreen, commentary, settings, onSettings, problem, onSend }) => {
   const { t } = useTranslation();
   const teams = (state?.teams ?? []).slice(0, 2).filter(Boolean);
   const chasing = (state?.targetScore ?? 0) > 0;
@@ -44,7 +45,7 @@ const TournamentControls: React.FC<Props> = ({ code, state, online, title, spons
     [batting, on?.nonStriker],
     [bowling, on?.bowler],
   ].flatMap(([team, name]) => (team && name ? [{ team, name }] : []));
-  const preview = React.useMemo(() => (state ? { code, payload: encodeScoreStateForWire(state) } : undefined), [code, state]);
+  const preview = React.useMemo(() => (state ? { code, key: matchKey, payload: encodeScoreStateForWire(state) } : undefined), [code, matchKey, state]);
 
   return (
     // This page is outside the app's own theme (App.tsx: overlay, panel and screen pages).

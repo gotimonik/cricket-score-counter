@@ -2,6 +2,7 @@ import React from "react";
 import { Box, Button, ButtonBase, Chip, Switch, Typography } from "@mui/material";
 import { LocalCafeRounded, PlayArrowRounded, RocketLaunchRounded, SportsCricketRounded, StopRounded, StraightenRounded } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
+import SponsorLookPicker from "./SponsorLookPicker";
 import type { ScreenSettings, SponsorPlays } from "../../utils/screenSettings";
 import { canPlaySponsor, sponsorsOf, sponsorTitle, type Sponsor, type SponsorCue } from "../../utils/sponsors";
 
@@ -12,7 +13,9 @@ interface Props {
   onPlaySponsor: (sponsor: Sponsor) => void;
   onStop: () => void;
   /** What plays by itself, for the whole tournament; missing: can't be changed here. */
-  settings?: Pick<ScreenSettings, "autoOff" | "soundOff" | "plays">;
+  settings?: Pick<ScreenSettings, "autoOff" | "soundOff" | "plays" | "sponsorLook">;
+  /** Theme of the match, for sponsors in its colours. */
+  matchTheme?: string;
   onSettings?: (change: Partial<ScreenSettings>) => void;
 }
 
@@ -34,7 +37,7 @@ const headSx = { mb: 0.75, fontWeight: 900, fontSize: 14.5, color: INK } as cons
 const boxSx = { p: 1.25, borderRadius: 2.5, background: "#fff", border: "1px solid rgba(12,53,88,0.12)" } as const;
 
 /** Sponsors on the big screen and in TV view: play one now, and choose what plays by itself. */
-const SponsorAnimations: React.FC<Props> = ({ sponsors, onPlayCue, onPlaySponsor, onStop, settings, onSettings }) => {
+const SponsorAnimations: React.FC<Props> = ({ sponsors, onPlayCue, onPlaySponsor, onStop, settings, matchTheme = "", onSettings }) => {
   const { t } = useTranslation();
   const row = (label: string, note: string, on: boolean, change: (on: boolean) => void) => (
     <Box key={label} component="label" sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.5, cursor: "pointer" }}>
@@ -105,6 +108,14 @@ const SponsorAnimations: React.FC<Props> = ({ sponsors, onPlayCue, onPlaySponsor
           </Box>
         )}
       </Box>
+
+      {settings?.sponsorLook !== undefined && onSettings && (
+        <Box role="group" aria-label={t("Colours")} sx={boxSx}>
+          <Typography sx={headSx}>{t("Sponsor colours")}</Typography>
+          <SponsorLookPicker value={settings.sponsorLook} matchTheme={matchTheme} onChange={(next) => onSettings({ sponsorLook: next })} />
+          <Typography sx={{ mt: 0.75, fontSize: 12.5, lineHeight: 1.35, color: SOFT }}>{t("For names, frames and the stage, in every match. Changes on the screen at once.")}</Typography>
+        </Box>
+      )}
 
       {settings && onSettings && (
         <Box role="group" aria-label={t("What a sponsor plays")} sx={boxSx}>

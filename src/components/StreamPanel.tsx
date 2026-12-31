@@ -13,10 +13,11 @@ import { canManageBigScreen, showsSponsorPlays } from "../utils/bigScreenAccess"
 import { saveCommentaryOff, saveScreenSettings, useOverlayChannel } from "../utils/overlayChannel";
 import { assignPanelKey, defaultPanelKeys, keyName, loadPanelKeys, PANEL_ACTIONS, savePanelKeys, type PanelAction } from "../utils/panelKeys";
 import { readSponsors, sponsorTitle, type Sponsor } from "../utils/sponsors";
-import { decodeScoreStateWire, type ScoreStateWirePayload } from "../utils/scoreStateWire";
+import { decodeScoreStateWire, encodeScoreStateForWire, type ScoreStateWirePayload } from "../utils/scoreStateWire";
 import type { ScreenSettings } from "../utils/screenSettings";
-import type { OverlayPlayerPick, OverlaySceneExtra, OverlaySceneKind } from "../utils/streamOverlay";
+import { loadPhotosOff, loadStreamDirect, savePhotosOff, saveStreamDirect, withPhotoChoice, type OverlayPlayerPick, type OverlaySceneExtra, type OverlaySceneKind } from "../utils/streamOverlay";
 import { upcomingMatches, type LiveFixturesResponse } from "../utils/tournamentFixtures";
+import StreamPreview from "./share/StreamPreview";
 import TournamentControls from "./TournamentControls";
 
 /**
@@ -25,6 +26,8 @@ import TournamentControls from "./TournamentControls";
  * /panel/tournament?key=… follows the tournament's big screen (/screen).
  * Fits a small window or an OBS dock (Docks → Custom browser docks), and
  * "Keep on top" floats it over other programs where the browser can.
+ * "Preview first": a press shows the card only here, a second press (or "Show
+ * now") sends it. The same choice as in "Show on stream".
  *
  * The match's private overlay key is what allows it (OVERLAY_SCENE_SET). Plain
  * styles instead of MUI: the floating window is a separate document, where
@@ -131,6 +134,10 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
   /** "Change keys": the button waiting for its new key ("" = none yet), or null. */
   const [editing, setEditing] = React.useState<string | null>(null);
   const [sent, setSent] = React.useState("");
+  const [direct, setDirect] = React.useState(loadStreamDirect);
+  const [photosOff, setPhotosOff] = React.useState(loadPhotosOff);
+  /** In the preview, not on the stream yet. */
+  const [draft, setDraft] = React.useState<{ action: PanelAction; extra: OverlaySceneExtra } | null>(null);
   const [floating, setFloating] = React.useState<Window | null>(null);
   const socket = React.useMemo(() => new WebSocketService(), []);
   React.useEffect(() => () => socket.close(), [socket]);
@@ -223,17 +230,31 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
     setSent(t("Playing {{sponsor}}", { sponsor: s.name }));
   };
 
+  // Without a score there is nothing to draw the preview from.
+  const previewing = !direct && !tournament && Boolean(state);
+  const previewPayload = React.useMemo(() => (previewing && state ? encodeScoreStateForWire(state) : null), [previewing, state]);
+  const previewScene = React.useMemo(() => (draft ? { kind: draft.action.kind, ...withPhotoChoice(draft.action.kind, draft.extra, photosOff) } : null), [draft, photosOff]);
   const press = (action: PanelAction) => {
     const extra = panelExtra(action, state);
     if (!extra) {
       setSent(t("{{card}}: nothing to show yet", { card: t(action.label) }));
       return;
     }
+    // Taking a card away and the replay never wait.
+    if (previewing && action.kind !== "hide" && action.kind !== "replay" && draft?.action.id !== action.id) {
+      setSent("");
+      setDraft({ action, extra });
+      return;
+    }
+    show(action, extra);
+  };
+  const show = (action: PanelAction, extra: OverlaySceneExtra) => {
     if (!socket.isConnected()) {
       setSent(t("No connection. Try again in a moment."));
       return;
     }
-    socket.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId: code, key: matchKey, kind: action.kind, seconds, ...extra });
+    socket.send(SocketIOClientEvents.OVERLAY_SCENE_SET, { gameId: code, key: matchKey, kind: action.kind, seconds, ...withPhotoChoice(action.kind, extra, photosOff) });
+    setDraft(null);
     setSent(action.kind === "hide" ? t("Back to the score bar") : t("Showing \"{{card}}\" on screen", { card: t(action.label) }));
   };
 
@@ -257,7 +278,10 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
       return;
     }
     const action = actions.find((a) => keys[a.id] === name);
-    if (!action) return;
+    if (!action) {
+      if (name === "Escape" && draft) setDraft(null);
+      return;
+    }
     e.preventDefault();
     press(action);
   };
@@ -315,6 +339,29 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
             {t("Keep on top")}
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={!direct}
+          onClick={() => {
+            setDirect(!direct);
+            saveStreamDirect(!direct);
+            setDraft(null);
+          }}
+          style={chip(!direct)}
+        >
+          {t("Preview first")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={!photosOff}
+          onClick={() => {
+            setPhotosOff(!photosOff);
+            savePhotosOff(!photosOff);
+          }}
+          style={chip(!photosOff)}
+        >
+          {t("Player photos")}
+        </button>
         <button type="button" aria-pressed={editing !== null} onClick={() => setEditing((e) => (e === null ? "" : null))} style={chip(editing !== null)}>
           {editing === null ? t("Change keys") : t("Done")}
         </button>
@@ -332,6 +379,27 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
           </button>
         )}
       </div>
+      {previewing && previewPayload && editing === null && (
+        // Stays in sight while the buttons below are scrolled.
+        <div role="group" aria-label={t("Preview")} style={{ position: "sticky", top: 0, zIndex: 1, margin: "8px -10px 0", padding: "4px 10px 8px", background: "#0b1f19" }}>
+          <StreamPreview code={code} overlayKey={matchKey} payload={previewPayload} scene={previewScene} />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 36, marginTop: 6 }}>
+            <span aria-live="polite" style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.3, fontWeight: 700, overflowWrap: "anywhere" }}>
+              {draft ? t("{{card}}: only you see it", { card: t(draft.action.label) }) : t("Press a card to see it here first.")}
+            </span>
+            {draft && (
+              <>
+                <button type="button" onClick={() => setDraft(null)} style={{ ...chip(false), minHeight: 34 }}>
+                  {t("Cancel")}
+                </button>
+                <button type="button" onClick={() => show(draft.action, draft.extra)} style={{ ...chip(true), minHeight: 34 }}>
+                  {t("Show now")}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       <div role="status" style={{ minHeight: 18, margin: "7px 0 2px", fontSize: 12.5, fontWeight: 700, color: "#F1D68A" }}>
         {editing ? t("Press the new key. Backspace removes it, Esc cancels.") : editing === "" ? t("Click a button, then press its new key.") : sent}
       </div>
@@ -364,11 +432,12 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
                 <button
                   key={a.id}
                   type="button"
+                  aria-pressed={previewing ? draft?.action.id === a.id : undefined}
                   onClick={() => (editing === null ? press(a) : setEditing(a.id))}
                   style={{
                     minHeight: 46,
                     padding: "5px 6px",
-                    border: editing === a.id ? "2px solid #F1D68A" : "1px solid rgba(255,255,255,0.16)",
+                    border: editing === a.id || draft?.action.id === a.id ? "2px solid #F1D68A" : "1px solid rgba(255,255,255,0.16)",
                     borderRadius: 9,
                     font: "inherit",
                     fontSize: 12.5,
@@ -388,6 +457,7 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
         ) : null;
       })}
       <div style={{ marginTop: 10, fontSize: 11.5, fontWeight: 600, lineHeight: 1.35, color: "rgba(255,255,255,0.75)" }}>
+        {previewing && `${t("With the preview on, press the same key or button again to show the card. Esc cancels.")} `}
         {t("The keys work while this panel is the active window. In OBS: Docks → Custom browser docks, and paste this page's address.")}
       </div>
     </div>
@@ -398,6 +468,7 @@ const Panel: React.FC<{ code: string; matchKey: string; bigScreen: boolean; tour
     return (
       <TournamentControls
         code={code}
+        matchKey={matchKey}
         state={state}
         online={online}
         title={state ? `${state.teams?.[0]} v ${state.teams?.[1]} · ${score}` : t("Waiting for match {{code}}", { code })}

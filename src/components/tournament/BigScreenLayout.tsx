@@ -34,7 +34,8 @@ const BigScreenLayout: React.FC<{ settings: ScreenSettings; onSettings: (change:
     </Box>
   );
   // Without a choice it sits at the bottom left, next to the score.
-  const place = settings.bannerPlace || "bottom-left";
+  const fills = settings.bannerPlace === "center" || (settings.scoreOff && !settings.bannerPlace);
+  const place = settings.bannerPlace || (settings.scoreOff ? "center" : "bottom-left");
   return (
     <Box sx={{ p: 1.25, borderRadius: 2.5, background: "#fff", border: "1px solid rgba(12,53,88,0.12)" }}>
       {row("Score", "Off: no score bar and no automatic cards. Cards you press still show.", !settings.scoreOff, (on) => onSettings({ scoreOff: !on }))}
@@ -52,10 +53,13 @@ const BigScreenLayout: React.FC<{ settings: ScreenSettings; onSettings: (change:
               ),
             )}
           </Box>
-          <Box sx={{ mt: 1.25, px: 1 }}>
+          {fills && (
+            <Typography sx={{ mt: 1, fontSize: 12.5, fontWeight: 700, color: INK }}>{t("In the middle, a sponsor fills the screen like a stadium board, above the score when that is on. Pick a corner or an edge for a small banner.")}</Typography>
+          )}
+          {!fills && <Box sx={{ mt: 1.25, px: 1 }}>
             <Typography sx={{ fontWeight: 750, fontSize: 13.5, color: INK }}>{t("Size: {{size}}%", { size })}</Typography>
             <Slider aria-label={t("Size of the banner")} value={size} min={BANNER_SIZE.min} max={BANNER_SIZE.max} step={BANNER_SIZE.step} onChange={(_, v) => setSize(v as number)} onChangeCommitted={(_, v) => onSettings({ bannerSize: v as number })} sx={{ color: "#0F2E25" }} />
-          </Box>
+          </Box>}
         </>
       )}
       <Typography sx={{ mt: 0.5, fontSize: 12.5, fontWeight: 600, color: SOFT }}>{t("Only on the big screen at the ground. Streams and TV view keep the score.")}</Typography>

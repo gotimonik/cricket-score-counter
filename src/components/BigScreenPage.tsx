@@ -2,6 +2,8 @@ import React from "react";
 import { Helmet } from "react-helmet";
 import { useParams } from "react-router-dom";
 import { saveScreenSettings, useOverlayChannel } from "../utils/overlayChannel";
+import { overlayLook } from "../utils/overlayThemes";
+import { sponsorLook, SponsorLookContext } from "../utils/sponsorLooks";
 import { sponsorTitle } from "../utils/sponsors";
 import { loadSponsorFiles, unlockSponsorSound } from "../utils/sponsorSound";
 import SponsorLogo from "./tournament/SponsorLogo";
@@ -48,6 +50,7 @@ const BigScreenPage: React.FC = () => {
   const { token = "" } = useParams();
   const { valid, match, info } = useOverlayChannel(token, "tournament");
   const [started, setStarted] = React.useState(false);
+  const look = React.useMemo(() => sponsorLook(info?.screen?.sponsorLook, overlayLook(info?.screen?.theme)), [info?.screen?.sponsorLook, info?.screen?.theme]);
   useStayAwake(started);
   const sponsors = info?.sponsors;
   // Again with every answer: only what is new is loaded.
@@ -82,14 +85,16 @@ const BigScreenPage: React.FC = () => {
         </button>
       )}
       {started && sponsors && sponsors.length > 0 && (
+        <SponsorLookContext.Provider value={look}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "2.5vmin" }}>
           {sponsors.map((s) => (
-            <div key={s.id} style={{ width: "26vmin" }}>
-              <SponsorLogo sponsor={s} height={110} />
-              <div style={{ marginTop: 6, fontSize: 15, fontWeight: 800, overflowWrap: "anywhere", color: "#F1D68A" }}>{sponsorTitle(s)}</div>
+            <div key={s.id} style={{ width: "34vmin" }}>
+              <SponsorLogo sponsor={s} height={128} pad={10} frame={5} nameSize={26} />
+              <div style={{ marginTop: 10, fontSize: 16, fontWeight: 800, overflowWrap: "anywhere", color: look.ink }}>{sponsorTitle(s)}</div>
             </div>
           ))}
         </div>
+        </SponsorLookContext.Provider>
       )}
     </div>
   );

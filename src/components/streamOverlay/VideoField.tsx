@@ -1,9 +1,8 @@
 import React from "react";
-import { Box } from "@mui/material";
 
 /** A field in the evening, where a stream would show the camera's picture. */
 const VideoField: React.FC = () => (
-  <Box component="svg" aria-hidden viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+  <svg aria-hidden viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
     <defs>
       <linearGradient id="studio-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#274b6d" /><stop offset="1" stopColor="#e0a36a" /></linearGradient>
       <linearGradient id="studio-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5b8a45" /><stop offset="1" stopColor="#2c5a2c" /></linearGradient>
@@ -19,7 +18,7 @@ const VideoField: React.FC = () => (
     <path d="M91 62l7 9" stroke="#e5c07f" strokeWidth="1.8" strokeLinecap="round" />
     <g fill="#c8202f"><circle cx="66" cy="42" r="1.6" /><path d="M64 44h4l.8 6-1.2 6h-3l-1.2-6z" /></g>
     <circle cx="75" cy="49" r=".9" fill="#fff" />
-  </Box>
+  </svg>
 );
 
 export default VideoField;

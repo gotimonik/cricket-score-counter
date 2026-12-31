@@ -1,3 +1,4 @@
+import { SPONSOR_LOOKS } from "../../utils/sponsorLooks";
 import "@testing-library/jest-dom";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -345,6 +346,24 @@ test("the tournament's control panel has the controls of Show on stream and the 
   expect(mockSent).toHaveLength(0);
 }, 20_000);
 
+test("the next ball stops whatever plays, its sound too, and ends a break", async () => {
+  await bigScreen();
+  push([ball("run", 1), ball("run", 6)]);
+  expect(plays()).toHaveAttribute("data-cue", "six");
+  // Only another name at the crease: not a ball.
+  act(() => mockListeners.GAME_SCORE_UPDATED(JSON.stringify(encodeScoreStateForWire({ ...state([ball("run", 1), ball("run", 6)]), activePlayers: { striker: "Rohit", nonStriker: "Kohli", bowler: "Starc" } } as ScoreState))));
+  expect(plays()).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 0)]);
+  expect(plays()).not.toBeInTheDocument();
+  scene({ kind: "sponsor", sponsor: "1" });
+  scene({ kind: "message", message: { title: "Inning break", detail: "Stay tuned" } });
+  expect(screen.getByText("Inning break")).toBeInTheDocument();
+  push([ball("run", 1), ball("run", 6), ball("run", 0), ball("run", 4)]);
+  expect(screen.queryByText("Inning break")).not.toBeInTheDocument();
+  // The four itself starts.
+  expect(plays()).toHaveAttribute("data-cue", "four");
+});
+
 test("the big screen without the score, with the banner where the organizer wants it", async () => {
   await bigScreen();
   expect(screen.getByText("1/0")).toBeInTheDocument();
@@ -354,16 +373,29 @@ test("the big screen without the score, with the banner where the organizer want
   // One banner, not also the one next to the score.
   expect(screen.getAllByTestId("overlay-sponsor")).toHaveLength(1);
   expect(screen.getByText("1/0")).toBeInTheDocument();
-  settings({ scoreOff: true });
+  // The sponsors' own colours, picked on the control panel.
+  settings({ bannerPlace: "top-right", sponsorLook: "ice" });
+  expect(screen.getByText("Alpha Bank").parentElement).toHaveStyle({ color: SPONSOR_LOOKS.find((x) => x.id === "ice")!.look.ink });
+  // In the middle it fills everything above the score.
+  settings({ bannerPlace: "center" });
+  expect(screen.getByTestId("sponsor-board")).toBeInTheDocument();
+  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  expect(screen.getByText(/^Rohit/)).toBeInTheDocument();
+  settings({ scoreOff: true, bannerPlace: "top-right" });
   expect(screen.queryByText("1/0")).not.toBeInTheDocument();
   expect(screen.getByTestId("big-screen-banner")).toBeInTheDocument();
+  // Not put in a corner: the sponsor fills the screen, with all of them along the bottom.
+  settings({ scoreOff: true });
+  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  expect(screen.getByTestId("sponsor-board")).toHaveTextContent("Alpha Bank");
   // A six still fills the screen.
   push([ball("run", 1), ball("run", 6)]);
   expect(plays()).toHaveAttribute("data-cue", "six");
-  expect(screen.queryByTestId("big-screen-banner")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("sponsor-board")).not.toBeInTheDocument();
   scene({ kind: "hide" });
   settings({ scoreOff: true, bannerOff: true });
   expect(screen.queryByTestId("overlay-sponsor")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("sponsor-board")).not.toBeInTheDocument();
   settings({});
   expect(screen.getByText("7/0")).toBeInTheDocument();
 });

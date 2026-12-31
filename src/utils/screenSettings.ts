@@ -1,5 +1,6 @@
 import { parseOverlayBar, type OverlayBar } from "./overlayBars";
 import { parseOverlayTheme } from "./overlayThemes";
+import { parseSponsorLook } from "./sponsorLooks";
 import { SPONSOR_CUES, type SponsorCue } from "./sponsors";
 
 /** What a sponsor plays: all of it, or only one part. Same lists in the backend (utils/screenSettings.ts). */
@@ -29,6 +30,8 @@ export interface ScreenSettings {
   bannerOff: boolean;
   bannerPlace: BannerPlace;
   bannerSize: number;
+  /** Colours of the sponsors (utils/sponsorLooks.ts), "" = gold; missing: an older server, which can't keep it. */
+  sponsorLook?: string;
 }
 
 /** undefined: an older server, which has none. */
@@ -45,5 +48,6 @@ export const readScreenSettings = (value: unknown): ScreenSettings | undefined =
     bannerOff: v.bannerOff === true,
     bannerPlace: BANNER_PLACES.find((p) => p === v.bannerPlace) ?? "",
     bannerSize: Math.min(Math.max(Number(v.bannerSize) || 100, BANNER_SIZE.min), BANNER_SIZE.max),
+    ...(typeof v.sponsorLook === "string" ? { sponsorLook: parseSponsorLook(v.sponsorLook) } : {}),
   };
 };

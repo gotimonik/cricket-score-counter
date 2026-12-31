@@ -70,6 +70,8 @@ export type OverlayScenePayload = {
   team?: string;
   /** "compare": the two players. */
   players?: OverlayPlayerPick[];
+  /** "player" and "compare": only the details, without the photo. */
+  noPhoto?: boolean;
   message?: OverlayMessage;
   /** "sponsor": the id of the one that plays. */
   sponsor?: string;
@@ -103,7 +105,27 @@ export type OverlayTournamentStats = {
 };
 
 /** What a card needs besides its kind (OVERLAY_SCENE_SET). */
-export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message" | "sponsor" | "cue">;
+export type OverlaySceneExtra = Pick<OverlayScenePayload, "next" | "player" | "team" | "players" | "message" | "sponsor" | "cue" | "noPhoto">;
+
+/** "Player photos" in "Show on stream" and the control panel, remembered on the device. */
+const PHOTOS_OFF_KEY = "csc-stream-no-photos";
+export const loadPhotosOff = (): boolean => {
+  try {
+    return localStorage.getItem(PHOTOS_OFF_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+export const savePhotosOff = (off: boolean): void => {
+  try {
+    localStorage.setItem(PHOTOS_OFF_KEY, off ? "1" : "0");
+  } catch {
+    // storage blocked: only until the page closes
+  }
+};
+/** The card with that choice, where it has photos. */
+export const withPhotoChoice = (kind: OverlaySceneKind, extra: OverlaySceneExtra | undefined, off: boolean): OverlaySceneExtra | undefined =>
+  off && (kind === "player" || kind === "compare") ? { ...extra, noPhoto: true } : extra;
 
 /**
  * ?bg= for the overlay page. Transparent by default (drawn over the video);

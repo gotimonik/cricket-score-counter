@@ -43,7 +43,7 @@ const SponsorTurn: React.FC<{ state: AuctionState; height: number }> = ({ state,
     const timer = window.setInterval(() => setN((x) => x + 1), 6000);
     return () => window.clearInterval(timer);
   }, [sponsors.length]);
-  return sponsors.length ? <Box sx={{ flex: "none", width: u(13) }}><SponsorLogo sponsor={sponsors[n % sponsors.length]} height={height} pad={6} /></Box> : null;
+  return sponsors.length ? <Box sx={{ flex: "none", width: u(13) }}><SponsorLogo sponsor={sponsors[n % sponsors.length]} height={height} pad={6} frame={3} nameSize={height * 0.3} /></Box> : null;
 };
 
 /** Teams with their paddles along the bottom. */

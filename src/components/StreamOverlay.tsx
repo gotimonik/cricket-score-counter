@@ -47,6 +47,11 @@ import { OVERLAY_DEMO_MESSAGE, OVERLAY_TRIAL_MESSAGE, type OverlayDemo, type Ove
 import MatchCard, { inningsCounts, isMatchCard, needsTournamentStats } from "./streamOverlay/MatchCards";
 import MomentView, { type Squad, type SquadPlayer } from "./streamOverlay/MomentView";
 import PlayerCard, { type OverlayPlayerPreview } from "./streamOverlay/PlayerCard";
+import SponsorLogo from "./tournament/SponsorLogo";
+import { sponsorLook, SponsorLookContext } from "../utils/sponsorLooks";
+import { TournamentLogo } from "./streamOverlay/tournamentLogo";
+import { resolveApiMediaUrl } from "../utils/mediaUrl";
+import SponsorBoard from "./streamOverlay/SponsorBoard";
 import TvBackdrop, { TV_BASE } from "./streamOverlay/TvBackdrop";
 import { CompareCard, SquadsCard, TeamSquadCard } from "./streamOverlay/TvCards";
 import { tvVideoLayout } from "./streamOverlay/tvVideoLayout";
@@ -87,9 +92,9 @@ import {
  *                          or to show the score on its own without a video
  *   ?layout=wide|stacked   force a layout (default: wide for landscape
  *                          sources, stacked for portrait / square ones)
- *   ?camera=1              the app's camera screen (Go live). In an upright video the
- *                          bar goes near the top: YouTube's chat and buttons lie over
- *                          the bottom part, and its title over the very top
+ *   ?camera=1              the app's camera screen (Go live). In an upright video a
+ *                          small bar (score and batters) sits at the bottom middle,
+ *                          above the screen's own buttons
  *   ?players=0             hide batters / bowler, show the score only
  *   ?balls=0               hide the last-balls strip
  *   ?key=…                 required: the match's private overlay key, which
@@ -134,6 +139,7 @@ import {
 type PublicLiveMatch = {
   status: "scheduled" | "in_progress" | "completed";
   tournamentName: string;
+  tournamentLogoUrl?: string;
   resultText: string;
   /** Missing on older servers. */
   sponsors?: unknown;
@@ -150,6 +156,10 @@ type LiveStatus = "live" | "scorer_offline" | "ended" | "not_found";
 const isTournamentCode = (id: string) => /^T[A-Z0-9]{6}$/.test(id);
 
 const cacheKeyFor = (gameId: string) => `cricket-overlay-score-state:${gameId}`;
+
+/** Every ball so far, extras too; another number also after one was taken back. */
+const ballsIn = (s: ScoreState): number =>
+  Object.values(s.recentEventsByTeams ?? {}).reduce((n, overs) => n + Object.values(overs ?? {}).reduce((m, balls) => m + (balls?.length ?? 0), 0), 0);
 
 const ballLabel = (e: BallEvent): string => {
   if (e.type === "wicket") return "W";
@@ -196,12 +206,14 @@ interface StreamOverlayProps {
   demo?: OverlayDemo;
   /** The preview in "Show on stream": the real match, but score and cards come only from the page around it, never from the live server. */
   trial?: boolean;
+  /** Colours of the sponsors in that preview. */
+  trialSponsorLook?: string;
 }
 
 /** Fills the big screen at the ground; a maiden over or "on a hat-trick" stays a ribbon. */
 const isBigMilestone = (title: string) => !/maiden|^on a/i.test(title);
 
-const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, commentaryOff: screenCommentaryOff, screen: screenProp, onScreenChange, match, demo, trial = false }) => {
+const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = false, commentaryOff: screenCommentaryOff, screen: screenProp, onScreenChange, match, demo, trial = false, trialSponsorLook = "" }) => {
   const params = useParams();
   const rawGameId = demo ? "" : match?.code ?? params.gameId ?? "";
   const gameId = normalizeGameId(rawGameId);
@@ -326,6 +338,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   const themeId = opts.theme || panelSet?.theme || parseOverlayTheme(state?.overlayTheme);
   const barShape = opts.bar || panelSet?.bar || parseOverlayBar(state?.overlayBar) || DEFAULT_OVERLAY_BAR;
   const look = useMemo(() => overlayLook(themeId), [themeId]);
+  const sponsorColours = useMemo(() => sponsorLook(panelSet?.sponsorLook ?? trialSponsorLook, look), [panelSet?.sponsorLook, trialSponsorLook, look]);
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     const vars = overlayLookVars(look);
@@ -334,6 +347,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   }, [look]);
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [tournamentName, setTournamentName] = useState(demo?.tournamentName ?? "");
+  const [tournamentLogoUrl, setTournamentLogoUrl] = useState("");
+  const tournamentShown = useMemo(() => ({ name: tournamentName, logoUrl: tournamentLogoUrl }), [tournamentName, tournamentLogoUrl]);
   const liveReceivedRef = useRef(false);
 
   // Private link check. Shown optimistically while checking (and if the
@@ -381,6 +396,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
     team?: string;
     players?: OverlayPlayerPick[];
     message?: OverlayMessage;
+    noPhoto?: boolean;
     until: number;
   } | null>(null);
   // Career previews for the "player" and "compare" cards, loaded the first time one is shown.
@@ -545,6 +561,14 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           return;
         }
         const next = decodeScoreStateWire(payload) as ScoreState;
+        // The next ball is bowled: whatever still plays stops at once, sound too,
+        // and "Drinks break" or another message is over. What this ball brings starts below.
+        const before = prevForMomentsRef.current;
+        if (before && ballsIn(before) !== ballsIn(next)) {
+          setSponsorPlay(null);
+          setMomentQueue([]);
+          setManualScene((s) => (s?.kind === "message" ? null : s));
+        }
         let found = momentsOnRef.current ? sortMoments(detectMoments(prevForMomentsRef.current, next)) : [];
         prevForMomentsRef.current = next;
         if (sponsorsPlayRef.current) {
@@ -640,6 +664,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           player: p.player,
           team: p.team,
           players: p.players,
+          noPhoto: p.noPhoto === true,
           message: p.message,
           until: Date.now() + Math.max(Number(p.remainingMs) || 0, 0),
         });
@@ -674,6 +699,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
         const { match } = (await res.json()) as { match?: PublicLiveMatch };
         if (cancelled || !match) return;
         setTournamentName(match.tournamentName || "");
+        setTournamentLogoUrl(resolveApiMediaUrl(match.tournamentLogoUrl || ""));
         sponsorsRef.current = readSponsors(match.sponsors);
         setSponsors(sponsorsRef.current);
         if (Date.now() - commentarySwitchedRef.current > 60_000) {
@@ -907,8 +933,9 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   // On a stream, unless the streamer moved or resized it, the bar is a strip
   // across the bottom (or top) edge of the picture, like a sports channel's.
   const unmoved = !tv && !stacked && !placed && opts.scale === 1;
-  // Upright video from the app: this far down, clear of what YouTube draws on it.
-  const cameraTop = opts.camera && !tv && stacked && !placed ? Math.round(viewport.h * CAMERA_TOP) : 0;
+  // Upright video from the app: a small bar, this far from the bottom.
+  const cameraUpright = opts.camera && !tv && stacked && !placed;
+  const cameraBottom = cameraUpright ? Math.round(viewport.h * CAMERA_BOTTOM) : 0;
   // The other shapes float a little above the edge, almost as wide.
   const flush = unmoved && barShape === "strip";
   // Everything inside is laid out in fixed design pixels and then scaled as
@@ -958,7 +985,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
     viewport.w,
   );
   // Moments sit on the side of the bar that faces the middle of the frame.
-  const barOnTop = placed ? (opts.y ?? 100) < 50 : opts.top || cameraTop > 0 || Boolean(videoLayout && stacked);
+  const barOnTop = placed ? (opts.y ?? 100) < 50 : (opts.top && !cameraUpright) || Boolean(videoLayout && stacked);
   const anyMoment = Boolean(currentMoment) && !showingCard && !showingSponsor && Boolean(shownState) && keyValid !== false;
   // At the ground a fifty, hundred or hat-trick fills the screen in place of its ribbon.
   const bigMilestone =
@@ -1030,6 +1057,10 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   // The big screen's sponsor banner, once the organizer moved or resized it, or hid the score it sits next to.
   const ownBanner = bigScreen && !validYoutubeVideoId && Boolean(panelSet && (panelSet.bannerOff || panelSet.bannerPlace || panelSet.bannerSize !== 100 || scoreHidden));
   const bannerSponsor = ownBanner && !panelSet?.bannerOff && shownState && !showingCard && !showingSponsor && !bigMilestone ? sponsors[Math.floor(statTick / 2) % Math.max(sponsors.length, 1)] : undefined;
+  // In the middle, or without the score when no place was chosen, the sponsor
+  // fills everything (above the score, when that is on). In a corner or at an
+  // edge it is a small banner.
+  const boardSponsor = panelSet?.bannerPlace === "center" || (scoreHidden && !panelSet?.bannerPlace) ? bannerSponsor : undefined;
   // Above the commentary line too; a ribbon that comes and goes doesn't move it.
   if (!showingMoment) restBarHRef.current = barH;
   const bannerFloor = scoreHidden ? viewport.h - margin - insets.bottom : viewport.h - Math.max(margin, 14) - insets.bottom - restBarHRef.current * scale - 10;
@@ -1044,7 +1075,12 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
     setPanelScreen({ ...before, scoreOff: !before.scoreOff });
     onScreenChange({ scoreOff: !before.scoreOff }).catch(() => setPanelScreen(before));
   };
-  const frame = (children: React.ReactNode, tvCardContent?: React.ReactNode) => {
+  const frame = (children: React.ReactNode, tvCardContent?: React.ReactNode) => (
+    <TournamentLogo.Provider value={tournamentShown}>
+      <SponsorLookContext.Provider value={sponsorColours}>{drawFrame(children, tvCardContent)}</SponsorLookContext.Provider>
+    </TournamentLogo.Provider>
+  );
+  const drawFrame = (children: React.ReactNode, tvCardContent?: React.ReactNode) => {
     if (!tv)
       return (
         <>
@@ -1067,7 +1103,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           canFullscreen={canFullscreen}
           onClose={bigScreen ? undefined : closeTv}
           fadeButtons={bigScreen}
-          covered={sponsorFills || Boolean(bigMilestone)}
+          covered={sponsorFills || Boolean(bigMilestone) || Boolean(boardSponsor)}
           sponsorSound={
             !bigScreen && !graphicsInVideo && soundMayPlay && hasSponsorSound(sponsors)
               ? {
@@ -1108,12 +1144,15 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
             }}
           />
         )}
+        {/* Under the score bar: its ribbons (new batter, maiden over) come up over the board. */}
+        {boardSponsor && (
+          <SponsorBoard sponsor={boardSponsor} width={viewport.w} height={scoreHidden ? viewport.h : Math.max(bannerFloor, 120)} buttons={tvTop} files={panelSet?.plays !== "animation"} softEdge={!scoreHidden} />
+        )}
         {!graphicsInVideo && !scoreHidden && barFrame(children)}
         {heard}
-        {bannerSponsor && panelSet && (
+        {bannerSponsor && !boardSponsor && panelSet && (
           <SponsorBanner
             sponsor={bannerSponsor}
-            panel={panel}
             place={panelSet.bannerPlace}
             size={panelSet.bannerSize}
             width={TILE_ON_BIG_SCREEN * Math.min(usableW, viewport.h * 1.78)}
@@ -1201,7 +1240,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
                     ? Math.max(margin, 14) + insets.bottom
                     : flush
                     ? 0
-                    : cameraTop || margin,
+                    : cameraBottom || margin,
               display: "flex",
               justifyContent: "center",
               pointerEvents: "none",
@@ -1240,8 +1279,8 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           data-testid="replay-tag"
           style={{
             position: "fixed",
-            top: cameraTop ? cameraTop * 0.68 : "4%",
-            left: cameraTop ? "4%" : "3%",
+            top: cameraUpright ? "11%" : "4%",
+            left: cameraUpright ? "4%" : "3%",
             display: "flex",
             alignItems: "center",
             gap: "0.4em",
@@ -1852,7 +1891,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
     showSponsors && !ownBanner && !showingSponsor && !bigMilestone && !sponsorInBar && scene !== "sponsors" && !(showingCard && (tv || endsWithSponsors)) ? (
       // Out of the flow, so the bar and the cards stay where they are.
       <div style={{ position: "absolute", left: 16, ...(barOnTop ? { top: "calc(100% + 10px)" } : { bottom: "calc(100% - 15px)" }) }}>
-        <SponsorTile sponsor={sponsorNow} panel={panel} />
+        <SponsorTile sponsor={sponsorNow} />
       </div>
     ) : null;
 
@@ -1886,6 +1925,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
             b={z}
             previewOf={previewOf}
             photoOf={photoOf}
+            hidePhoto={manualScene.noPhoto}
             stacked={cardStacked}
             tournamentName={tournamentName}
             colors={colors}
@@ -1905,6 +1945,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
           state={shownState}
           preview={preview}
           photoUrl={photoPath ? (photoPath.startsWith("http") ? photoPath : `${API_ROOT_URL}${photoPath}`) : undefined}
+          hidePhoto={manualScene.noPhoto}
           stacked={cardStacked}
           tournamentName={tournamentName}
           colors={{ ink, sub, strip, line, accent }}
@@ -1971,7 +2012,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
   // of the score bar, which stays on. TV view: see tvCardPanel.
   const overlayCard = () => {
     const cardW = stacked ? STACKED_W : CARD_W;
-    const free = cameraTop ? viewport.h * (1 - CAMERA_BOTTOM) - cameraTop : viewport.h - 2 * margin;
+    const free = cameraUpright ? viewport.h * (1 - CAMERA_TOP) - cameraBottom : viewport.h - 2 * margin;
     const room = free / scale - barOnlyH - CARD_GAP;
     const cardScale = Math.min(stacked ? 1 : opts.camera ? CAMERA_CARD_SCALE : OVERLAY_CARD_SCALE, Math.max(room, 100) / Math.max(tvCardH, 1));
     return (
@@ -2030,6 +2071,48 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
       </div>
     </div>
   );
+
+  if (cameraUpright) {
+    // As little as possible over the picture: the score, who is batting, and a
+    // third line only when there is something to say.
+    const note = reconnecting ? "Scorer reconnecting" : winningTeam || test ? mainLine : targetScore ? [chaseLine || statusLine, chaseLine && chaseRates.split(" · ")[0]].filter(Boolean).join(" · ") : "";
+    const sponsorNote = showSponsors && !winningTeam ? sponsorNow : null;
+    return frame(withMoment(
+      <div data-testid="camera-bar" style={{ ...card, width: CAMERA_BAR_W, margin: "0 auto", borderRadius: 14 }}>
+        <div style={{ display: "flex", height: 68 }}>
+          {teamBlock("48%", 68)}
+          {scoreBlock("52%", 68)}
+        </div>
+        {opts.players && !winningTeam && (batters[0].name || batters[1].name) && (
+          <div style={{ display: "flex", alignItems: "center", gap: 14, height: 44, padding: "0 20px", borderTop: `1px solid ${line}`, fontSize: 21 }}>
+            {batters.map((b, i) => (
+              <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, fontWeight: b.onStrike ? 900 : 700, color: b.onStrike ? ink : sub }}>
+                <Fit style={{ flex: "0 1 auto", textTransform: "uppercase" }}>
+                  {barName(b.name)}
+                  {b.onStrike ? " *" : ""}
+                </Fit>
+                {b.runs !== null && (
+                  <span style={{ flex: "none", whiteSpace: "nowrap", color: ink, fontWeight: 900 }}>
+                    {b.runs} <span style={{ fontSize: 16, fontWeight: 700, color: sub }}>({b.balls})</span>
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {(note || sponsorNote) && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: note ? "space-between" : "center", gap: 16, height: sponsorNote ? 44 : 38, padding: "0 20px", background: band, borderTop: `1px solid ${line}`, fontSize: 18, fontWeight: 800 }}>
+            {note && <Fit style={{ flex: "0 1 auto", color: ink }}>{note}</Fit>}
+            {sponsorNote && (
+              <div key={sponsorNote.id} data-testid="overlay-sponsor" style={{ flex: "none", animation: CARD_IN }}>
+                <SponsorLogo sponsor={sponsorNote} height={36} width={174} pad={3} frame={2} nameSize={17} wait={1} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>,
+    ), cardNode);
+  }
 
   if (stacked) {
     return frame(withMoment(
@@ -2527,7 +2610,9 @@ const OVERLAY_CARD_SCALE = 0.72;
 const CAMERA_CARD_SCALE = 1.05;
 const CARD_GAP = 14;
 const STACKED_W = 760;
-/** Upright video from the app: the parts of its height kept free above the bar and below a card. */
+/** The small bar in an upright video from the app. */
+const CAMERA_BAR_W = 640;
+/** Upright video from the app: the parts of its height kept free above a card (YouTube's title) and below the bar (the camera screen's buttons). */
 const CAMERA_TOP = 0.11;
 const CAMERA_BOTTOM = 0.2;
 

@@ -363,6 +363,8 @@ const normalizeTournamentMatch = (matchValue: unknown): TournamentMatch => {
         : "league",
     playoffSlot:
       isPlayoffSlot(match.playoffSlot) ? match.playoffSlot : "",
+    ...(match.practice === true ? { practice: true } : {}),
+    ...(typeof match.overs === "number" ? { overs: match.overs } : {}),
     manOfTheMatch: normalizeAward(match.manOfTheMatch),
     scorerMatchId: asString(match.scorerMatchId ?? match.scorer_match_id),
     liveCode: asString(match.liveCode ?? match.live_code),
@@ -481,6 +483,7 @@ const normalizeTournament = (
     teamsCount: asNumber(tournament.teamsCount ?? tournament.teams_count, teams.length),
     teams: teams.map(normalizeTeam),
     matches: matches.map(normalizeTournamentMatch),
+    ...(Array.isArray(tournament.practiceMatches) ? { practiceMatches: tournament.practiceMatches.map(normalizeTournamentMatch) } : {}),
     createdAt: asString(tournament.createdAt ?? tournament.created_at, now),
     updatedAt: asString(tournament.updatedAt ?? tournament.updated_at, now),
   };
@@ -827,6 +830,15 @@ export const TournamentService = {
       },
     );
     return extractMatch(data);
+  },
+
+  deletePracticeMatch: async (tournamentId: string, matchId: string) => {
+    requireLoggedIn();
+    const data = await AuthService.request<TournamentResponse>(
+      `/tournaments/${encodeURIComponent(tournamentId)}/practice/${encodeURIComponent(matchId)}`,
+      { method: "DELETE" },
+    );
+    return extractTournament(data);
   },
 
   getAwards: async (tournamentId: string) => {

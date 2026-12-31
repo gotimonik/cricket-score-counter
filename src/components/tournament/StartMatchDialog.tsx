@@ -36,13 +36,15 @@ interface Props {
   onAddPlayers?: (team: TournamentTeam) => void;
   addPlayersHint: string;
   starting: boolean;
+  /** Counts for nothing. */
+  practice?: boolean;
   onStart: () => void;
   onClose: () => void;
 }
 
 const tooFew = (team: TournamentTeam) => team.players.length < MIN_PLAYING;
 
-const Steps: React.FC<Props & { fixture: Fixture }> = ({ fixture, usesPlayers, lineups, onLineup, keep, onKeep, toss, onToss, warning, onChangeDates, onAddPlayers, addPlayersHint, starting, onStart, onClose }) => {
+const Steps: React.FC<Props & { fixture: Fixture }> = ({ fixture, usesPlayers, lineups, onLineup, keep, onKeep, toss, onToss, warning, onChangeDates, onAddPlayers, addPlayersHint, starting, practice, onStart, onClose }) => {
   const teams = [fixture.team1, fixture.team2];
   const last = usesPlayers ? 2 : 0;
   // Opens on the first thing that is left to do: a team with a usual line-up is picked already.
@@ -85,7 +87,7 @@ const Steps: React.FC<Props & { fixture: Fixture }> = ({ fixture, usesPlayers, l
   return (
     <>
       <DialogTitle>
-        Start match
+        {practice ? "Start practice match" : "Start match"}
         <Box component="span" className="modal-subtitle" sx={{ display: "block" }}>
           {usesPlayers ? "Pick both teams, then the toss" : `${fixture.team1.name} vs ${fixture.team2.name}`}
         </Box>

@@ -2769,7 +2769,7 @@ const CricketScorer: React.FC = () => {
           const tournament = await TournamentService.getTournament(
             resumeTournamentId,
           );
-          const tournamentMatch = (tournament.matches ?? []).find(
+          const tournamentMatch = [...(tournament.matches ?? []), ...(tournament.practiceMatches ?? [])].find(
             (candidate) =>
               candidate.id === resumeMatchId ||
               candidate.scorerMatchId === resumeMatchId,
@@ -2796,7 +2796,7 @@ const CricketScorer: React.FC = () => {
             tournamentMatchId: tournamentMatch?.id ?? resumeMatchId,
             liveCode: tournamentMatch?.liveCode || undefined,
             resumeMatch: true,
-            oversPerMatch: tournament.oversPerMatch || match.snapshot.targetOvers,
+            oversPerMatch: tournamentMatch?.overs || tournament.oversPerMatch || match.snapshot.targetOvers,
             matchLengthMode: tournament.matchLengthMode,
             ballsPerMatch: tournament.ballsPerMatch || match.snapshot.totalBalls,
             matchType: tournament.matchType,
@@ -2829,7 +2829,7 @@ const CricketScorer: React.FC = () => {
           try {
             const tournament = await TournamentService.getTournament(resumeTournamentId);
             liveCode =
-              (tournament.matches ?? []).find(
+              [...(tournament.matches ?? []), ...(tournament.practiceMatches ?? [])].find(
                 (candidate) => candidate.id === setup?.tournamentMatchId || candidate.scorerMatchId === resumeMatchId,
               )?.liveCode ?? "";
           } catch {
@@ -2900,7 +2900,7 @@ const CricketScorer: React.FC = () => {
               const tournament = await TournamentService.getTournament(
                 resumeTournamentId,
               );
-              const tournamentMatch = (tournament.matches ?? []).find(
+              const tournamentMatch = [...(tournament.matches ?? []), ...(tournament.practiceMatches ?? [])].find(
                 (candidate) =>
                   candidate.id === resumeMatchId ||
                   candidate.scorerMatchId === resumeMatchId,
@@ -2919,7 +2919,7 @@ const CricketScorer: React.FC = () => {
                 tournamentName: tournament.name,
                 tournamentMatchId: tournamentMatch?.id ?? resumeMatchId,
                 resumeMatch: true,
-                oversPerMatch: tournament.oversPerMatch,
+                oversPerMatch: tournamentMatch?.overs || tournament.oversPerMatch,
                 matchLengthMode: tournament.matchLengthMode,
                 ballsPerMatch: tournament.ballsPerMatch,
                 matchType: tournament.matchType,

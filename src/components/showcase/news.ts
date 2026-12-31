@@ -23,6 +23,12 @@ export interface NewsItem {
  */
 export const NEWS: readonly NewsItem[] = [
   {
+    title: "Practice matches in a tournament", area: "Tournaments", nextApp: true,
+    text: "Let two of your teams warm up, or try out the scoring and the big screen, without touching the tournament.",
+    points: ["Doesn't count for points, run rate, stats or awards", "Choose fewer overs", "Kept apart from the real results"],
+    where: "Tournament, Matches, Practice",
+  },
+  {
     title: "A big screen at the ground", area: "Tournaments", to: "/tournaments", action: "Open tournaments",
     text: "Connect a projector or LED wall to a computer and open one link. It shows the live score, and your sponsors play on a four, six, wicket or drinks break.",
     points: ["A photo, short video and sound for each sponsor", "Moves on to the next match by itself", "Control panel on your phone while the scorer scores", "Set it up on the website"],

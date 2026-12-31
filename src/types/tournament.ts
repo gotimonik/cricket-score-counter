@@ -132,6 +132,8 @@ export interface TournamentRecord {
   /** "Start with players": the list teams are picked from. */
   playerPool: TournamentPlayer[];
   scheduleMode: TournamentScheduleMode;
+  /** Missing from servers that don't know practice matches: those would count them. */
+  practiceMatches?: TournamentMatch[];
   fixtures: TournamentFixture[];
   /** Days and times of the knockouts. */
   knockoutTimes?: KnockoutTime[];
@@ -254,6 +256,10 @@ export interface TournamentMatch {
   team2Lineup?: string[];
   stage: TournamentMatchStage;
   playoffSlot?: PlayoffSlot | "";
+  /** Counts for nothing; only in `practiceMatches`. */
+  practice?: boolean;
+  /** A practice match's own length. */
+  overs?: number;
   manOfTheMatch?: PlayerAward | null;
   scorerMatchId?: string;
   /** Permanent public watch code: anyone can follow at /join-game/<liveCode>. */
@@ -275,6 +281,9 @@ export interface TournamentMatchInput {
   playoffSlot?: PlayoffSlot;
   /** Set when starting a saved fixture (custom schedule). */
   fixtureId?: string;
+  /** A practice match: kept apart, counts for nothing. */
+  practice?: boolean;
+  overs?: number;
   /** Playing teams: squad entry ids by team id. */
   lineups?: Record<string, string[]>;
   /** Teams whose playing team becomes their default in this tournament. */

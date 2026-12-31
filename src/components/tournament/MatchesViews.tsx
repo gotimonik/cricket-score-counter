@@ -2,11 +2,11 @@ import React from "react";
 import { Box, ButtonBase } from "@mui/material";
 import { INK, softCardSx } from "./softCard";
 
-export type MatchesView = "play" | "knockouts" | "schedule" | "results";
+export type MatchesView = "play" | "knockouts" | "schedule" | "results" | "practice";
 
 /** The parts of the Matches tab, one on screen at a time, so nobody scrolls past one to reach another. */
 const MatchesViews: React.FC<{ views: Array<{ value: MatchesView; label: string; count?: number }>; value: MatchesView; onChange: (view: MatchesView) => void }> = ({ views, value, onChange }) => (
-  <Box role="group" aria-label="What to show" sx={{ ...softCardSx, mt: 2, p: 0.5, borderRadius: 99, display: "grid", gridTemplateColumns: `repeat(${views.length}, minmax(0, auto))`, gap: 0.25 }}>
+  <Box role="group" aria-label="What to show" sx={{ ...softCardSx, mt: 2, p: 0.5, borderRadius: { xs: views.length > 4 ? 6 : 99, sm: 99 }, display: "grid", gridTemplateColumns: { xs: `repeat(${views.length > 4 ? 3 : views.length}, minmax(0, auto))`, sm: `repeat(${views.length}, minmax(0, auto))` }, gap: 0.25 }}>
     {views.map(({ value: v, label, count }) => {
       const on = v === value;
       return (

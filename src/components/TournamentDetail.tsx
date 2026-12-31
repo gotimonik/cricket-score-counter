@@ -155,6 +155,7 @@ import TeamPlayerStats from "./tournament/TeamPlayerStats";
 import { showTabStart } from "../utils/tabScroll";
 import MatchesViews, { firstMatchesView, type MatchesView } from "./tournament/MatchesViews";
 import FixtureBuilder from "./tournament/FixtureBuilder";
+import PracticePanel from "./tournament/PracticePanel";
 import MatchBoardRow, { DayBand } from "./tournament/MatchBoardRow";
 import PlaceField from "./location/PlaceField";
 import { isGoogleMapsUrl } from "../utils/maps";
@@ -193,12 +194,16 @@ type PlayableFixture = {
   day?: number;
   time?: string;
   minutes?: number;
+  /** Counts for nothing, with its own length. */
+  practice?: boolean;
+  overs?: number;
 };
 
 const today = new Date().toISOString().slice(0, 10);
 const TOURNAMENT_SCORER_SETUP_KEY = "cricket-tournament-scorer-setup";
 const MIN_SAVED_TEAM_PLAYERS = 8;
 const CUSTOM_FIXTURE_KEY = "__custom-fixture__";
+const PRACTICE_KEY = "__practice__";
 /** Matches shown in "To play" before "Show all". */
 const TO_PLAY_SHOWN = 6;
 
@@ -785,6 +790,11 @@ const TournamentDetail: React.FC = () => {
     justCompletedMatchIdRef.current = undefined;
     const match = (selectedTournament.matches ?? []).find((m) => m.id === matchId);
     const finished = match?.status === "completed";
+    if (!match && selectedTournament.practiceMatches?.some((m) => m.id === matchId)) {
+      navigate({ pathname: location.pathname, search: "?tab=matches" }, { replace: true, state: null });
+      setChosenMatchesView("practice");
+      return;
+    }
     // Clear the one-time state; land on the Matches tab when asking for MoM.
     navigate(
       { pathname: location.pathname, search: finished ? "?tab=matches" : location.search },
@@ -797,11 +807,14 @@ const TournamentDetail: React.FC = () => {
   }, [loading, selectedTournament]);
   const [savingAward, setSavingAward] = React.useState(false);
   const [leaveScoringOpen, setLeaveScoringOpen] = React.useState(false);
+  // Test matches can't be shortened for practice, so there is none.
+  const practiceMatches = selectedTournament && !isTestTournament(selectedTournament) ? selectedTournament.practiceMatches : undefined;
   const matchesViews: Array<{ value: MatchesView; label: string; count?: number }> = [
     { value: "play", label: "To play", count: playableFixtures.length },
     ...(playoffPlan.length > 0 || (isOrganizer && selectedTournament?.format === "league") ? [{ value: "knockouts" as const, label: "Knockouts" }] : []),
     ...(isOrganizer ? [{ value: "schedule" as const, label: "Schedule" }] : []),
     ...(completedMatches.length > 0 ? [{ value: "results" as const, label: "Results", count: completedMatches.length }] : []),
+    ...(practiceMatches ? [{ value: "practice" as const, label: "Practice", count: practiceMatches.length }] : []),
   ];
   const matchesView: MatchesView =
     chosenMatchesView && matchesViews.some((v) => v.value === chosenMatchesView)
@@ -1403,14 +1416,14 @@ const TournamentDetail: React.FC = () => {
       setError("");
       setSuccess("");
       try {
-        const startedMatch = (selectedTournament.matches ?? []).find((match) => match.id === fixture.matchId);
+        const startedMatch = [...(selectedTournament.matches ?? []), ...(selectedTournament.practiceMatches ?? [])].find((match) => match.id === fixture.matchId);
         const setup: TournamentScorerSetup = {
           tournamentId: selectedTournament.id,
-          tournamentName: selectedTournament.name,
+          tournamentName: fixture.practice ? `${selectedTournament.name} · Practice match` : selectedTournament.name,
           tournamentMatchId: fixture.matchId,
-          liveCode: liveCodeByMatchId.get(fixture.matchId) || undefined,
+          liveCode: startedMatch?.liveCode || liveCodeByMatchId.get(fixture.matchId) || undefined,
           resumeMatch: true,
-          oversPerMatch: oversForSlot(selectedTournament, fixture.playoffSlot),
+          oversPerMatch: fixture.overs || oversForSlot(selectedTournament, fixture.playoffSlot),
           matchLengthMode: selectedTournament.matchLengthMode,
           ballsPerMatch: selectedTournament.ballsPerMatch,
           matchType: selectedTournament.matchType,
@@ -1506,6 +1519,7 @@ const TournamentDetail: React.FC = () => {
           battingFirstTeamId: battingFirst.id,
           playoffSlot: fixtureToStart.playoffSlot,
           fixtureId: fixtureToStart.fixtureId,
+          ...(fixtureToStart.practice ? { practice: true, overs: fixtureToStart.overs } : {}),
           ...(selectedTournamentUsesPlayers
             ? {
                 lineups: {
@@ -1513,7 +1527,7 @@ const TournamentDetail: React.FC = () => {
                   [fixtureToStart.team2.id]: lineups[fixtureToStart.team2.id] ?? [],
                 },
                 defaultLineupTeamIds: [fixtureToStart.team1, fixtureToStart.team2]
-                  .filter((team) => keepLineup[team.id] && canKeepLineup(team, lineups[team.id] ?? []))
+                  .filter((team) => !fixtureToStart.practice && keepLineup[team.id] && canKeepLineup(team, lineups[team.id] ?? []))
                   .map((team) => team.id),
               }
             : {}),
@@ -1523,11 +1537,11 @@ const TournamentDetail: React.FC = () => {
       }
       const setup: TournamentScorerSetup = {
         tournamentId: selectedTournament.id,
-        tournamentName: selectedTournament.name,
+        tournamentName: fixtureToStart.practice ? `${selectedTournament.name} · Practice match` : selectedTournament.name,
         tournamentMatchId,
         liveCode: liveCode || undefined,
         resumeMatch: false,
-        oversPerMatch: oversForSlot(selectedTournament, fixtureToStart.playoffSlot),
+        oversPerMatch: fixtureToStart.overs || oversForSlot(selectedTournament, fixtureToStart.playoffSlot),
         matchLengthMode: selectedTournament.matchLengthMode,
         ballsPerMatch: selectedTournament.ballsPerMatch,
         matchType: selectedTournament.matchType,
@@ -3068,6 +3082,35 @@ const TournamentDetail: React.FC = () => {
               </Paper>
             )}
 
+          {activeTournamentTab === "matches" && matchesView === "practice" && isLoggedIn && selectedTournament && (
+            <PracticePanel
+              teams={selectedTeams}
+              matches={practiceMatches ?? []}
+              overs={selectedTournament.matchLengthMode === "balls" ? undefined : selectedTournament.oversPerMatch}
+              busy={Boolean(startingMatchId)}
+              onStart={(team1, team2, overs) => void handleStartFixture({ key: PRACTICE_KEY, team1, team2, practice: true, overs })}
+              onResume={(match) => {
+                const [team1, team2] = [match.team1Id, match.team2Id].map((id) => selectedTeams.find((team) => team.id === id));
+                if (team1 && team2) void handleStartFixture({ key: PRACTICE_KEY, team1, team2, practice: true, overs: match.overs, status: match.status, matchId: match.id });
+              }}
+              onShare={(match) => shareMatch(match.liveCode, match.team1Name, match.team2Name)}
+              scoreOf={(match, team) => (match.snapshot ? getScoreSummary(match.snapshot, team) : "")}
+              onScorecard={(match) => navigate(`/match-history/${encodeURIComponent(match.scorerMatchId || match.id)}`)}
+              onDelete={
+                isOrganizer
+                  ? async (match) => {
+                      try {
+                        setTournament(await TournamentService.deletePracticeMatch(selectedTournament.id, match.id));
+                        setSuccess("Practice match deleted.");
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Unable to delete the practice match.");
+                      }
+                    }
+                  : undefined
+              }
+            />
+          )}
+
           {activeTournamentTab === "matches" &&
             matchesView === "knockouts" &&
             isLoggedIn &&
@@ -3563,10 +3606,11 @@ const TournamentDetail: React.FC = () => {
         lineups={lineups}
         onLineup={(teamId, ids) => setLineups((all) => ({ ...all, [teamId]: ids }))}
         keep={keepLineup}
-        onKeep={isOrganizer ? (teamId, keep) => setKeepLineup((all) => ({ ...all, [teamId]: keep })) : undefined}
+        onKeep={isOrganizer && !fixtureToStart?.practice ? (teamId, keep) => setKeepLineup((all) => ({ ...all, [teamId]: keep })) : undefined}
         toss={fixtureToss}
         onToss={setFixtureToss}
-        warning={selectedTournament ? getMatchDateWarning(selectedTournament) : null}
+        practice={fixtureToStart?.practice}
+        warning={selectedTournament && !fixtureToStart?.practice ? getMatchDateWarning(selectedTournament) : null}
         onChangeDates={
           isOrganizer && selectedTournament
             ? () => {
@@ -3644,8 +3688,8 @@ const TournamentDetail: React.FC = () => {
         <ResetTournamentDialog
           open={resetOpen}
           name={selectedTournament.name}
-          played={(selectedTournament.matches ?? []).filter((match) => match.status !== "in_progress").length}
-          live={(selectedTournament.matches ?? []).filter((match) => match.status === "in_progress").length}
+          played={[...(selectedTournament.matches ?? []), ...(selectedTournament.practiceMatches ?? [])].filter((match) => match.status !== "in_progress").length}
+          live={[...(selectedTournament.matches ?? []), ...(selectedTournament.practiceMatches ?? [])].filter((match) => match.status === "in_progress").length}
           onClose={() => setResetOpen(false)}
           onReset={async () => {
             const saved = await TournamentService.resetTournament(selectedTournament.id);

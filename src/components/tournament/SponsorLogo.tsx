@@ -30,6 +30,9 @@ const SponsorLogo: React.FC<Props> = ({ sponsor, height, width = "100%", pad = 6
   const [failed, setFailed] = React.useState("");
   const picture = sponsor.logoUrl && failed !== sponsor.logoUrl;
   const long = sponsor.name.length > 32;
+  const size = long ? nameSize * 0.62 : nameSize;
+  // Two lines only where they fit: a thin tile has room for one.
+  const rows = Math.max(Math.min(Math.floor((height - 2 * frame - 2 * pad) / (size * 1.2)), long ? 3 : 2), 1);
   const radius = Math.min(Math.max(height * 0.09, 6), 18);
   const tile = (
     <span
@@ -59,7 +62,7 @@ const SponsorLogo: React.FC<Props> = ({ sponsor, height, width = "100%", pad = 6
       ) : (
         name ?? (
           // Always in full: a long name gets smaller instead of spilling out.
-          <Fit lines={long ? 3 : 2} style={{ width: "100%", color: look.ink, fontWeight: 900, fontSize: long ? nameSize * 0.62 : nameSize, letterSpacing: "0.01em", textAlign: "center", textShadow: `0 ${Math.max(nameSize * 0.05, 1)}px 0 rgba(0,0,0,0.85)` }}>
+          <Fit lines={rows} style={{ width: "100%", color: look.ink, fontWeight: 900, fontSize: size, letterSpacing: "0.01em", textAlign: "center", textShadow: `0 ${Math.max(nameSize * 0.05, 1)}px 0 rgba(0,0,0,0.85)` }}>
             {sponsor.name}
           </Fit>
         )

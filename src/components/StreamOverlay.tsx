@@ -2105,7 +2105,7 @@ const StreamOverlay: React.FC<StreamOverlayProps> = ({ tv = false, bigScreen = f
             {note && <Fit style={{ flex: "0 1 auto", color: ink }}>{note}</Fit>}
             {sponsorNote && (
               <div key={sponsorNote.id} data-testid="overlay-sponsor" style={{ flex: "none", animation: CARD_IN }}>
-                <SponsorLogo sponsor={sponsorNote} height={36} width={174} pad={3} frame={2} nameSize={17} wait={1} />
+                <SponsorLogo sponsor={sponsorNote} height={36} width={214} pad={3} frame={2} nameSize={17} wait={1} />
               </div>
             )}
           </div>
@@ -2612,9 +2612,9 @@ const CARD_GAP = 14;
 const STACKED_W = 760;
 /** The small bar in an upright video from the app. */
 const CAMERA_BAR_W = 640;
-/** Upright video from the app: the parts of its height kept free above a card (YouTube's title) and below the bar (the camera screen's buttons). */
+/** Upright video from the app: the parts of its height kept free above a card (YouTube's title) and below the bar (the camera screen's buttons: up to 22% on a small iPhone). */
 const CAMERA_TOP = 0.11;
-const CAMERA_BOTTOM = 0.2;
+const CAMERA_BOTTOM = 0.25;
 
 /** Natural (unscaled) height of an element, kept up to date with a ResizeObserver. */
 function useMeasuredHeight(): [(el: HTMLDivElement | null) => void, number] {

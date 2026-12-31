@@ -17,6 +17,7 @@ import {
   ADMOB_UNLOCK_AD_ID,
 } from "../utils/constant";
 import { hasAds } from "../utils/adRules";
+import { introPlaying } from "../utils/introPlaying";
 import { isRatingPending } from "../utils/askForRating";
 import { refreshScreenEdges } from "../utils/screenEdges";
 
@@ -62,6 +63,9 @@ const setPrivacyOptionsRequired = (required: boolean) => {
 const ensureConsent = (): Promise<boolean> => {
   if (!consentFlow) {
     consentFlow = (async () => {
+      // Nothing of Google's over the opening animation.
+      const intro = introPlaying();
+      if (intro) await intro;
       try {
         let info = await AdMob.requestConsentInfo();
         if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) {

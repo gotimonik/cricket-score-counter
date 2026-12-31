@@ -62,14 +62,14 @@ test("no script, or a page that may have ads: nothing happens", () => {
   expect(document.documentElement).not.toHaveAttribute("data-no-ads");
 });
 
-test("signing in with an account without ads: hidden at once, the script goes with the next page", () => {
+test("signing in with a premium account: hidden at once, the script goes with the next page", () => {
   addGoogle();
   const { rerender } = render(page());
   mockPath = "/login";
   rerender(page());
   act(() => {
     localStorage.setItem("cricket-auth-token", "t");
-    localStorage.setItem("cricket-auth-user", JSON.stringify({ id: "1", noAds: true }));
+    localStorage.setItem("cricket-auth-user", JSON.stringify({ id: "1", userType: "premium" }));
     window.dispatchEvent(new Event("auth-session-changed"));
   });
   expect(document.documentElement).toHaveAttribute("data-no-ads");

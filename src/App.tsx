@@ -27,6 +27,7 @@ import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
 import { useHasAds } from "./hooks/useHasAds";
+import AuthService from "./services/AuthService";
 import { hasAds, isAuctionRoom } from "./utils/adRules";
 import AdFreeDialog from "./components/AdFreeDialog";
 import VideoPassDialog from "./components/VideoPassDialog";
@@ -331,6 +332,10 @@ const App = () => {
     typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap";
   React.useEffect(() => {
     applyAppPreferences(getStoredAppPreferences());
+  }, []);
+  React.useEffect(() => {
+    // Offline: what this phone knows still counts.
+    AuthService.syncUserType().catch(() => undefined);
   }, []);
   useAdSenseAnchorInset();
   useAdFreeRouteGuard(location.pathname);

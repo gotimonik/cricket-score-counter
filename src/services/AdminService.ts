@@ -111,6 +111,18 @@ export type AdminLiveGame = {
   idleMinutes: number | null;
 };
 
+export type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  userType: "free" | "premium";
+  /** "" = no end. */
+  premiumUntil: string;
+  banned: boolean;
+  createdAt: string;
+};
+
 type Page<K extends string, T> = { [key in K]: T[] } & { pagination: PaginationMeta };
 
 const query = (params: Record<string, string | number | undefined>) => {
@@ -143,6 +155,14 @@ const AdminService = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ hidden }),
+    }),
+  users: (p: { page: number; q?: string; type?: string }) => AuthService.request<Page<"users", AdminUser>>(`/admin/users${query(p)}`, { method: "GET" }),
+  /** Without `premiumUntil` premium has no end. */
+  setUserType: (userId: string, userType: AdminUser["userType"], premiumUntil?: string) =>
+    AuthService.request<Pick<AdminUser, "userType" | "premiumUntil">>(`/admin/users/${encodeURIComponent(userId)}/type`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userType, premiumUntil }),
     }),
   setUserBanned: (userId: string, banned: boolean, reason?: string) =>
     AuthService.request<{ banned: boolean }>(`/admin/users/${encodeURIComponent(userId)}/ban`, {

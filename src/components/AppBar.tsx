@@ -55,7 +55,7 @@ import { BOARD } from "../utils/brand";
 import { setHeaderSlot } from "../utils/headerSlot";
 import { ADMIN_ANALYTICS_EMAIL } from "../utils/constant";
 import { canEarnAdFree } from "../hooks/useAdMob";
-import { hasNoAdsAccount } from "../utils/adFree";
+import { isPremiumUser } from "../utils/premium";
 import { openAdFreeDialog } from "./AdFreeDialog";
 import AppLogo from "./AppLogo";
 import AppVersion from "./AppVersion";
@@ -697,7 +697,7 @@ export default function AppBar({
           <Box className="profile-menu-icon" sx={profileIconSx}><MenuBookRounded /></Box>
           {t("Learn Cricket")}
         </MenuItem>
-        {canEarnAdFree() && !hasNoAdsAccount() && (
+        {canEarnAdFree() && !isPremiumUser() && (
           <MenuItem
             className="profile-menu-right"
             data-ga-click="open_ad_free_from_profile"

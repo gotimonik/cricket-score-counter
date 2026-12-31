@@ -12,7 +12,7 @@ const googleAdsLoaded = () =>
 /**
  * Website: keeps Google's automatic ads (side rails, bar at the bottom,
  * full-screen) off the pages in utils/adRules.ts that never have ads, and off
- * every page for an account without ads.
+ * every page for a premium account.
  *
  * Going Home -> New match doesn't load a new page, so the ads and the script
  * from Home came along. Such a page is loaded for real instead, before any of
@@ -29,7 +29,7 @@ const AdFreePageGate: React.FC<{ children: React.ReactElement }> = ({ children }
   const adFree = !useHasAds(pathname);
 
   // Decided once per page, so a script that arrives later can't interrupt a match, and
-  // signing in with an account without ads waits for the next page.
+  // signing in with a premium account waits for the next page.
   const loadAgain = React.useMemo(
     () => !hasAds(pathname) && pathname !== openedWith.current && !Capacitor.isNativePlatform() && navigator.onLine !== false && googleAdsLoaded(),
     [pathname],

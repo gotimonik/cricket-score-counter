@@ -1,8 +1,9 @@
 import AuthService from "../services/AuthService";
+import { isPremiumUser } from "./premium";
 
 /*
  * "No ads for 24 hours", earned by watching a video in the app. Kept on this
- * phone only. Premium can use the same switch later (isAdFree).
+ * phone only. Premium accounts never have ads.
  */
 const KEY = "csc-ad-free-until";
 export const AD_FREE_MS = 24 * 60 * 60 * 1000;
@@ -24,10 +25,7 @@ export const adFreeUntil = (): number => {
   }
 };
 
-/** Signed in with an account the server gives no ads (NO_ADS_EMAILS there), on the website too. */
-export const hasNoAdsAccount = (): boolean => AuthService.isLoggedIn() && AuthService.getUser()?.noAds === true;
-
-export const isAdFree = (): boolean => hasNoAdsAccount() || adFreeUntil() > 0;
+export const isAdFree = (): boolean => isPremiumUser() || adFreeUntil() > 0;
 
 const changed = () => listeners.forEach((listener) => listener());
 

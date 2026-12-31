@@ -23,6 +23,12 @@ export interface NewsItem {
  */
 export const NEWS: readonly NewsItem[] = [
   {
+    title: "A big screen at the ground", area: "Tournaments", to: "/tournaments", action: "Open tournaments",
+    text: "Connect a projector or LED wall to a computer and open one link. It shows the live score, and your sponsors play on a four, six, wicket or drinks break.",
+    points: ["A photo, short video and sound for each sponsor", "Moves on to the next match by itself", "Control panel on your phone while the scorer scores", "Set it up on the website"],
+    where: "On the website: Tournament, Overview, Big screen at the ground",
+  },
+  {
     title: "Player auctions", area: "Auction", to: "/player-auction", action: "Take the tour",
     text: "Hold a live auction for your tournament. Every team bids from its own phone, and the app keeps the purses.",
     points: ["Private bidding link for each team, no account needed", "Big screen for the hall and a layer for your video", "Secret top price: the app bids for you", "Squads into a tournament with one button"],
@@ -61,7 +67,7 @@ export const NEWS: readonly NewsItem[] = [
   {
     title: "Control panel for the stream", area: "Live streaming", to: "/stream-graphics", action: "See the buttons",
     text: "Whoever runs the video puts cards on it from the computer, and the scorer just scores.",
-    points: ["25 buttons, each with its own key", "Fits into OBS as a dock"],
+    points: ["26 buttons, each with its own key", "Fits into OBS as a dock"],
     where: "Match, Share, Control panel",
   },
   {

@@ -43,7 +43,7 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 
 /** Organizer only: the tournament's sponsors, in order. */
 const SponsorsCard: React.FC<{ tournamentId: string; sponsors: Sponsor[]; onSaved: (sponsors: Sponsor[]) => void }> = ({ tournamentId, sponsors, onSaved }) => {
-  /** Kinds, photo, video and sound: being tried out by the owner first. */
+  /** Kinds, photo, video and sound: on the website, not in the phone apps. */
   const full = canManageBigScreen();
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [removing, setRemoving] = React.useState<Sponsor | null>(null);

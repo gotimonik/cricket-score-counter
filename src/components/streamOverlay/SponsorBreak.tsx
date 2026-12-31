@@ -1,6 +1,7 @@
 import React from "react";
 import { sponsorTitle, SPONSOR_ROLES, type Sponsor, type SponsorCue } from "../../utils/sponsors";
 import { playSponsorSound, playVideo, readyFile } from "../../utils/sponsorSound";
+import type { SponsorPlays } from "../../utils/screenSettings";
 import SponsorLogo from "../tournament/SponsorLogo";
 import Fit from "./Fit";
 import BigMoment, { Beams, Burst, cueWord, SCENE_KEYFRAMES, SCENE_MS, Specks } from "./BigMoment";
@@ -49,8 +50,31 @@ interface Props {
   /** Video and sound files play; off: a still picture (live streams). */
   moving: boolean;
   sound: boolean;
+  /** "video": the video on its own, without the scene and frames (its photo or logo when there is none).
+   *  "animation": the scene and the logo, without files. "sound" is SponsorSound. */
+  plays?: SponsorPlays;
   onDone: () => void;
 }
+
+/** Only the sound of a sponsor (its video's when it has no other): nothing on the picture changes. */
+export const SponsorSound: React.FC<{ sponsor: Sponsor; sound: boolean; onDone: () => void }> = ({ sponsor, sound, onDone }) => {
+  const doneRef = React.useRef(onDone);
+  doneRef.current = onDone;
+  const url = sponsor.audioUrl || sponsor.videoUrl || "";
+  React.useEffect(() => {
+    if (!sound || !url) {
+      doneRef.current();
+      return undefined;
+    }
+    const stop = playSponsorSound(url, () => doneRef.current());
+    const timer = window.setTimeout(() => doneRef.current(), SPONSOR_MAX_MS);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [url, sound]);
+  return null;
+};
 
 /** Three bands race across and leave the next picture behind them. */
 const Wipe: React.FC<{ wait: number; colors: string[] }> = ({ wait, colors }) => (
@@ -62,13 +86,15 @@ const Wipe: React.FC<{ wait: number; colors: string[] }> = ({ wait, colors }) =>
 );
 const WIPE_MS = 820;
 
-const SponsorBreak: React.FC<Props> = ({ sponsor, cue, detail = "", width, height, moving, sound, onDone }) => {
-  const [word, setWord] = React.useState(Boolean(cue));
+const SponsorBreak: React.FC<Props> = ({ sponsor, cue, detail = "", width, height, moving, sound, plays = "all", onDone }) => {
+  const plain = plays === "video";
+  const files = plays !== "animation";
+  const [word, setWord] = React.useState(Boolean(cue) && !plain);
   const [videoFailed, setVideoFailed] = React.useState(false);
   const [photoFailed, setPhotoFailed] = React.useState(false);
-  const videoUrl = moving && !videoFailed ? sponsor?.videoUrl ?? "" : "";
-  const photoUrl = photoFailed ? "" : sponsor?.photoUrl ?? "";
-  const soundUrl = moving && sound ? sponsor?.audioUrl ?? "" : "";
+  const videoUrl = moving && files && !videoFailed ? sponsor?.videoUrl ?? "" : "";
+  const photoUrl = photoFailed || !files ? "" : sponsor?.photoUrl ?? "";
+  const soundUrl = moving && sound && plays === "all" ? sponsor?.audioUrl ?? "" : "";
   const alone = !sponsor;
 
   const [minOver, setMinOver] = React.useState(false);
@@ -94,8 +120,9 @@ const SponsorBreak: React.FC<Props> = ({ sponsor, cue, detail = "", width, heigh
   // What it starts with counts: turning the sound on or off doesn't start it again.
   React.useEffect(() => (soundUrl ? playSponsorSound(soundUrl, () => setSoundOver(true)) : undefined), [soundUrl]);
   React.useEffect(() => {
-    if (minOver && soundOver && (videoOver || !videoUrl)) setLeaving(true);
-  }, [minOver, soundOver, videoOver, videoUrl]);
+    // On its own a video is over when it ends, also a short one.
+    if ((minOver || (plain && videoOver)) && soundOver && (videoOver || !videoUrl)) setLeaving(true);
+  }, [minOver, soundOver, videoOver, videoUrl, plain]);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
   React.useEffect(() => {
@@ -121,6 +148,19 @@ const SponsorBreak: React.FC<Props> = ({ sponsor, cue, detail = "", width, heigh
   // The bands are over the picture when it changes, so the change itself is never seen.
   const wipeAt = cue ? WORD_MS - WIPE_MS / 2 - 70 : 0;
   const shown = cue ? 0 : WIPE_MS / 2;
+
+  if (plain && sponsor)
+    return (
+      <div data-testid="sponsor-break" data-cue={cue ?? ""} data-plays="video" style={{ position: "relative", width, height, overflow: "hidden", display: "grid", placeItems: "center", background: "#000", animation: leaving ? `fxOut ${SPONSOR_OUT_MS}ms ease-in both` : undefined }}>
+        {videoUrl ? (
+          <video ref={videoRef} data-testid="sponsor-video" src={readyFile(videoUrl)} poster={photoUrl || undefined} muted={!sound} playsInline preload="auto" onError={() => setVideoFailed(true)} onEnded={() => setVideoOver(true)} style={picture} />
+        ) : photoUrl ? (
+          <img src={readyFile(photoUrl)} alt={sponsor.name} onError={() => setPhotoFailed(true)} style={picture} />
+        ) : (
+          <SponsorLogo sponsor={sponsor} height={height * 0.6} width={Math.min(width * 0.76, height * 1.05)} pad={u * 0.35} style={{ borderRadius: u * 0.3 }} name={<Fit lines={2} style={{ width: "100%", textAlign: "center", fontSize: u * 1.4, fontWeight: 900, color: "#0F2E25" }}>{sponsor.name}</Fit>} />
+        )}
+      </div>
+    );
 
   return (
     <div className="cscFx" data-testid="sponsor-break" data-cue={cue ?? ""} style={{ position: "relative", width, height, overflow: "hidden", background, color: "#fff", animation: leaving ? `fxOut ${SPONSOR_OUT_MS}ms ease-in both` : undefined }}>

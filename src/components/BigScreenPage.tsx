@@ -1,7 +1,7 @@
 import React from "react";
 import { Helmet } from "react-helmet";
 import { useParams } from "react-router-dom";
-import { useOverlayChannel } from "../utils/overlayChannel";
+import { saveScreenSettings, useOverlayChannel } from "../utils/overlayChannel";
 import { sponsorTitle } from "../utils/sponsors";
 import { loadSponsorFiles, unlockSponsorSound } from "../utils/sponsorSound";
 import SponsorLogo from "./tournament/SponsorLogo";
@@ -61,7 +61,7 @@ const BigScreenPage: React.FC = () => {
     setStarted(true);
   };
 
-  if (started && match) return <StreamOverlay key={match.code} tv bigScreen match={match} commentaryOff={info?.commentaryOff} screen={info?.screen} />;
+  if (started && match) return <StreamOverlay key={match.code} tv bigScreen match={match} commentaryOff={info?.commentaryOff} screen={info?.screen} onScreenChange={(change) => saveScreenSettings(token, change)} />;
   const text = !valid
     ? "This big screen link isn't valid. Copy it again from the tournament's page."
     : started

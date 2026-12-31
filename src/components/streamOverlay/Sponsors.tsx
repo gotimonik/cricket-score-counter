@@ -1,4 +1,5 @@
 import React from "react";
+import type { BannerPlace } from "../../utils/screenSettings";
 import { sponsorTitle, type Sponsor } from "../../utils/sponsors";
 import SponsorLogo from "../tournament/SponsorLogo";
 import CardHeader from "./CardHeader";
@@ -73,6 +74,25 @@ export const SponsorsStreamCard: React.FC<{ sponsors: Sponsor[]; stacked: boolea
             {others.map((s) => cell(s, 88, width, 22))}
           </div>
         )}
+      </div>
+    </div>
+  );
+};
+
+const TILE_W = 176;
+const TILE_H = 84;
+/** The big screen's banner where and as big as the organizer wants it; `room` is what is free above the score. */
+export const SponsorBanner: React.FC<{ sponsor: Sponsor; panel: string; place: BannerPlace; size: number; width: number; room: { left: number; top: number; width: number; height: number } }> = ({ sponsor, panel, place, size, width, room }) => {
+  const k = Math.min((width * size) / 100 / TILE_W, room.width / TILE_W, room.height / TILE_H);
+  const w = TILE_W * k;
+  const h = TILE_H * k;
+  const at = place || "bottom-left";
+  const left = room.left + (at.endsWith("left") ? 0 : at.endsWith("right") ? room.width - w : (room.width - w) / 2);
+  const top = room.top + (at.startsWith("top") ? 0 : at.startsWith("bottom") ? room.height - h : (room.height - h) / 2);
+  return (
+    <div data-testid="big-screen-banner" data-place={at} style={{ position: "fixed", left, top, width: w, height: h, pointerEvents: "none", fontFamily: "'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}>
+      <div style={{ width: TILE_W, transform: `scale(${k})`, transformOrigin: "top left" }}>
+        <SponsorTile sponsor={sponsor} panel={panel} />
       </div>
     </div>
   );

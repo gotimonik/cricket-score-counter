@@ -95,6 +95,8 @@ export const bigSponsors = (list: Sponsor[]): Sponsor[] => {
   return title.length || (list.length > 1 && list.some((s) => sponsorTitle(s))) ? title : list.slice(0, 1);
 };
 export const sponsorsOf = (list: Sponsor[], cue: SponsorCue): Sponsor[] => list.filter((s) => s.roles?.includes(cue));
+/** With "only sound" a sponsor without one has nothing to play; otherwise there is always its logo or name. */
+export const canPlaySponsor = (s: Sponsor, plays: "all" | "sound" | "video" | "animation" = "all"): boolean => plays !== "sound" || Boolean(s.audioUrl || s.videoUrl);
 export const hasSponsorSound = (list: Sponsor[]): boolean => list.some((s) => s.audioUrl || s.videoUrl);
 
 /** Mostly white or very light, where it isn't see-through: it would vanish on a white tile. */

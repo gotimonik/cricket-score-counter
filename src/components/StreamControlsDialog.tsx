@@ -52,6 +52,7 @@ import StreamPreview from "./share/StreamPreview";
 import { canManageBigScreen } from "../utils/bigScreenAccess";
 import type { ScreenSettings } from "../utils/screenSettings";
 import type { Sponsor } from "../utils/sponsors";
+import BigScreenLayout from "./tournament/BigScreenLayout";
 import SponsorAnimations from "./tournament/SponsorAnimations";
 import UpNextPicker, { sideName } from "./tournament/UpNextPicker";
 import type { UpcomingMatch } from "../utils/tournamentFixtures";
@@ -367,6 +368,12 @@ const StreamControlsDialog: React.FC<Props> = ({
             ))}
           </ToggleButtonGroup>
         </Box>
+
+        {bigScreen && isTournament && sponsorSettings && onSponsorSettings && (
+          <Section title={t("On the big screen")}>
+            <BigScreenLayout settings={sponsorSettings} onSettings={onSponsorSettings} hasSponsors={Boolean(sponsors?.length)} />
+          </Section>
+        )}
 
         {bigScreen && isTournament && sponsors && (
           <Section title={t("Sponsor animations")}>

@@ -249,6 +249,8 @@
         if (!/(^|\.)cricket-score-counter\.com$/.test(location.hostname)) return;
         // Not on pages without ads: its message would cover the score.
         if (window.__CSC_NO_ADS__) return;
+        // Nor for an account without ads (utils/adFree.ts).
+        try { if (JSON.parse(localStorage.getItem("cricket-auth-user")).noAds === true) return; } catch (e) {}
         var s = document.createElement("script");
         s.async = true;
         s.src = "https://fundingchoicesmessages.google.com/i/pub-6031242056409187?ers=1";

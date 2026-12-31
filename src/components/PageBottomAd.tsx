@@ -1,6 +1,6 @@
 import React from "react";
 import { Box } from "@mui/material";
-import { hasAds } from "../utils/adRules";
+import { useHasAds } from "../hooks/useHasAds";
 import AdSenseBanner from "./AdSenseBanner";
 
 /**
@@ -63,7 +63,6 @@ const normalize = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
  */
 const adKindFor = (pathname: string): "content" | "user" | "other" | null => {
   const path = normalize(pathname);
-  if (!hasAds(path)) return null;
   // Home has its own in-content slots; the list page has one under the list.
   if (path === "/" || path === "/match-history") return null;
   if (matches(CONTENT_ROUTES, path)) return "content";
@@ -72,8 +71,9 @@ const adKindFor = (pathname: string): "content" | "user" | "other" | null => {
 };
 
 function PageBottomAd({ pathname }: { pathname: string }) {
+  const allowed = useHasAds(normalize(pathname));
   const kind = adKindFor(pathname);
-  if (!kind) return null;
+  if (!allowed || !kind) return null;
   return (
     <Box sx={{ width: "100%", px: { xs: 1.5, sm: 2.5 }, pt: { xs: 1, sm: 2 }, pb: 3, boxSizing: "border-box" }}>
       {/* Keyed so each page view gets a fresh ad request. The route list

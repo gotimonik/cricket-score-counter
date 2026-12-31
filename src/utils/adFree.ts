@@ -1,3 +1,5 @@
+import AuthService from "../services/AuthService";
+
 /*
  * "No ads for 24 hours", earned by watching a video in the app. Kept on this
  * phone only. Premium can use the same switch later (isAdFree).
@@ -22,7 +24,10 @@ export const adFreeUntil = (): number => {
   }
 };
 
-export const isAdFree = (): boolean => adFreeUntil() > 0;
+/** Signed in with an account the server gives no ads (NO_ADS_EMAILS there), on the website too. */
+export const hasNoAdsAccount = (): boolean => AuthService.isLoggedIn() && AuthService.getUser()?.noAds === true;
+
+export const isAdFree = (): boolean => hasNoAdsAccount() || adFreeUntil() > 0;
 
 const changed = () => listeners.forEach((listener) => listener());
 
@@ -35,7 +40,7 @@ export const startAdFree = (): void => {
   changed();
 };
 
-/** Told when it starts and when it is over (also while the app stays open). */
+/** Told when it starts, when it is over (also while the app stays open), and on signing in or out. */
 export const subscribeAdFree = (listener: () => void): (() => void) => {
   const wait = () => {
     clearTimeout(timer);
@@ -49,10 +54,12 @@ export const subscribeAdFree = (listener: () => void): (() => void) => {
   // Phones stop timers in the background: look again on coming back.
   const onShow = () => document.visibilityState === "visible" && onChange();
   listeners.add(onChange);
+  const stopAuth = AuthService.subscribe(onChange);
   document.addEventListener("visibilitychange", onShow);
   wait();
   return () => {
     listeners.delete(onChange);
+    stopAuth();
     document.removeEventListener("visibilitychange", onShow);
   };
 };

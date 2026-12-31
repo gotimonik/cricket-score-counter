@@ -2,6 +2,7 @@ import React from "react";
 import { Box, Typography, Link } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { openAdFreeDialog } from "./AdFreeDialog";
+import { hasNoAdsAccount } from "../utils/adFree";
 import { socialLinks } from "../utils/socialLinks";
 import {
   canEarnAdFree,
@@ -169,7 +170,7 @@ const Footer: React.FC = () => {
         {[["/privacy-policy", "Privacy"], ["/terms", "Terms"], ["/support", "Help"]].map(([href, label]) => (
           <Link key={href} href={href} underline="hover" sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 600, fontSize: 14 }}>{t(label)}</Link>
         ))}
-        {canEarnAdFree() && (
+        {canEarnAdFree() && !hasNoAdsAccount() && (
           <Link component="button" type="button" underline="hover" onClick={openAdFreeDialog} data-ga-click="open_ad_free_from_footer" sx={{ px: 1.5, py: 1.25, color: "#fff", fontWeight: 800, fontSize: 14, fontFamily: "inherit" }}>
             {t("No ads for 24 hours")}
           </Link>

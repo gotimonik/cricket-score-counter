@@ -21,3 +21,29 @@ test("no ads for 24 hours, then they are back by themselves", () => {
   stop();
   jest.useRealTimers();
 });
+
+test("an account without ads has none while it is signed in, and is told at once", () => {
+  localStorage.clear();
+  const told = jest.fn();
+  const stop = subscribeAdFree(told);
+  const session = (user: object | null) => {
+    localStorage.clear();
+    if (user) {
+      localStorage.setItem("cricket-auth-token", "t");
+      localStorage.setItem("cricket-auth-user", JSON.stringify(user));
+    }
+    window.dispatchEvent(new Event("auth-session-changed"));
+  };
+  session({ id: "1", noAds: false });
+  expect(hasAds("/")).toBe(true);
+  session({ id: "2" });
+  expect(hasAds("/")).toBe(true);
+  session({ id: "3", noAds: true });
+  expect(hasAds("/")).toBe(false);
+  // It is the account, not "24 hours": no time when the ads are back.
+  expect(adFreeUntil()).toBe(0);
+  session(null);
+  expect(hasAds("/")).toBe(true);
+  expect(told).toHaveBeenCalledTimes(4);
+  stop();
+});

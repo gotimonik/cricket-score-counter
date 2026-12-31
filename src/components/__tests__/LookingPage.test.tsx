@@ -26,7 +26,7 @@ jest.mock("../AppBar", () => () => null);
 jest.mock("../MetaHelmet", () => () => null);
 jest.mock("../PageTitleWithBack", () => ({ children }: { children: React.ReactNode }) => <h1>{children}</h1>);
 jest.mock("../../services/PlayerAccountService", () => ({ __esModule: true, playerAvatarSrc: () => "", default: { getMyPlayer: () => Promise.resolve({ player: { city: "Pune" } }) } }));
-jest.mock("../../services/AuthService", () => ({ __esModule: true, default: { isLoggedIn: jest.fn(), request: jest.fn() } }));
+jest.mock("../../services/AuthService", () => ({ __esModule: true, default: { isLoggedIn: jest.fn(), getUser: () => null, subscribe: () => () => undefined, request: jest.fn() } }));
 jest.mock("../../services/LookingService", () => ({
   __esModule: true,
   LOOKING_KINDS: ["players", "team", "opponent", "umpire", "scorer"],

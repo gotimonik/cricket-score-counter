@@ -19,6 +19,27 @@ export const wantsStillPicture = (): boolean => {
 };
 
 /**
+ * No graphics card, or a blocked one: the browser would draw the 3D with the
+ * processor, and the page couldn't answer taps. Asked before the 3D is loaded.
+ */
+export const hasFastGraphics = (): boolean => {
+  try {
+    const canvas = document.createElement("canvas");
+    const options = { failIfMajorPerformanceCaveat: true };
+    const gl = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
+    if (!gl) return false;
+    // Some say they have a graphics card when it is a program: ask its name.
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || "");
+    // Browsers allow only a few of these at a time: give it back now.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Home: the gold trophy. A picture first (also what search engines and slow
  * phones get), then the moving 3D one takes its place once the page is up.
  * Drag to turn it, tap for confetti. `TrophyScene.ts` draws it; after changing
@@ -55,6 +76,10 @@ const HomeTrophy: React.FC = () => {
     const load = () => {
       if (gone || asked) return;
       asked = true;
+      if (!hasFastGraphics()) {
+        tooSlow = true;
+        return;
+      }
       import("./TrophyScene")
         .then((module) => {
           if (gone) return;

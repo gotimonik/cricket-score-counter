@@ -332,6 +332,7 @@ const FirstVisitModal: React.FC = () => {
       onClose={dismissAll}
       fullWidth
       maxWidth="xs"
+      aria-labelledby="first-visit-title"
       PaperProps={{
         sx: {
           borderRadius: 4,
@@ -371,6 +372,7 @@ const FirstVisitModal: React.FC = () => {
           <CampaignRounded sx={{ color: "#fff", fontSize: 26 }} />
           <Box sx={{ minWidth: 0 }}>
             <Typography
+              id="first-visit-title"
               component="h2"
               sx={{
                 color: "#fff",

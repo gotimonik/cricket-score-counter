@@ -457,8 +457,9 @@ export class TrophyScene {
 
   /** Slow for a while: draw fewer dots; still slow: stop. */
   private watchSpeed(gap: number) {
-    if (gap > 1) return;
-    this.slowFrames = Math.max(0, this.slowFrames + (gap > 1 / SLOW_FPS ? 1 : -1));
+    // One very slow picture counts for all those it kept from being drawn
+    // (coming back to the page starts with a gap of 0: see setActive).
+    this.slowFrames = Math.max(0, this.slowFrames + (gap > 1 / SLOW_FPS ? Math.min(Math.ceil(gap * SLOW_FPS), 20) : -1));
     if (this.slowFrames < 25) return;
     this.slowFrames = 0;
     if (this.simple) {

@@ -29,6 +29,18 @@ const DOTS: [number, number, string][] = [
 const HomeGrounds3DPromo: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // The dots grow and shrink, which the phone has to draw again each time. So
+  // only while the picture is on the screen.
+  const pictureRef = React.useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = React.useState(false);
+  React.useEffect(() => {
+    const picture = pictureRef.current;
+    if (!picture || typeof IntersectionObserver === "undefined") return undefined;
+    const seen = new IntersectionObserver((entries) => setInView(entries[entries.length - 1].isIntersecting));
+    seen.observe(picture);
+    return () => seen.disconnect();
+  }, []);
+  const plays = inView ? "running" : "paused";
 
   return (
     <Box
@@ -64,6 +76,7 @@ const HomeGrounds3DPromo: React.FC = () => {
       }}
     >
       <Box
+        ref={pictureRef}
         aria-hidden
         sx={{
           justifySelf: "center",
@@ -83,6 +96,7 @@ const HomeGrounds3DPromo: React.FC = () => {
             overflow: "visible",
             filter: "drop-shadow(0 10px 14px rgba(0,0,0,0.35))",
             animation: "groundSpin 26s linear infinite",
+            animationPlayState: plays,
             "@media (prefers-reduced-motion: reduce)": { animation: "none" },
           }}
         >
@@ -105,7 +119,7 @@ const HomeGrounds3DPromo: React.FC = () => {
               fill={c}
               stroke="#0A1F1A"
               strokeWidth="1"
-              style={{ animation: `dotPulse 2.4s ease-in-out ${i * 0.2}s infinite` }}
+              style={{ animation: `dotPulse 2.4s ease-in-out ${i * 0.2}s infinite ${plays}` }}
             />
           ))}
         </Box>

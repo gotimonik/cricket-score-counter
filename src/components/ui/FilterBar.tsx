@@ -29,7 +29,7 @@ export const FilterBar: React.FC<{ watch: string; children: React.ReactNode }> =
       sx={{
         position: "sticky",
         // Only on phones the header stays on screen.
-        top: { xs: "var(--app-header-height, 0px)", sm: 0 },
+        top: { xs: "calc(var(--app-header-height, 0px) + var(--app-root-offset, 0px))", sm: 0 },
         zIndex: 5,
         mx: { xs: -1.5, sm: 0 },
         mt: { xs: -2, sm: 0 },

@@ -2,8 +2,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { Box, CssBaseline, ThemeProvider } from "@mui/material";
-import { SpeedInsights } from "@vercel/speed-insights/react";
-import React, { Suspense, lazy } from "react";
+import React, { Suspense } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -26,7 +25,7 @@ import PushWelcome from "./components/follow/PushWelcome";
 import FirstVisitModal from "./components/FirstVisitModal";
 import BottomTabBar from "./components/BottomTabBar";
 import Footer from "./components/Footer";
-import { useHasAds } from "./hooks/useHasAds";
+import { savedPageIsReady, useHasAds } from "./hooks/useHasAds";
 import AuthService from "./services/AuthService";
 import { hasAds, isAuctionRoom } from "./utils/adRules";
 import AdFreeDialog from "./components/AdFreeDialog";
@@ -44,6 +43,7 @@ import {
   applyAppPreferences,
   getStoredAppPreferences,
 } from "./utils/appPreferences";
+import { fetchPage, loadPagesQuietly, page } from "./utils/pageLoading";
 import { IS_IOS_APP } from "./utils/platform";
 import { isTextField } from "./utils/textField";
 
@@ -105,105 +105,116 @@ const loadAnalyticsDashboardPage = () =>
 const loadPromoBannerAdminPage = () =>
   import("./components/PromoBannerAdminPage");
 
-const Home = lazy(loadHome);
-const CricketScorer = lazy(loadCricketScorer);
-const JoinGame = lazy(loadJoinGame);
-const ViewCricketScorer = lazy(loadViewCricketScorer);
+const loadLeaderboardsPage = () => import("./components/LeaderboardsPage");
+const loadAuctionHome = () => import("./components/auction/AuctionHome");
+const loadSearchPage = () => import("./components/search/SearchPage");
+const loadLookingPage = () => import("./components/looking/LookingPage");
+const loadPlayerComparePage = () => import("./components/PlayerComparePage");
+const loadAuctionPage = () => import("./components/auction/AuctionPage");
+
+const Home = page(loadHome);
+const CricketScorer = page(loadCricketScorer);
+const JoinGame = page(loadJoinGame);
+const ViewCricketScorer = page(loadViewCricketScorer);
 // Live-stream scorebug (OBS / Streamlabs browser source). Not preloaded:
 // it opens a socket on mount and is only ever loaded by streaming software.
-const StreamOverlay = lazy(() => import("./components/StreamOverlay"));
-const StreamPanel = lazy(() => import("./components/StreamPanel"));
-const BigScreenPage = lazy(() => import("./components/BigScreenPage"));
-const OverlayChannel = lazy(() => import("./components/OverlayChannel"));
-const CameraPage = lazy(() => import("./components/CameraPage"));
-const ScoreHerePage = lazy(() => import("./components/scorer/ScoreHerePage"));
-const ScorerInvitePage = lazy(() => import("./components/scorer/ScorerInvitePage"));
-const ViewSavedMatch = lazy(loadViewSavedMatch);
-const PrivacyPolicy = lazy(loadPrivacyPolicy);
-const Disclaimer = lazy(loadDisclaimer);
-const HowItWorks = lazy(loadHowItWorks);
-const About = lazy(loadAbout);
-const DownloadAppPage = lazy(loadDownloadAppPage);
-const AppPreferencesPage = lazy(loadAppPreferencesPage);
-const MatchHistoryPage = lazy(loadMatchHistoryPage);
-const TournamentManager = lazy(loadTournamentManager);
-const TournamentDetail = lazy(loadTournamentDetail);
-const TeamLibraryManager = lazy(loadTeamLibraryManager);
-const PlayerProfilePage = lazy(loadPlayerProfilePage);
-const MePage = lazy(loadMePage);
-const PublicPlayerPage = lazy(loadPublicPlayerPage);
-const ExplorePage = lazy(loadExplorePage);
-const LeaderboardsPage = lazy(() => import("./components/LeaderboardsPage"));
+const StreamOverlay = page(() => import("./components/StreamOverlay"));
+const StreamPanel = page(() => import("./components/StreamPanel"));
+const BigScreenPage = page(() => import("./components/BigScreenPage"));
+const OverlayChannel = page(() => import("./components/OverlayChannel"));
+const CameraPage = page(() => import("./components/CameraPage"));
+const ScoreHerePage = page(() => import("./components/scorer/ScoreHerePage"));
+const ScorerInvitePage = page(() => import("./components/scorer/ScorerInvitePage"));
+const ViewSavedMatch = page(loadViewSavedMatch);
+const PrivacyPolicy = page(loadPrivacyPolicy);
+const Disclaimer = page(loadDisclaimer);
+const HowItWorks = page(loadHowItWorks);
+const About = page(loadAbout);
+const DownloadAppPage = page(loadDownloadAppPage);
+const AppPreferencesPage = page(loadAppPreferencesPage);
+const MatchHistoryPage = page(loadMatchHistoryPage);
+const TournamentManager = page(loadTournamentManager);
+const TournamentDetail = page(loadTournamentDetail);
+const TeamLibraryManager = page(loadTeamLibraryManager);
+const PlayerProfilePage = page(loadPlayerProfilePage);
+const MePage = page(loadMePage);
+const PublicPlayerPage = page(loadPublicPlayerPage);
+const ExplorePage = page(loadExplorePage);
+const LeaderboardsPage = page(loadLeaderboardsPage);
 // Player auctions: their own look and their own bar on top (components/auction/kit.tsx).
-const AuctionHome = lazy(() => import("./components/auction/AuctionHome"));
-const NewAuctionPage = lazy(() => import("./components/auction/NewAuctionPage"));
-const AuctionPage = lazy(() => import("./components/auction/AuctionPage"));
-const AuctionDeskPage = lazy(() => import("./components/auction/DeskPage"));
-const AuctionTeamPage = lazy(() => import("./components/auction/TeamPage"));
-const AuctionRegisterPage = lazy(() => import("./components/auction/RegisterPage"));
-const AuctionScreenPage = lazy(() => import("./components/auction/ScreenPage"));
-const SearchPage = lazy(() => import("./components/search/SearchPage"));
-const LookingPage = lazy(() => import("./components/looking/LookingPage"));
-const PlayerComparePage = lazy(() => import("./components/PlayerComparePage"));
-const PublicTournamentPage = lazy(loadPublicTournamentPage);
-const SiteMapPage = lazy(loadSiteMapPage);
-const SupportPage = lazy(loadSupportPage);
-const CricketScoringGuide = lazy(loadCricketScoringGuide);
-const FaqPage = lazy(loadFaqPage);
-const ContactPage = lazy(loadContactPage);
-const TermsOfUse = lazy(loadTermsOfUse);
-const PremiumInfoPage = lazy(loadPremiumInfoPage);
-const SpeedGunPage = lazy(loadSpeedGunPage);
-const StreamGraphicsPage = lazy(loadStreamGraphicsPage);
-const AuctionTourPage = lazy(loadAuctionTourPage);
-const WhatsNewPage = lazy(loadWhatsNewPage);
-const OverlayTrialPage = lazy(() => import("./components/streamOverlay/OverlayTrialPage"));
-const OverlayDemoPage = lazy(() => import("./components/showcase/OverlayDemoPage"));
-const ScorekeepingTips = lazy(loadScorekeepingTips);
-const CricketRulesGuide = lazy(loadCricketRulesGuide);
-const CricketMatchFormats = lazy(loadCricketMatchFormats);
-const CricketStatisticsGuide = lazy(loadCricketStatisticsGuide);
-const CricketResources = lazy(loadCricketResources);
-const CricketTournamentGuide = lazy(loadCricketTournamentGuide);
-const NotFound = lazy(loadNotFound);
-const LearnHub = lazy(loadLearnHub);
-const ArticlePage = lazy(loadArticlePage);
-const CricketGlossary = lazy(loadCricketGlossary);
-const CricketCalculatorsPage = lazy(loadCricketCalculators);
-const CricketGroundsPage = lazy(loadCricketGroundsPage);
-const CricketRules3DPage = lazy(loadCricketRules3DPage);
-const LoginPage = lazy(() =>
+const AuctionHome = page(loadAuctionHome);
+const NewAuctionPage = page(() => import("./components/auction/NewAuctionPage"));
+const AuctionPage = page(loadAuctionPage);
+const AuctionDeskPage = page(() => import("./components/auction/DeskPage"));
+const AuctionTeamPage = page(() => import("./components/auction/TeamPage"));
+const AuctionRegisterPage = page(() => import("./components/auction/RegisterPage"));
+const AuctionScreenPage = page(() => import("./components/auction/ScreenPage"));
+const SearchPage = page(loadSearchPage);
+const LookingPage = page(loadLookingPage);
+const PlayerComparePage = page(loadPlayerComparePage);
+const PublicTournamentPage = page(loadPublicTournamentPage);
+const SiteMapPage = page(loadSiteMapPage);
+const SupportPage = page(loadSupportPage);
+const CricketScoringGuide = page(loadCricketScoringGuide);
+const FaqPage = page(loadFaqPage);
+const ContactPage = page(loadContactPage);
+const TermsOfUse = page(loadTermsOfUse);
+const PremiumInfoPage = page(loadPremiumInfoPage);
+const SpeedGunPage = page(loadSpeedGunPage);
+const StreamGraphicsPage = page(loadStreamGraphicsPage);
+const AuctionTourPage = page(loadAuctionTourPage);
+const WhatsNewPage = page(loadWhatsNewPage);
+const OverlayTrialPage = page(() => import("./components/streamOverlay/OverlayTrialPage"));
+const OverlayDemoPage = page(() => import("./components/showcase/OverlayDemoPage"));
+const ScorekeepingTips = page(loadScorekeepingTips);
+const CricketRulesGuide = page(loadCricketRulesGuide);
+const CricketMatchFormats = page(loadCricketMatchFormats);
+const CricketStatisticsGuide = page(loadCricketStatisticsGuide);
+const CricketResources = page(loadCricketResources);
+const CricketTournamentGuide = page(loadCricketTournamentGuide);
+const NotFound = page(loadNotFound);
+const LearnHub = page(loadLearnHub);
+const ArticlePage = page(loadArticlePage);
+const CricketGlossary = page(loadCricketGlossary);
+const CricketCalculatorsPage = page(loadCricketCalculators);
+const CricketGroundsPage = page(loadCricketGroundsPage);
+const CricketRules3DPage = page(loadCricketRules3DPage);
+const LoginPage = page(() =>
   loadAuthPages().then((module) => ({ default: module.LoginPage })),
 );
-const SignupPage = lazy(() =>
+const SignupPage = page(() =>
   loadAuthPages().then((module) => ({ default: module.SignupPage })),
 );
-const ResetPasswordPage = lazy(() =>
+const ResetPasswordPage = page(() =>
   loadAuthPages().then((module) => ({ default: module.ResetPasswordPage })),
 );
-const AccountSettingsPage = lazy(loadAccountSettingsPage);
-const DeleteAccountInfoPage = lazy(loadDeleteAccountInfoPage);
-const AnalyticsDashboardPage = lazy(loadAnalyticsDashboardPage);
-const PromoBannerAdminPage = lazy(loadPromoBannerAdminPage);
-const AdminDataPage = lazy(() => import("./components/AdminDataPage"));
-const DummyMatchPage = lazy(() => import("./components/scorer/DummyMatchPage"));
+const AccountSettingsPage = page(loadAccountSettingsPage);
+const DeleteAccountInfoPage = page(loadDeleteAccountInfoPage);
+const AnalyticsDashboardPage = page(loadAnalyticsDashboardPage);
+const PromoBannerAdminPage = page(loadPromoBannerAdminPage);
+const AdminDataPage = page(() => import("./components/AdminDataPage"));
+const DummyMatchPage = page(() => import("./components/scorer/DummyMatchPage"));
 
+// In this order, one at a time (utils/pageLoading.ts): the most used first.
 const routePreloaders = [
   loadHome,
   loadCricketScorer,
   loadJoinGame,
   loadViewCricketScorer,
+  loadMatchHistoryPage,
   loadViewSavedMatch,
+  loadTournamentManager,
+  loadTournamentDetail,
+  loadTeamLibraryManager,
+  loadAuthPages,
+  loadLearnHub,
+  loadArticlePage,
   loadPrivacyPolicy,
   loadDisclaimer,
   loadHowItWorks,
   loadAbout,
   loadDownloadAppPage,
   loadAppPreferencesPage,
-  loadMatchHistoryPage,
-  loadTournamentManager,
-  loadTournamentDetail,
-  loadTeamLibraryManager,
   loadSiteMapPage,
   loadSupportPage,
   loadCricketScoringGuide,
@@ -220,77 +231,89 @@ const routePreloaders = [
   loadCricketResources,
   loadCricketTournamentGuide,
   loadNotFound,
-  loadLearnHub,
-  loadArticlePage,
   loadCricketGlossary,
   loadCricketCalculators,
   loadCricketGroundsPage,
   loadCricketRules3DPage,
-  loadAuthPages,
   loadAccountSettingsPage,
   loadDeleteAccountInfoPage,
   loadPromoBannerAdminPage,
 ];
 
-export const preloadRouteModule = (pathname: string): Promise<unknown> => {
-  if (pathname === "/") return loadHome();
-  if (pathname === "/create-game") return loadCricketScorer();
-  if (pathname === "/join-game") return loadJoinGame();
-  if (pathname.startsWith("/join-game/")) return loadViewCricketScorer();
-  if (pathname === "/match-history") return loadMatchHistoryPage();
-  if (pathname.startsWith("/match-history/")) return loadViewSavedMatch();
-  if (pathname === "/privacy-policy") return loadPrivacyPolicy();
-  if (pathname === "/disclaimer") return loadDisclaimer();
-  if (pathname === "/premium") return loadPremiumInfoPage();
-  if (pathname === "/stream-graphics") return loadStreamGraphicsPage();
-  if (pathname === "/player-auction") return loadAuctionTourPage();
-  if (pathname === "/whats-new") return loadWhatsNewPage();
-  if (pathname === "/how-it-works") return loadHowItWorks();
-  if (pathname === "/about") return loadAbout();
-  if (pathname === "/download-app") return loadDownloadAppPage();
-  if (pathname === "/app-preferences") return loadAppPreferencesPage();
-  if (pathname === "/tournaments") return loadTournamentManager();
-  if (pathname.startsWith("/tournaments/")) return loadTournamentDetail();
-  if (pathname === "/my-teams") return loadTeamLibraryManager();
-  if (pathname === "/site-map") return loadSiteMapPage();
-  if (pathname === "/support") return loadSupportPage();
-  if (pathname === "/cricket-scoring-guide") return loadCricketScoringGuide();
-  if (pathname === "/faq") return loadFaqPage();
-  if (pathname === "/contact") return loadContactPage();
-  if (pathname === "/terms") return loadTermsOfUse();
-  if (pathname === "/scorekeeping-tips") return loadScorekeepingTips();
-  if (pathname === "/cricket-rules-guide") return loadCricketRulesGuide();
-  if (pathname === "/cricket-match-formats") return loadCricketMatchFormats();
+/** The code of the page at this address. */
+const loaderFor = (pathname: string): (() => Promise<unknown>) => {
+  if (pathname === "/") return loadHome;
+  if (pathname === "/create-game") return loadCricketScorer;
+  if (pathname === "/join-game") return loadJoinGame;
+  if (pathname.startsWith("/join-game/")) return loadViewCricketScorer;
+  if (pathname === "/match-history") return loadMatchHistoryPage;
+  if (pathname.startsWith("/match-history/")) return loadViewSavedMatch;
+  if (pathname === "/privacy-policy") return loadPrivacyPolicy;
+  if (pathname === "/disclaimer") return loadDisclaimer;
+  if (pathname === "/premium") return loadPremiumInfoPage;
+  if (pathname === "/stream-graphics") return loadStreamGraphicsPage;
+  if (pathname === "/player-auction") return loadAuctionTourPage;
+  if (pathname === "/whats-new") return loadWhatsNewPage;
+  if (pathname === "/how-it-works") return loadHowItWorks;
+  if (pathname === "/about") return loadAbout;
+  if (pathname === "/download-app") return loadDownloadAppPage;
+  if (pathname === "/app-preferences") return loadAppPreferencesPage;
+  if (pathname === "/tournaments") return loadTournamentManager;
+  if (pathname.startsWith("/tournaments/")) return loadTournamentDetail;
+  if (pathname === "/my-teams") return loadTeamLibraryManager;
+  if (pathname === "/site-map") return loadSiteMapPage;
+  if (pathname === "/support") return loadSupportPage;
+  if (pathname === "/cricket-scoring-guide") return loadCricketScoringGuide;
+  if (pathname === "/faq") return loadFaqPage;
+  if (pathname === "/contact") return loadContactPage;
+  if (pathname === "/terms") return loadTermsOfUse;
+  if (pathname === "/scorekeeping-tips") return loadScorekeepingTips;
+  if (pathname === "/cricket-rules-guide") return loadCricketRulesGuide;
+  if (pathname === "/cricket-match-formats") return loadCricketMatchFormats;
   if (pathname === "/cricket-statistics-guide")
-    return loadCricketStatisticsGuide();
-  if (pathname === "/cricket-resources") return loadCricketResources();
+    return loadCricketStatisticsGuide;
+  if (pathname === "/cricket-resources") return loadCricketResources;
   if (pathname === "/cricket-tournament-guide")
-    return loadCricketTournamentGuide();
-  if (pathname === "/learn") return loadLearnHub();
-  if (pathname.startsWith("/learn/")) return loadArticlePage();
-  if (pathname === "/cricket-glossary") return loadCricketGlossary();
+    return loadCricketTournamentGuide;
+  if (pathname === "/learn") return loadLearnHub;
+  if (pathname.startsWith("/learn/")) return loadArticlePage;
+  if (pathname === "/cricket-glossary") return loadCricketGlossary;
   if (
     pathname === "/cricket-calculators" ||
     pathname.startsWith("/cricket-calculators/")
   )
-    return loadCricketCalculators();
+    return loadCricketCalculators;
   if (pathname === "/cricket-grounds" || pathname.startsWith("/cricket-grounds/"))
-    return loadCricketGroundsPage();
+    return loadCricketGroundsPage;
   if (pathname === "/cricket-rules-3d" || pathname.startsWith("/cricket-rules-3d/"))
-    return loadCricketRules3DPage();
+    return loadCricketRules3DPage;
   if (
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname === "/reset-password"
   ) {
-    return loadAuthPages();
+    return loadAuthPages;
   }
-  if (pathname === "/account") return loadAccountSettingsPage();
-  if (pathname === "/delete-account") return loadDeleteAccountInfoPage();
-  if (pathname === "/admin/analytics") return loadAnalyticsDashboardPage();
-  if (pathname === "/admin/promo-banner") return loadPromoBannerAdminPage();
-  return loadNotFound();
+  if (pathname === "/account") return loadAccountSettingsPage;
+  if (pathname === "/delete-account") return loadDeleteAccountInfoPage;
+  if (pathname === "/admin/analytics") return loadAnalyticsDashboardPage;
+  if (pathname === "/admin/promo-banner") return loadPromoBannerAdminPage;
+  if (pathname === "/explore/leaderboards") return loadLeaderboardsPage;
+  if (/^\/explore(\/|$)/.test(pathname)) return loadExplorePage;
+  if (pathname === "/me") return loadMePage;
+  if (pathname === "/search") return loadSearchPage;
+  if (pathname === "/looking") return loadLookingPage;
+  if (pathname === "/auction") return loadAuctionHome;
+  if (/^\/auction\/[^/]+$/.test(pathname) && pathname !== "/auction/new") return loadAuctionPage;
+  if (pathname === "/players/compare") return loadPlayerComparePage;
+  if (pathname.startsWith("/players/")) return loadPlayerProfilePage;
+  if (pathname.startsWith("/u/")) return loadPublicPlayerPage;
+  if (pathname.startsWith("/t/")) return loadPublicTournamentPage;
+  return loadNotFound;
 };
+
+export const preloadRouteModule = (pathname: string): Promise<unknown> =>
+  fetchPage(loaderFor(pathname));
 
 // Renders nothing. It sits inside the route <Suspense> boundary, so its
 // effect runs only once that boundary has finished hydrating (or rendering).
@@ -368,10 +391,10 @@ const App = () => {
   const [routeContentReady, setRouteContentReady] = React.useState(false);
   // Loaded on the first page that has ads, whichever page people start on.
   const adsHere = useHasAds(location.pathname);
-  const handleRouteContentReady = React.useCallback(
-    () => setRouteContentReady(true),
-    [],
-  );
+  const handleRouteContentReady = React.useCallback(() => {
+    setRouteContentReady(true);
+    savedPageIsReady();
+  }, []);
   React.useEffect(() => {
     if (isPrerenderUserAgent || typeof document === "undefined") {
       return;
@@ -412,41 +435,7 @@ const App = () => {
       return undefined;
     }
 
-    let cancelled = false;
-    const browserWindow = window as Window &
-      typeof globalThis & {
-        requestIdleCallback?: (
-          callback: IdleRequestCallback,
-          options?: IdleRequestOptions,
-        ) => number;
-        cancelIdleCallback?: (handle: number) => void;
-      };
-    const preloadRoutes = () => {
-      if (cancelled) return;
-      routePreloaders.forEach((loadRoute) => {
-        void loadRoute();
-      });
-    };
-
-    if (typeof window === "undefined") {
-      return undefined;
-    }
-
-    if (typeof browserWindow.requestIdleCallback === "function") {
-      const idleId = browserWindow.requestIdleCallback(preloadRoutes, {
-        timeout: 1500,
-      });
-      return () => {
-        cancelled = true;
-        browserWindow.cancelIdleCallback?.(idleId);
-      };
-    }
-
-    const timeoutId = window.setTimeout(preloadRoutes, 400);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
+    return loadPagesQuietly(routePreloaders);
   }, [isPrerenderUserAgent]);
 
   const { pathname } = location;
@@ -530,6 +519,9 @@ const App = () => {
   const hideFooter =
     pathname.startsWith("/create-game") || pathname.startsWith("/join-game") || isAuctionRoom(pathname);
 
+  /** The footer, or the ad on the "Join a match" page. The live match and the keypad end with the page. */
+  const somethingFollows = !hideFooter || pathname === "/join-game";
+
   // Stream overlay: a transparent scorebug that OBS/Streamlabs layers over
   // the camera video, so none of the app shell (background, ads, modals,
   // footer) may render around it.
@@ -610,9 +602,14 @@ const App = () => {
               width: "100%",
               display: "flex",
               flexDirection: "column",
+              // The page itself is never shorter than the screen, so what
+              // comes after it (ad, footer) starts below the screen. Else it
+              // stood near the top while a page loads and was pushed down
+              // when the page came: most of the layout shift (CLS) that
+              // Search Console reported on computers.
+              ...(somethingFollows ? { minHeight: "calc(100dvh - var(--app-root-offset, 0px))" } : {}),
             }}
           >
-            <SpeedInsights />
             <ScrollToTop />
             {/* Each section of the app (home, join-game, explore, ...) gets its
                 own container, keyed by the first part of the path. Google Auto

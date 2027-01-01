@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import AdSenseBanner from "./AdSenseBanner";
 import { useKeepAutoAdsOut } from "../hooks/useKeepAutoAdsOut";
 import PlayerFeaturesSection from "./home/PlayerFeaturesSection";
@@ -12,11 +12,10 @@ import HomeTrophy from "./home/HomeTrophy";
 import HomeBrowse from "./home/HomeBrowse";
 import FirstMatch from "./home/FirstMatch";
 import { shirtBackground, sportyHomeStyles } from "./home/sporty";
-import LiveScoreChip from "./home/LiveScoreChip";
+import HomePulse, { usePlatformStats } from "./home/HomePulse";
 import HomeBanner from "./home/HomeBanner";
 import HomeCounts from "./home/HomeCounts";
 import HomeWhatsNew, { HomeNewLine } from "./home/HomeWhatsNew";
-import { SkeletonBlock } from "./ui/Skeletons";
 import HomeAwardsShowcase from "./home/HomeAwardsShowcase";
 import HomeStreamShowcase from "./home/HomeStreamShowcase";
 import HomeGrounds3DPromo from "./home/HomeGrounds3DPromo";
@@ -26,7 +25,6 @@ import {
   Android as AndroidIcon,
   Apple as AppleIcon,
   EmojiEventsRounded,
-  GroupsRounded,
   JoinInner,
   SportsCricketRounded,
 } from "@mui/icons-material";
@@ -39,216 +37,35 @@ import { useTranslation } from "react-i18next";
 import {
   ANDROID_APP_URL,
   IOS_APP_URL,
-  SocketIOClientEvents,
-  SocketIOServerEvents,
 } from "../utils/constant";
-import useSWR from "swr";
-import WebSocketService from "../services/WebSocketService";
-import StatsService from "../services/StatsService";
 import { IS_IOS_APP } from "../utils/platform";
 import { startAs } from "../utils/playerOnboarding";
 
-type LiveUpdatePayloadItem = { gameId?: string; text?: unknown };
+const isSaving = () => typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap";
 
-const getLiveUpdateText = (item: unknown): string | null => {
-  if (typeof item === "string") {
-    return item.trim() || null;
-  }
-  if (item && typeof item === "object") {
-    const text = (item as LiveUpdatePayloadItem).text;
-    return typeof text === "string" && text.trim() ? text.trim() : null;
-  }
-  return null;
+/**
+ * Parts that are left out of the prerendered HTML (live matches, the player
+ * promo). Drawn on the client's very first render they made it differ from the
+ * HTML, so hydration failed (#418/#423) and React drew the entire page again,
+ * a big layout shift on every visit. Only added once hydration has finished,
+ * and by this little component, so the rest of Home isn't drawn twice.
+ */
+const AfterStart: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const [started, setStarted] = useState(false);
+  useEffect(() => setStarted(!isSaving()), []);
+  return started ? children : null;
 };
 
-const normalizeLiveUpdates = (payload: unknown): string[] => {
-  let parsedPayload = payload;
-  if (typeof payload === "string") {
-    try {
-      parsedPayload = JSON.parse(payload);
-    } catch {
-      const text = getLiveUpdateText(payload);
-      return text ? [text] : [];
-    }
-  }
-
-  const source = Array.isArray(parsedPayload)
-    ? parsedPayload
-    : parsedPayload && typeof parsedPayload === "object"
-      ? ((parsedPayload as { updates?: unknown; data?: unknown }).updates ??
-        (parsedPayload as { updates?: unknown; data?: unknown }).data)
-      : null;
-
-  return Array.isArray(source)
-    ? source
-        .map(getLiveUpdateText)
-        .filter((text): text is string => Boolean(text))
-    : [];
-};
-
-// Parses the live ACTIVE_USERS_COUNT socket broadcast the backend sends on
-// every connect/disconnect. If it's ever unreachable, the simulated
-// counter below keeps nudging itself instead.
-const normalizeActiveUsersCount = (payload: unknown): number | null => {
-  let parsed = payload;
-  if (typeof payload === "string") {
-    try {
-      parsed = JSON.parse(payload);
-    } catch {
-      parsed = null;
-    }
-  }
-  if (typeof parsed === "number" && Number.isFinite(parsed)) {
-    return Math.max(0, Math.round(parsed));
-  }
-  if (parsed && typeof parsed === "object") {
-    const count =
-      (parsed as { count?: unknown; activeUsers?: unknown }).count ??
-      (parsed as { count?: unknown; activeUsers?: unknown }).activeUsers;
-    if (typeof count === "number" && Number.isFinite(count)) {
-      return Math.max(0, Math.round(count));
-    }
-  }
-  return null;
+/** The numbers, on their own for the same reason. */
+const HomeNumbers: React.FC = () => {
+  const { data, error } = usePlatformStats(isSaving());
+  return <HomeCounts totals={data?.totals} loading={!data && !error} />;
 };
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [liveIndex, setLiveIndex] = useState(0);
-  const [liveUpdatesReady, setLiveUpdatesReady] = useState(false);
   const { t } = useTranslation();
-  const shouldSkipLiveFetch =
-    typeof navigator !== "undefined" && navigator.userAgent === "ReactSnap";
-  // The live-matches strip and player promo are left out of the prerendered
-  // HTML. Rendering them on the client's very FIRST render (before mount)
-  // made that render differ from the HTML, so hydration failed (#418/#423)
-  // and React re-drew the entire page -- a big layout shift on every visit.
-  // Only add them once hydration has finished.
-  const [hasMounted, setHasMounted] = useState(false);
-  useEffect(() => setHasMounted(true), []);
-  const showLiveSections = hasMounted && !shouldSkipLiveFetch;
-  const defaultLiveUpdates = useMemo(
-    () => [
-      "Street Warriors 32/0 (2.4)  •  CRR 12.0",
-      "Club Smashers 109/7 (12.0)  •  Final Over",
-      "Green Warriors 58/1 (5.1)  •  CRR 11.2",
-      "Royal Kings 132/5 (14.0)  •  Last 6 balls",
-      "Sunrise Strikers 41/3 (3.5)  •  RRR 12.8",
-      "City Challengers 64/2 (6.0)  •  Partnership 40",
-      "Lake Riders 99/6 (10.2)  •  Needs 18 in 10",
-      "Storm Blasters 87/4 (9.0)  •  Powerplay done",
-      "Gully Stars 27/0 (1.5)  •  CRR 14.7",
-    ],
-    [],
-  );
-  const [liveUpdates, setLiveUpdates] = useState<string[]>(defaultLiveUpdates);
-  // Fixed placeholder for the very first render (including the prerender
-  // pass -- see scripts/prerender.js), which must come out identical on
-  // the server and the client or hydration fails (React error #418).
-  // Randomizing it only after mount (see the effect below) keeps that
-  // first render deterministic everywhere, then nudges it every few
-  // seconds, until the real counts load from GET /api/v1/stats or a live
-  // ACTIVE_USERS_COUNT socket event arrives, either of which switches this
-  // over to real data.
-  const [activeUsersCount, setActiveUsersCount] = useState(128);
-  const [totalUsersCount, setTotalUsersCount] = useState<number | null>(null);
-  const activeUsersIsLiveRef = useRef(false);
-
-  useEffect(() => {
-    if (shouldSkipLiveFetch || activeUsersIsLiveRef.current) {
-      return;
-    }
-    setActiveUsersCount(70 + Math.floor(Math.random() * 90));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // SWR caches the response across mounts (keyed on "platform-stats") and
-  // revalidates it in the background on an interval/refocus, so returning to
-  // the Home page doesn't have to show the simulated placeholder again while
-  // a fresh network round-trip completes -- the last-known real numbers
-  // render immediately from cache.
-  const { data: platformStats, error: platformStatsError } = useSWR(
-    shouldSkipLiveFetch ? null : "platform-stats",
-    () => StatsService.getStats(),
-    { revalidateOnFocus: false, dedupingInterval: 30000 },
-  );
-
-  useEffect(() => {
-    if (!platformStats) {
-      // Keep the simulated active-users figure and skip the total-users
-      // line -- the socket listener below can still switch it to live
-      // data later if the REST call was the only thing that failed.
-      return;
-    }
-    setTotalUsersCount(platformStats.totalUsers);
-    activeUsersIsLiveRef.current = true;
-    setActiveUsersCount(platformStats.activeUsers);
-  }, [platformStats]);
-
-  useEffect(() => {
-    if (shouldSkipLiveFetch) {
-      return;
-    }
-    const ws = new WebSocketService();
-    // Re-sent after every reconnect: the backend only sends the
-    // ACTIVE_USERS_COUNT updates to sockets that announced HOME_PAGE_VIEW,
-    // so a reconnected socket must announce itself again.
-    ws.sendOnEveryConnect(SocketIOClientEvents.HOME_PAGE_VIEW, {
-      path: location.pathname,
-      ts: Date.now(),
-    });
-    ws.startListening(SocketIOServerEvents.LIVE_UPDATES, (payload: unknown) => {
-      const updates = normalizeLiveUpdates(payload);
-      if (updates.length > 0) {
-        setLiveUpdates([...updates, ...defaultLiveUpdates]);
-        setLiveIndex(0);
-        setLiveUpdatesReady(true);
-      }
-    });
-    ws.startListening(
-      SocketIOServerEvents.ACTIVE_USERS_COUNT,
-      (payload: unknown) => {
-        const count = normalizeActiveUsersCount(payload);
-        if (count !== null) {
-          activeUsersIsLiveRef.current = true;
-          setActiveUsersCount(count);
-        }
-      },
-    );
-    const fallbackTimer = window.setTimeout(() => {
-      setLiveUpdatesReady(true);
-    }, 2500);
-    return () => {
-      window.clearTimeout(fallbackTimer);
-      ws.close();
-    };
-  }, [defaultLiveUpdates, location.pathname, shouldSkipLiveFetch]);
-
-  useEffect(() => {
-    const ticker = window.setInterval(() => {
-      setLiveIndex((prev) => (prev + 1) % liveUpdates.length);
-    }, 4000);
-    return () => window.clearInterval(ticker);
-  }, [liveUpdates.length]);
-
-  useEffect(() => {
-    if (shouldSkipLiveFetch) {
-      return;
-    }
-    const nudge = window.setInterval(() => {
-      // Once a real ACTIVE_USERS_COUNT event has arrived, stop nudging the
-      // simulated figure and leave the real one alone.
-      if (activeUsersIsLiveRef.current) {
-        return;
-      }
-      setActiveUsersCount((prev) => {
-        const delta = Math.floor(Math.random() * 7) - 3;
-        return Math.max(40, Math.min(220, prev + delta));
-      });
-    }, 6000);
-    return () => window.clearInterval(nudge);
-  }, [shouldSkipLiveFetch]);
 
   // Only show AdSenseBanner if there is meaningful content (e.g., main heading and description)
   const hasContent = true; // Home page always has content
@@ -299,9 +116,13 @@ const Home: React.FC = () => {
         <Box
           sx={{
             position: "absolute",
-            inset: 0,
+            top: 0,
+            left: 0,
             width: "100%",
-            height: "100%",
+            // About as high as the section gets (the rest is cut off). With
+            // "100%" everything in here moved each time live matches or
+            // numbers came in, and that counted as the page jumping.
+            height: 4600,
             zIndex: 0,
             pointerEvents: "none",
             willChange: "transform",
@@ -316,8 +137,9 @@ const Home: React.FC = () => {
               background:
                 "conic-gradient(from 220deg at 50% 50%, color-mix(in srgb, var(--app-accent-start, #43cea2) 34%, transparent 66%) 0deg, transparent 85deg, color-mix(in srgb, var(--app-accent-end, #185a9d) 34%, transparent 66%) 175deg, transparent 260deg, color-mix(in srgb, #22d3ee 28%, transparent 72%) 360deg)",
               filter: "blur(24px)",
+              // Stands still: turning a blurred picture of this size took a
+              // computer without a fast graphics card all its time.
               opacity: 0.35,
-              animation: "homeGradientShift 14s linear infinite",
             }}
           />
           <Box
@@ -407,7 +229,7 @@ const Home: React.FC = () => {
             alignItems: "center",
           }}
         >
-          {showLiveSections ? <FirstMatch /> : null}
+          <AfterStart><FirstMatch /></AfterStart>
           <Stack
             direction="row"
             alignItems="center"
@@ -483,77 +305,10 @@ const Home: React.FC = () => {
               }}
             />
           </Stack>
-          {/* iOS: no live ticker. It mixes in sample scores and shows team
-              names typed by other users, which App Review can treat as
-              unmoderated user-generated content (Guideline 1.2). */}
-          {IS_IOS_APP ? null : (
-            <LiveScoreChip
-              updates={liveUpdatesReady ? liveUpdates : [t("Fetching live scores…")]}
-              index={liveUpdatesReady ? liveIndex % liveUpdates.length : 0}
-            />
-          )}
-          {/* iOS: only show real user counts, never the simulated placeholder. */}
-          {IS_IOS_APP && totalUsersCount === null ? (
-            // Hold the pill's space while the real counts load so the hero
-            // below doesn't jump down when they arrive.
-            platformStatsError || shouldSkipLiveFetch ? null : (
-              <SkeletonBlock tone="dark" width={240} height={32} radius={999} sx={{ mb: 2, mx: "auto" }} />
-            )
-          ) : (
-          <Box
-            sx={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexWrap: "wrap",
-              gap: 0.7,
-              mb: 2,
-              px: 1.6,
-              py: 0.65,
-              maxWidth: "100%",
-              borderRadius: 999,
-              background: "rgba(67,206,162,0.14)",
-              border: "1px solid rgba(67,206,162,0.4)",
-            }}
-          >
-            <Box
-              sx={{
-                width: 8,
-                height: 8,
-                flexShrink: 0,
-                borderRadius: "50%",
-                bgcolor: "#43cea2",
-                boxShadow: "0 0 0 0 rgba(67,206,162,0.9)",
-                animation: "homePingGreen 1.6s ease-out infinite",
-              }}
-            />
-            <GroupsRounded sx={{ fontSize: 17, color: "#e9fff1" }} />
-            <Typography
-              sx={{
-                color: "#fff",
-                fontWeight: 800,
-                fontSize: {
-                  xs: "calc(13px * var(--app-font-scale, 1))",
-                  sm: "calc(14px * var(--app-font-scale, 1))",
-                },
-              }}
-            >
-              {totalUsersCount !== null
-                ? t(
-                    "{{totalLabel}} cricket fans • {{activeLabel}} online now",
-                    {
-                      totalLabel: totalUsersCount.toLocaleString(),
-                      activeLabel: activeUsersCount.toLocaleString(),
-                    },
-                  )
-                : t("{{countLabel}} people online right now", {
-                    countLabel: activeUsersCount.toLocaleString(),
-                  })}
-            </Typography>
-          </Box>
-          )}
+          {/* The rolling scores and "online now": on their own, so the page isn't drawn again each time they change. */}
+          <HomePulse path={location.pathname} />
           {/* For the organizer: an auction that waits for them. */}
-          {showLiveSections ? <WaitingAuctions /> : null}
+          <AfterStart><WaitingAuctions /></AfterStart>
           <Box
             component="section"
             aria-labelledby="home-hero-title"
@@ -573,7 +328,8 @@ const Home: React.FC = () => {
               border: "1px solid rgba(217,180,90,0.35)",
               boxShadow: "0 24px 60px rgba(0,0,0,0.28)",
               overflow: "hidden",
-              animation: "homeRise 0.7s ease-out both",
+              // Moves up, but is there from the start: fading in from nothing counted as slow loading (LCP).
+              animation: "homeLift 0.7s ease-out both",
               "&::before": {
                 content: '""',
                 position: "absolute",
@@ -743,21 +499,22 @@ const Home: React.FC = () => {
                 </Box>
               </Box>
             </Box>
-            {showLiveSections ? <HomeCounts totals={platformStats?.totals} loading={!platformStats && !platformStatsError} /> : null}
+            {/* In the saved page too, still without numbers: it keeps its place. */}
+            <HomeNumbers />
             <HomeBrowse onMyCard={() => startAs(navigate, "player")} />
           </Box>
           {/* Lately added features, so everyone gets to know them. */}
           <HomeWhatsNew />
           {/* Most recent live matches (up to 4); hidden when none are live. */}
-          {showLiveSections ? <HomeLiveMatches /> : null}
-          {showLiveSections ? <PushOffer /> : null}
-          {showLiveSections ? <HomeLiveAuctions /> : null}
+          <AfterStart><HomeLiveMatches /></AfterStart>
+          <AfterStart><PushOffer /></AfterStart>
+          <AfterStart><HomeLiveAuctions /></AfterStart>
           {/* People who came back: follow us on YouTube, Facebook, Instagram and X. */}
-          {showLiveSections ? <SocialFollow /> : null}
+          <AfterStart><SocialFollow /></AfterStart>
           {/* 3D grounds explorer + Rules in 3D, under "Live now". */}
           <HomeGrounds3DPromo />
           {/* Drive player sign-ups: find-my-stats, social proof, invites. */}
-          {showLiveSections ? <HomePlayerPromo /> : null}
+          <AfterStart><HomePlayerPromo /></AfterStart>
           {/* Live-stream score overlay: what it is and how to set it up. */}
           <HomeStreamShowcase />
           {/* Medals and certificates players can win. */}

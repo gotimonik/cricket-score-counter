@@ -20,9 +20,13 @@ jest.mock("../home/TrophyScene", () => ({
   },
 }));
 
+let graphics = true;
+let card = "ANGLE (Apple, Apple M1)";
 let see: (on: boolean) => void = () => undefined;
 beforeEach(() => {
   mockCalls.length = 0;
+  graphics = true;
+  HTMLCanvasElement.prototype.getContext = (() => (graphics ? { getExtension: () => ({ loseContext() {} }), getParameter: () => card } : null)) as never;
   (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
     constructor(cb: (e: { isIntersecting: boolean }[]) => void) { see = (on) => cb([{ isIntersecting: on }]); }
     observe() {}
@@ -60,6 +64,18 @@ test("it starts when seen, stops out of sight, and can be tapped and turned", as
   expect(mockCalls).toEqual(["confetti", "pause"]);
   unmount();
   expect(mockCalls).toEqual(["confetti", "pause", "gone"]);
+});
+
+test("without fast graphics the 3D isn't even loaded", async () => {
+  graphics = false;
+  let fresh: typeof import("../home/HomeTrophy") | undefined;
+  jest.isolateModules(() => { fresh = require("../home/HomeTrophy"); });
+  expect(fresh!.hasFastGraphics()).toBe(false);
+  graphics = true;
+  expect(fresh!.hasFastGraphics()).toBe(true);
+  card = "ANGLE (Google, Vulkan (SwiftShader Device))";
+  expect(fresh!.hasFastGraphics()).toBe(false);
+  card = "ANGLE (Apple, Apple M1)";
 });
 
 // Last: from here on this visit keeps the picture.

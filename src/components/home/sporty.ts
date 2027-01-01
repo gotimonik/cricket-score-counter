@@ -23,6 +23,30 @@ export const shirtBackground = (shirt: Shirt): string =>
     `linear-gradient(150deg, ${SHIRTS[shirt][0]} 0%, ${SHIRTS[shirt][1]} 100%)`,
   ].join(", ");
 
+/**
+ * A dot with a ring that grows and fades. Moved with transform and opacity
+ * only: with a growing shadow the phone drew the page again 60 times a second.
+ */
+export const pingDotSx = (color: string, seconds: number) =>
+  ({
+    position: "relative",
+    flexShrink: 0,
+    borderRadius: "50%",
+    bgcolor: color,
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      borderRadius: "50%",
+      background: color,
+      animation: `homeRing ${seconds}s ease-out infinite`,
+    },
+    "@keyframes homeRing": {
+      "0%": { transform: "scale(1)", opacity: 0.7 },
+      "70%, 100%": { transform: "scale(2.9)", opacity: 0 },
+    },
+  }) as const;
+
 /** Dark scoreboard panel with slanted stripes. */
 export const scoreboardBackground = `repeating-linear-gradient(115deg, rgba(255,255,255,0.035) 0 16px, transparent 16px 32px), linear-gradient(150deg, #16382d 0%, ${BOARD.greenDeep} 100%)`;
 

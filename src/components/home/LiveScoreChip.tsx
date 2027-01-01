@@ -1,6 +1,7 @@
 import React from "react";
 import { Box } from "@mui/material";
 import { BOARD } from "../../utils/brand";
+import { pingDotSx } from "./sporty";
 
 /**
  * The rolling score under the home page's heading. "Team 87/4 (9.0) • note":
@@ -31,7 +32,7 @@ const LiveScoreChip: React.FC<{ updates: string[]; index: number }> = ({ updates
   >
     <Box
       aria-hidden
-      sx={{ width: 10, height: 10, flexShrink: 0, borderRadius: "50%", bgcolor: "#ff4d4f", animation: "homePing 1.4s ease-out infinite" }}
+      sx={{ width: 10, height: 10, ...pingDotSx("#ff4d4f", 1.4) }}
     />
     <Box sx={{ flex: 1, minWidth: 0, display: "grid", alignItems: "center" }}>
       {updates.map((update, i) => {

@@ -293,6 +293,15 @@ body,
   }
 }
 
+@keyframes homeLift {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
 @keyframes homeGradientShift {
   0% {
     transform: rotate(0deg) scale(1.02);

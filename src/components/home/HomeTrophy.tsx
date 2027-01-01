@@ -157,6 +157,8 @@ const HomeTrophy: React.FC = () => {
         alt={t("Gold cricket trophy with a red ball")}
         width={800}
         height={800}
+        // The biggest thing on the first screen: before the other pictures.
+        {...{ fetchpriority: "high" }}
         sx={{ ...layer, width: "100%", height: "100%", objectFit: "contain", opacity: live ? 0 : 1, transition: "opacity 200ms ease" }}
       />
       <Box ref={mountRef} aria-hidden sx={{ ...layer, opacity: live ? 1 : 0 }} />

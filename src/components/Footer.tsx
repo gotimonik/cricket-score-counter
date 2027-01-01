@@ -278,7 +278,9 @@ const Footer: React.FC = () => {
         ))}
       </Box>
       <Typography variant="body2" sx={{ mt: 1.5, fontFamily: 'inherit', color: '#fff', fontWeight: 500 }}>
-        © {new Date().getFullYear()} {t("Cricket Score Counter. All rights reserved.")}
+        {/* One piece of text, and the year may differ: pages are saved when the
+            website is built, and on 1 January every page was drawn again. */}
+        <span suppressHydrationWarning>{`© ${new Date().getFullYear()} ${t("Cricket Score Counter. All rights reserved.")}`}</span>
       </Typography>
       <Typography variant="caption" sx={{ mt: 1, display: 'block', fontFamily: 'inherit', color: '#fff', fontWeight: 300 }}>
         {t("This site uses cookies and may serve ads by Google AdSense. By using this site, you agree to our policies.")}

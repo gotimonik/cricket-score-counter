@@ -2,6 +2,8 @@ import React from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { CacheProvider } from "@emotion/react";
 import AppWithRouter, { preloadRouteModule } from "./App";
+import { savedPageStarts } from "./hooks/useHasAds";
+import AuthService from "./services/AuthService";
 import { createAppStyleCache } from "./utils/phoneText";
 import { followScreenEdges } from "./utils/screenEdges";
 import { startAppIntro } from "./utils/appIntro";
@@ -68,9 +70,26 @@ if (process.env.NODE_ENV === "production" && hasPrerenderedMarkup) {
 
 const currentPath = window.location.pathname || "/";
 
+/**
+ * Pages whose first drawing can't be the saved one: the keypad (it starts with
+ * what this phone knows), and these for someone signed in (saved signed out).
+ * React would try, fail a few times and then draw them fresh. Draw them fresh
+ * right away; the saved page stays in view until then.
+ */
+const drawFresh =
+  hasPrerenderedMarkup &&
+  (currentPath === "/create-game" ||
+  (/^\/(my-teams|login|signup|auction)\/?$/.test(currentPath) && AuthService.isLoggedIn()));
+
+if (hasPrerenderedMarkup && !drawFresh) savedPageStarts();
+
 const mountApp = () => {
-  if (hasPrerenderedMarkup) {
+  if (hasPrerenderedMarkup && !drawFresh) {
     hydrateRoot(rootElement, app);
+  } else if (drawFresh) {
+    // In small steps, so a tap in between is answered; the saved page stays in
+    // view until all of it is there.
+    React.startTransition(() => createRoot(rootElement).render(app));
   } else {
     createRoot(rootElement).render(app);
   }

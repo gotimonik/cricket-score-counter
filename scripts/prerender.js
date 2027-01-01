@@ -49,8 +49,9 @@ const CONTENT_ROUTES = [
 // App/utility screens (auth, live scoring setup, account pages). These are
 // expected to be text-light by nature -- a thin render here is normal, not a
 // bug -- so they're prerendered for correctness but never fail the build.
+// Not /account: signed out it goes to /login, and that page was then saved as
+// /account (see "ended up on" below).
 const APP_ROUTES = [
-  "/account",
   "/app-preferences",
   "/create-game",
   "/join-game",
@@ -373,6 +374,17 @@ const prepareForHydration = async (page) => {
   });
 };
 
+// Cloudflare hides email addresses: it rewrites them in every page it sends
+// ("Email Address Obfuscation", on by default). The page is then not the one
+// React expects, so it was thrown away and drawn again on each visit (errors
+// #425, #418, #422) on every page with an address on it, Home too. Between
+// these two comments Cloudflare leaves addresses alone.
+// https://developers.cloudflare.com/waf/tools/scrape-shield/email-address-obfuscation/
+const withPlainEmails = (html) =>
+  html
+    .replace(/<body([^>]*)>/i, "<body$1><!--email_off-->")
+    .replace(/<\/body>(?![\s\S]*<\/body>)/i, "<!--/email_off--></body>");
+
 // Renders one route once and reports what happened, instead of swallowing
 // the failure -- the caller decides whether to retry and whether a failure
 // here is allowed to fail the build.
@@ -403,15 +415,7 @@ const attemptRenderRoute = async (browser, origin, route) => {
   page.on("request", (request) => {
     const url = request.url();
     const requestUrl = new URL(url);
-    if (requestUrl.pathname === "/_vercel/speed-insights/script.js") {
-      request
-        .respond({
-          status: 200,
-          contentType: "application/javascript; charset=UTF-8",
-          body: "",
-        })
-        .catch(() => {});
-    } else if (
+    if (
       url.startsWith(origin) ||
       url.startsWith("data:") ||
       url.startsWith("blob:")
@@ -438,6 +442,11 @@ const attemptRenderRoute = async (browser, origin, route) => {
           body: "",
         })
         .catch(() => {});
+    } else if (["fetch", "xhr"].includes(request.resourceType())) {
+      // Our server: no answer, so the page is saved while it is loading. That
+      // is how it starts in a visitor's browser too. Refusing the request
+      // saved pages with "couldn't be loaded" on them, for visitors and for
+      // Google, and React then drew the whole page again.
     } else {
       request.abort().catch(() => {});
     }
@@ -462,6 +471,12 @@ const attemptRenderRoute = async (browser, origin, route) => {
 
     await delay(500);
 
+    // A page that sends people elsewhere would be saved as that other page.
+    const endedUpOn = await page.evaluate(() => window.location.pathname);
+    if (endedUpOn !== route) {
+      return { ok: false, reason: `ended up on ${endedUpOn}` };
+    }
+
     await inlineRuntimeStyles(page);
 
     if (pageErrors.length > 0) {
@@ -478,7 +493,7 @@ const attemptRenderRoute = async (browser, origin, route) => {
     });
 
     await prepareForHydration(page);
-    const html = await page.content();
+    const html = withPlainEmails(await page.content());
     await writeRouteHtml(route, html);
 
     return { ok: true, wordCount };

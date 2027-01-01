@@ -6,7 +6,9 @@
     <link rel="preconnect" href="https://www.google-analytics.com" crossorigin />
     <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
     <link rel="dns-prefetch" href="https://www.google-analytics.com" />
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-QNNV8RSX6R"></script>
+    <!-- gtag.js itself isn't loaded here: Tag Manager (below) sees the "config"
+         command and loads it. With a script tag here too, every page loaded
+         and ran it twice. -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
@@ -172,7 +174,15 @@
     // Tag Manager's only custom HTML tag puts an empty AdSense slot (a made-up
     // slot number) on every page, scoring too. That kind of tag is off here.
     window.dataLayer=window.dataLayer||[];window.dataLayer.push({'gtm.blocklist':['html']});</script>
-    <script>if(!window.__CSC_PICTURE_PAGE__)(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+    <script>
+    // Not while the page is being saved (scripts/prerender.js): the script tag
+    // it adds would be saved as well, and Tag Manager then ran twice.
+    if(navigator.userAgent!=='ReactSnap'&&window.__CSC_PICTURE_PAGE__){
+      // No Tag Manager on these pages, so Analytics is loaded directly.
+      var ga=document.createElement('script');ga.async=true;
+      ga.src='https://www.googletagmanager.com/gtag/js?id=G-QNNV8RSX6R';document.head.appendChild(ga);
+    }
+    if(navigator.userAgent!=='ReactSnap'&&!window.__CSC_PICTURE_PAGE__)(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
     new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
     j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
